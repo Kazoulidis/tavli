@@ -1,0 +1,81 @@
+package app.tavliscore.data
+
+import app.tavliscore.domain.LocalChange
+import app.tavliscore.model.Command
+import app.tavliscore.model.Player
+import app.tavliscore.model.TavliData
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.io.File
+
+val AppJson = Json {
+    ignoreUnknownKeys = true
+    encodeDefaults = true
+    explicitNulls = true
+    classDiscriminator = "type"
+}
+
+@Serializable
+enum class Mode { offline, server }
+
+@Serializable
+data class ServerAccount(val url: String, val token: String, val me: Player)
+
+@Serializable
+data class Settings(
+    /** Null until the user picks on first launch. */
+    val mode: Mode? = null,
+    val server: ServerAccount? = null,
+    val sound: Boolean = true,
+    /** Editing tools for finished matches; hidden until switched on, as on the website. */
+    val tools: Boolean = false,
+    /** Light (false), dark (true) or, while null, whatever the phone uses. */
+    val dark: Boolean? = null,
+    /** "en" or "el"; while null, Greek if the phone is set to Greek, else English. */
+    val language: String? = null,
+    /** The Admin tab, for admins only, unlocked by tapping Home 7 times. */
+    val adminTab: Boolean = false,
+)
+
+/**
+ * What one mode keeps on the phone. Offline mode only uses [data]. Connected
+ * mode keeps the last copy from the server in [server] plus the actions not yet
+ * uploaded in [pending]; what the screens show is [server] with [pending] replayed
+ * on top, so the phone works with no signal and catches up later.
+ */
+@Serializable
+data class LocalStore(
+    val data: TavliData = TavliData(),
+    val server: TavliData = TavliData(),
+    val pending: List<Command> = emptyList(),
+    val cursor: Long = 0,
+    val lastSyncAt: Long? = null,
+    /** Photo versions already downloaded, by player uid. */
+    val avatarVersions: Map<String, Int> = emptyMap(),
+    /** Offline mode's admin corrections, newest first, for undo (connected mode uses the server's). */
+    val history: List<LocalChange> = emptyList(),
+)
+
+/** Small JSON files written atomically (temp file, then rename), so a crash never leaves half a file. */
+class JsonFile<T>(private val file: File, private val read: (String) -> T, private val write: (T) -> String) {
+    fun load(default: T): T = try {
+        if (file.exists()) read(file.readText()) else default
+    } catch (e: Exception) {
+        // Keep the unreadable file for inspection rather than overwriting it.
+        file.copyTo(File(file.parentFile, file.name + ".broken-" + System.currentTimeMillis()), overwrite = true)
+        default
+    }
+
+    @Synchronized
+    fun save(value: T) {
+        file.parentFile?.mkdirs()
+        val tmp = File(file.parentFile, file.name + ".tmp")
+        tmp.writeText(write(value))
+        if (!tmp.renameTo(file)) {
+            file.delete()
+            tmp.renameTo(file)
+        }
+    }
+
+    fun delete() = file.delete()
+}

@@ -1,0 +1,122 @@
+{
+ "format": "tavli-backup",
+ "version": 1,
+ "appVersion": "0.1.0",
+ "exportedAt": "2026-10-11T18:00:00.000Z",
+ "users": [
+  {
+   "id": 1,
+   "name": "Antonis",
+   "username": "antonis",
+   "passwordHash": "$2b$10$RyK0AC4H5NrlaSej/Y.89uX96D9iQ4DEqOcEUbnAHK3hmTG8Vqium",
+   "role": "admin",
+   "passwordIsDefault": false,
+   "avatarVersion": 1,
+   "createdAt": 1791568800000
+  },
+  {
+   "id": 2,
+   "name": "Nikos",
+   "username": null,
+   "passwordHash": null,
+   "role": "player",
+   "passwordIsDefault": false,
+   "avatarVersion": null,
+   "createdAt": 1791568800000
+  }
+ ],
+ "avatars": [
+  {
+   "userId": 1,
+   "mime": "image/png",
+   "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+   "updatedAt": 1791655200000
+  }
+ ],
+ "matches": [
+  {
+   "id": 1,
+   "player1Id": 1,
+   "player2Id": 2,
+   "status": "completed",
+   "targetScore": 3,
+   "winnerId": 1,
+   "player1Score": 3,
+   "player2Score": 1,
+   "player1Rounds": 2,
+   "player2Rounds": 1,
+   "roundsPlayed": 3,
+   "startedAt": 1791655200000,
+   "endedAt": 1791656700000,
+   "durationSeconds": 1500,
+   "pausedAt": null,
+   "pausedMs": 0,
+   "roundStartedAt": 1791656700000,
+   "roundPausedMs": 0,
+   "nextGameType": "portes",
+   "createdById": 1,
+   "createdAt": 1791655200000
+  },
+  {
+   "id": 2,
+   "player1Id": 2,
+   "player2Id": 1,
+   "status": "active",
+   "targetScore": null,
+   "winnerId": null,
+   "player1Score": 0,
+   "player2Score": 0,
+   "player1Rounds": 0,
+   "player2Rounds": 0,
+   "roundsPlayed": 0,
+   "startedAt": 1791658800000,
+   "endedAt": null,
+   "durationSeconds": null,
+   "pausedAt": null,
+   "pausedMs": 0,
+   "roundStartedAt": 1791658800000,
+   "roundPausedMs": 0,
+   "nextGameType": "plakoto",
+   "createdById": 1,
+   "createdAt": 1791658800000
+  }
+ ],
+ "rounds": [
+  {
+   "id": 1,
+   "matchId": 1,
+   "roundNumber": 1,
+   "gameType": "portes",
+   "winnerId": 1,
+   "points": 2,
+   "startedAt": 1791655200000,
+   "endedAt": 1791655700000,
+   "durationSeconds": 500,
+   "createdAt": 1791655700000
+  },
+  {
+   "id": 2,
+   "matchId": 1,
+   "roundNumber": 2,
+   "gameType": "plakoto",
+   "winnerId": 2,
+   "points": 1,
+   "startedAt": 1791655700000,
+   "endedAt": 1791656200000,
+   "durationSeconds": 500,
+   "createdAt": 1791656200000
+  },
+  {
+   "id": 3,
+   "matchId": 1,
+   "roundNumber": 3,
+   "gameType": "fevga",
+   "winnerId": 1,
+   "points": 1,
+   "startedAt": 1791656200000,
+   "endedAt": 1791656700000,
+   "durationSeconds": 500,
+   "createdAt": 1791656700000
+  }
+ ]
+}

@@ -1,0 +1,128 @@
+@import "tailwindcss";
+
+/* Phones held sideways: little height, so tighten vertical spacing. */
+@custom-variant short (@media (max-height: 520px));
+
+:root {
+  --bg: #f5f0e6;
+  --surface: #fffdf8;
+  --surface-2: #efe7d8;
+  --ink: #2a2118;
+  --muted: #74685a;
+  --line: #e2d7c3;
+  --felt: #1f6b4f;
+  --felt-strong: #155238;
+  --felt-soft: #dcefe5;
+  --on-felt: #ffffff;
+  --wood: #8a5a2b;
+  --wood-soft: #f3e3cf;
+  --danger: #b4372b;
+  --danger-soft: #f8e1dd;
+  --portes: #b7791f;
+  --plakoto: #2b6cb0;
+  --fevga: #b83280;
+  /* Two-player charts: blue and orange, checked to stay apart for colour-blind readers too. */
+  --series-a: #2a78d6;
+  --series-b: #eb6834;
+}
+
+/* Light is the default; dark only when chosen on the Account page. */
+:root[data-theme="dark"] {
+  --bg: #15120e;
+  --surface: #1e1a15;
+  --surface-2: #29231c;
+  --ink: #f1e9dc;
+  --muted: #a99c8a;
+  --line: #3a3128;
+  --felt: #3fa57c;
+  --felt-strong: #5cc496;
+  --felt-soft: #183528;
+  --on-felt: #0d1f17;
+  --wood: #d39b5f;
+  --wood-soft: #3a2a1a;
+  --danger: #ef7c6e;
+  --danger-soft: #3d1f1b;
+  --portes: #e6b350;
+  --plakoto: #6ea8e6;
+  --fevga: #e57ab8;
+  --series-a: #3987e5;
+  --series-b: #d95926;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-felt: var(--felt);
+  --color-felt-strong: var(--felt-strong);
+  --color-felt-soft: var(--felt-soft);
+  --color-on-felt: var(--on-felt);
+  --color-wood: var(--wood);
+  --color-wood-soft: var(--wood-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-portes: var(--portes);
+  --color-plakoto: var(--plakoto);
+  --color-fevga: var(--fevga);
+  --color-series-a: var(--series-a);
+  --color-series-b: var(--series-b);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+html {
+  color-scheme: light;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+/* Grid items may shrink below their content's width, so a long name or a nowrap line never pushes a phone page sideways. */
+@layer base {
+  .grid > * {
+    min-width: 0;
+  }
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans), system-ui, sans-serif;
+}
+
+@utility card {
+  @apply rounded-2xl border border-line bg-surface;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+}
+@utility btn {
+  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition touch-manipulation select-none
+    disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-felt;
+}
+@utility btn-primary {
+  @apply btn bg-felt text-on-felt hover:bg-felt-strong;
+}
+@utility btn-secondary {
+  @apply btn border border-line bg-surface text-ink hover:bg-surface-2;
+}
+@utility btn-danger {
+  @apply btn border border-danger/40 bg-danger-soft text-danger hover:border-danger;
+}
+@utility input {
+  @apply w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-base text-ink sm:text-sm
+    focus:border-felt focus:outline-none focus:ring-2 focus:ring-felt/25;
+}
+@utility label {
+  @apply mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted;
+}
+@utility th {
+  @apply px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted;
+}
+@utility td {
+  @apply border-t border-line px-3 py-2.5 align-middle;
+}

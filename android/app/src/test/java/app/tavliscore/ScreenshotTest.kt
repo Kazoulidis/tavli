@@ -1,0 +1,110 @@
+package app.tavliscore
+
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.tavliscore.domain.t
+import com.github.takahirom.roborazzi.RoborazziOptions
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.After
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+private const val PHONE = "w393dp-h780dp-xxhdpi"
+private const val NARROW = "w360dp-h740dp-xxhdpi"
+
+/**
+ * The main screens drawn on the JVM (no emulator), in light, dark, Greek, and on a narrow
+ * phone with large text. `gradlew recordRoborazziPlayDebug` saves them in src/test/screenshots;
+ * `verifyRoborazziPlayDebug` fails when a screen changes. The phone-size light set doubles as
+ * the Play Store screenshots (1179 × 2340).
+ */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = PHONE)
+class ScreenshotTest {
+    @get:Rule val compose = createEmptyComposeRule()
+
+    private var scenario: ActivityScenario<MainActivity>? = null
+    private lateinit var folder: String
+
+    // The live match's clocks tick, so allow a few changed pixels.
+    private val options = RoborazziOptions(compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0.01f))
+
+    @After fun close() { scenario?.close() }
+
+    private fun open(name: String, dark: Boolean = false, greek: Boolean = false, fontScale: Float = 1f) {
+        folder = "src/test/screenshots/$name"
+        val repo = ApplicationProvider.getApplicationContext<TavliApp>().repository
+        repo.replaceOfflineData(SampleData.build(), emptyMap())
+        repo.setDark(dark)
+        repo.setLanguage(if (greek) "el" else "en")
+        repo.setSound(false)
+        RuntimeEnvironment.setFontScale(fontScale)
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        // Robolectric starts outside touch mode, so Compose acts as on a keyboard: tapped items keep a
+        // focus highlight and pages scroll to the focused item. A phone screen is always in touch mode.
+        // Robolectric is not in touch mode, so Compose behaves as with a keyboard and puts a focus ring
+        // on the first button. A phone screen never shows one, so the app's views may not take focus here.
+        scenario!!.onActivity {
+            var view: android.view.View? = it.findViewById(android.R.id.content)
+            while (view != null) {
+                view.clearFocus(); view.isFocusable = false; view.isFocusableInTouchMode = false
+                view = (view as? android.view.ViewGroup)?.getChildAt(0)
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    private fun shot(name: String) {
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("$folder/$name.png", options)
+    }
+
+    private fun tap(text: String, substring: Boolean = false) {
+        val node = compose.onAllNodes(hasText(text, substring = substring) and hasClickAction()).onFirst()
+        runCatching { node.performScrollTo() } // only inside a scrolling page
+        node.performClick()
+        compose.waitForIdle()
+    }
+
+    private fun back() {
+        scenario!!.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+    }
+
+    /** Home, the live match, a player, a head-to-head, match history and settings. */
+    private fun tour() {
+        shot("1-home")
+        tap(t("Live"), substring = true); shot("2-match"); back()
+        tap(t("Players")); tap("Eleni"); shot("3-player"); back()
+        tap(t("Head-to-Head")); tap("Nikos", substring = true); shot("4-head-to-head"); back()
+        tap(t("Matches")); shot("5-history")
+        compose.onNodeWithContentDescription(t("Settings")).performClick()
+        shot("6-settings")
+    }
+
+    @Test fun light() { open("light"); tour() }
+
+    @Test fun dark() { open("dark", dark = true); tour() }
+
+    @Test fun greek() { open("greek", greek = true); tour() }
+
+    @Config(qualifiers = NARROW)
+    @Test fun narrowLargeText() { open("narrow-large-text", fontScale = 1.3f); tour() }
+
+    @Config(qualifiers = NARROW)
+    @Test fun greekNarrowLargeText() { open("greek-narrow-large-text", greek = true, fontScale = 1.3f); tour() }
+}

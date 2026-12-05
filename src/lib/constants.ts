@@ -1,0 +1,22 @@
+// Plain constants, importable from client components without pulling in drizzle.
+
+export const ROLES = ["admin", "player", "referee", "guest"] as const;
+export type Role = (typeof ROLES)[number];
+
+/**
+ * Roles that appear as players. A referee can start and score matches like a
+ * player but never plays, so (like guests) they stay out of player lists.
+ */
+export const PLAYER_ROLES = ["admin", "player"] as const satisfies readonly Role[];
+export const isPlayerRole = (role: Role) => (PLAYER_ROLES as readonly Role[]).includes(role);
+
+export const GAME_TYPES = ["portes", "plakoto", "fevga"] as const;
+export type GameType = (typeof GAME_TYPES)[number];
+
+export const MATCH_STATUSES = ["active", "completed"] as const;
+export type MatchStatus = (typeof MATCH_STATUSES)[number];
+
+/** How long after a match ends its players may undo the last round or resume it. */
+export const UNDO_WINDOW_MS = 2 * 60_000;
+/** How long after a match with a target ends its players may extend it to a higher target. */
+export const EXTEND_WINDOW_MS = 15 * 60_000;

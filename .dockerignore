@@ -1,0 +1,15 @@
+node_modules
+.next
+data
+.git
+.claude
+*.log
+Dockerfile
+docker-compose.yml
+README.md
+.env*
+*.tsbuildinfo
+dist
+.image-cache
+.next-image
+android

@@ -1,0 +1,201 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { adminToolsOn, canPlay, requirePage } from "@/lib/auth";
+import { eloChangesFor, getMatch } from "@/lib/stats";
+import { eloDelta, eloText } from "@/lib/elo";
+import { serverNow } from "@/lib/timer";
+import { formatDate, formatDuration, GAME_LABELS, plural, toLocalInput } from "@/lib/format";
+import { Avatar, GameBadge, PointsBadge, StatusBadge } from "@/components/ui";
+import { LiveTracker } from "./live-tracker";
+import { AdminMatchPanel, RoundControls } from "./admin-controls";
+import { UndoFinish } from "./undo-finish";
+import { ExtendMatch } from "./extend-match";
+import { EXTEND_WINDOW_MS, UNDO_WINDOW_MS } from "@/lib/constants";
+
+
+export async function generateMetadata({ params }: PageProps<"/matches/[id]">): Promise<Metadata> {
+  const data = getMatch(Number((await params).id));
+  return { title: data ? `${data.match.player1Name} vs ${data.match.player2Name}` : "Match" };
+}
+
+export default async function MatchPage({ params }: PageProps<"/matches/[id]">) {
+  const viewer = await requirePage("guest");
+  const id = Number((await params).id);
+  const data = Number.isInteger(id) ? getMatch(id) : null;
+  if (!data) notFound();
+  const { match: m, rounds } = data;
+  const tools = await adminToolsOn(viewer);
+  const player = canPlay(viewer);
+  const active = m.status === "active";
+  const now = serverNow();
+  const names: Record<number, string> = { [m.player1Id]: m.player1Name, [m.player2Id]: m.player2Name };
+  const players = [
+    { id: m.player1Id, name: m.player1Name },
+    { id: m.player2Id, name: m.player2Name },
+  ];
+  // Players fix rounds while the match is live; afterwards only admins, with their tools on.
+  const editable = (active && player) || tools;
+  const last = rounds[rounds.length - 1];
+  const justFinished =
+    !active && player && rounds.length > 0 && m.endedAt && now - m.endedAt.getTime() < UNDO_WINDOW_MS;
+  const elo = active ? null : eloChangesFor(m.uid);
+  const canExtend =
+    !active && player && !!m.targetScore && !!m.endedAt && (tools || now - m.endedAt.getTime() < EXTEND_WINDOW_MS);
+
+  return (
+    <div className="mx-auto max-w-5xl">
+      <div className={`mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 ${active ? "short:hidden" : ""}`}>
+        <h1 className="flex min-w-0 items-center gap-2 text-xl font-bold tracking-tight sm:text-2xl">
+          <Link href={`/players/${m.player1Id}`} className="truncate hover:text-felt">{m.player1Name}</Link>
+          <span className="font-normal text-muted">vs</span>
+          <Link href={`/players/${m.player2Id}`} className="truncate hover:text-felt">{m.player2Name}</Link>
+        </h1>
+        <div className="flex items-center gap-2 text-xs text-muted">
+          <StatusBadge status={m.status} paused={!!m.pausedAt} />
+          <span>{formatDate(m.startedAt)}</span>
+          {m.targetScore && <span>· to {m.targetScore}</span>}
+        </div>
+      </div>
+
+      {active ? (
+        <LiveTracker
+          canPlay={player}
+          serverNow={now}
+          match={{
+            id: m.id,
+            player1: { id: m.player1Id, name: m.player1Name, avatar: m.player1Avatar, score: m.player1Score, rounds: m.player1Rounds },
+            player2: { id: m.player2Id, name: m.player2Name, avatar: m.player2Avatar, score: m.player2Score, rounds: m.player2Rounds },
+            roundsPlayed: m.roundsPlayed,
+            targetScore: m.targetScore,
+            nextGameType: m.nextGameType,
+            timer: {
+              startedAt: m.startedAt.getTime(),
+              endedAt: null,
+              pausedAt: m.pausedAt?.getTime() ?? null,
+              pausedMs: m.pausedMs,
+              roundStartedAt: m.roundStartedAt.getTime(),
+              roundPausedMs: m.roundPausedMs,
+            },
+            lastRound: last
+              ? { number: last.roundNumber, winnerName: names[last.winnerId], points: last.points, gameType: last.gameType }
+              : null,
+          }}
+        />
+      ) : (
+        <>
+          <div className="card p-4">
+            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 text-center">
+              {[
+                { id: m.player1Id, name: m.player1Name, avatar: m.player1Avatar, score: m.player1Score, rounds: m.player1Rounds },
+                null,
+                { id: m.player2Id, name: m.player2Name, avatar: m.player2Avatar, score: m.player2Score, rounds: m.player2Rounds },
+              ].map((p, i) =>
+                p ? (
+                  <div key={i} className="flex min-w-0 flex-col items-center gap-1">
+                    <Avatar id={p.id} name={p.name} version={p.avatar} size="md" />
+                    <span className={`max-w-full truncate ${m.winnerId === p.id ? "font-black" : "font-normal text-muted"}`}>
+                      {p.name}
+                    </span>
+                    <span className={`text-4xl tabular-nums ${m.winnerId === p.id ? "font-black" : "font-semibold text-muted"}`}>
+                      {p.score}
+                    </span>
+                    <span className="text-xs text-muted">{plural(p.rounds, "round")}</span>
+                    {elo?.get(p.id) && (
+                      <span className="text-xs text-muted tabular-nums">
+                        Elo {eloText(elo.get(p.id)!.after)} <b className="text-ink">({eloDelta(elo.get(p.id)!)})</b>
+                      </span>
+                    )}
+                  </div>
+                ) : (
+                  <span key={i} className="text-2xl text-muted">–</span>
+                ),
+              )}
+            </div>
+            <p className="mt-3 border-t border-line pt-3 text-center text-xs text-muted">
+              <b className="text-ink">{m.winnerId ? `${names[m.winnerId]} won` : "Draw"}</b> · {plural(m.roundsPlayed, "round")} ·{" "}
+              {formatDuration(m.durationSeconds)} · finished {formatDate(m.endedAt)}
+            </p>
+          </div>
+          {canExtend && (
+            <ExtendMatch matchId={m.id} target={m.targetScore!} leading={Math.max(m.player1Score, m.player2Score)} />
+          )}
+          {justFinished && <UndoFinish matchId={m.id} rounds={m.roundsPlayed} />}
+        </>
+      )}
+
+      <section className="mt-6">
+        <h2 className="mb-2 text-lg font-bold">Rounds</h2>
+        {rounds.length === 0 ? (
+          <div className="card px-6 py-6 text-center text-sm text-muted">No rounds yet.</div>
+        ) : (
+          <ol className="card divide-y divide-line">
+            {(() => {
+              let s1 = 0, s2 = 0;
+              return rounds
+                .map((r) => {
+                  if (r.winnerId === m.player1Id) s1 += r.points;
+                  else s2 += r.points;
+                  return { r, running: `${s1}–${s2}` };
+                })
+                .reverse()
+                .map(({ r, running }) => (
+                  <li key={r.id} className="flex items-center gap-3 px-3 py-2">
+                    <span className="w-6 shrink-0 text-right text-sm tabular-nums text-muted">{r.roundNumber}</span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="truncate font-semibold">{names[r.winnerId]}</span>
+                        <PointsBadge points={r.points} />
+                        <GameBadge game={r.gameType} />
+                      </div>
+                      <div className="mt-0.5 text-xs text-muted">
+                        {formatDuration(r.durationSeconds)} · score {running}
+                      </div>
+                    </div>
+                    {editable && (
+                      <RoundControls
+                        round={{
+                          id: r.id,
+                          roundNumber: r.roundNumber,
+                          winnerId: r.winnerId,
+                          points: r.points,
+                          gameType: r.gameType,
+                          durationSeconds: r.durationSeconds,
+                        }}
+                        players={players}
+                        showDuration={tools}
+                      />
+                    )}
+                  </li>
+                ));
+            })()}
+          </ol>
+        )}
+        {rounds.length > 0 && (
+          <p className="mt-2 text-xs text-muted">
+            {(["portes", "plakoto", "fevga"] as const)
+              .map((g) => `${GAME_LABELS[g]} ${rounds.filter((r) => r.gameType === g).length}`)
+              .join(" · ")}
+            {" · "}Gammons {rounds.filter((r) => r.points === 2).length}
+            {" · "}Backgammons {rounds.filter((r) => r.points === 3).length}
+          </p>
+        )}
+      </section>
+
+      {tools && (
+        <AdminMatchPanel
+          match={{
+            id: m.id,
+            status: m.status,
+            targetScore: m.targetScore,
+            startedAt: toLocalInput(m.startedAt),
+            endedAt: toLocalInput(m.endedAt),
+            durationSeconds: m.durationSeconds,
+            roundsPlayed: m.roundsPlayed,
+          }}
+          players={players}
+        />
+      )}
+    </div>
+  );
+}

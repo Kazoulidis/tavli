@@ -1,0 +1,241 @@
+import { sql } from "drizzle-orm";
+import {
+  blob,
+  check,
+  index,
+  integer,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
+
+import { GAME_TYPES, MATCH_STATUSES, ROLES } from "../lib/constants";
+
+export { GAME_TYPES, MATCH_STATUSES, ROLES };
+export type { GameType, MatchStatus, Role } from "../lib/constants";
+
+/**
+ * Everyone the app knows about. A user with no username/password is a
+ * player profile only (someone who plays but never signs in).
+ */
+/**
+ * Sync identity. Integer ids stay the local primary keys; `uid` is the stable,
+ * device-independent id the Android app uses, so phones can create rows offline.
+ * The column is nullable only because SQLite cannot add a NOT NULL column with a
+ * computed default; triggers fill it for any row inserted without one.
+ */
+const uid = () => text("uid").unique().$defaultFn(() => crypto.randomUUID());
+
+export const users = sqliteTable("users", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  uid: uid(),
+  name: text("name").notNull().unique(),
+  username: text("username").unique(),
+  passwordHash: text("password_hash"),
+  role: text("role", { enum: ROLES }).notNull().default("player"),
+  /** True while the seeded admin still has the admin/admin password. */
+  passwordIsDefault: integer("password_is_default", { mode: "boolean" }).notNull().default(false),
+  /** Bumped on every photo change; null = no photo. Used to cache-bust /avatars/:id. */
+  avatarVersion: integer("avatar_version"),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .default(sql`(unixepoch() * 1000)`),
+});
+
+/**
+ * Timer model (all instants are epoch milliseconds):
+ *  - match elapsed = (endedAt ?? now) - startedAt - pausedMs - (pausedAt ? now - pausedAt : 0)
+ *  - round elapsed = now - roundStartedAt - roundPausedMs - (pausedAt ? now - pausedAt : 0)
+ * Logging a round stamps its end at `now`, and that instant becomes the next
+ * round's `roundStartedAt`.
+ */
+export const matches = sqliteTable(
+  "matches",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    uid: uid(),
+    player1Id: integer("player1_id")
+      .notNull()
+      .references(() => users.id),
+    player2Id: integer("player2_id")
+      .notNull()
+      .references(() => users.id),
+    status: text("status", { enum: MATCH_STATUSES }).notNull().default("active"),
+    /** Optional "first to N points"; reaching it finishes the match. */
+    targetScore: integer("target_score"),
+    winnerId: integer("winner_id").references(() => users.id),
+
+    // Cached totals, rebuilt from rounds by recomputeMatch().
+    player1Score: integer("player1_score").notNull().default(0),
+    player2Score: integer("player2_score").notNull().default(0),
+    player1Rounds: integer("player1_rounds").notNull().default(0),
+    player2Rounds: integer("player2_rounds").notNull().default(0),
+    roundsPlayed: integer("rounds_played").notNull().default(0),
+
+    startedAt: integer("started_at", { mode: "timestamp_ms" }).notNull(),
+    endedAt: integer("ended_at", { mode: "timestamp_ms" }),
+    /** Final playing time, excluding pauses. Set on completion; admin-editable. */
+    durationSeconds: integer("duration_seconds"),
+
+    // Live timer state.
+    pausedAt: integer("paused_at", { mode: "timestamp_ms" }),
+    pausedMs: integer("paused_ms").notNull().default(0),
+    roundStartedAt: integer("round_started_at", { mode: "timestamp_ms" }).notNull(),
+    roundPausedMs: integer("round_paused_ms").notNull().default(0),
+    nextGameType: text("next_game_type", { enum: GAME_TYPES })
+      .notNull()
+      .default("portes"),
+
+    createdById: integer("created_by_id").references(() => users.id),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => [
+    index("matches_player1_idx").on(t.player1Id),
+    index("matches_player2_idx").on(t.player2Id),
+    index("matches_status_idx").on(t.status),
+    check("matches_distinct_players", sql`${t.player1Id} <> ${t.player2Id}`),
+  ],
+);
+
+export const rounds = sqliteTable(
+  "rounds",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    uid: uid(),
+    matchId: integer("match_id")
+      .notNull()
+      .references(() => matches.id, { onDelete: "cascade" }),
+    roundNumber: integer("round_number").notNull(),
+    gameType: text("game_type", { enum: GAME_TYPES }).notNull(),
+    winnerId: integer("winner_id")
+      .notNull()
+      .references(() => users.id),
+    /** 1 = normal win, 2 = gammon (loser bore off nothing), 3 = backgammon (gammon with a checker still in the winner's home board or on the bar). */
+    points: integer("points").notNull(),
+    startedAt: integer("started_at", { mode: "timestamp_ms" }).notNull(),
+    endedAt: integer("ended_at", { mode: "timestamp_ms" }).notNull(),
+    durationSeconds: integer("duration_seconds").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .notNull()
+      .default(sql`(unixepoch() * 1000)`),
+  },
+  (t) => [
+    uniqueIndex("rounds_match_number_idx").on(t.matchId, t.roundNumber),
+    index("rounds_winner_idx").on(t.winnerId),
+    check("rounds_points_valid", sql`${t.points} in (1, 2, 3)`),
+  ],
+);
+
+/**
+ * Head-to-head cache for one unordered pair, always stored with
+ * playerAId < playerBId. Derived entirely from completed matches by
+ * recomputePair(), so it can be rebuilt at any time.
+ */
+export const opponentStats = sqliteTable(
+  "opponent_stats",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    playerAId: integer("player_a_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    playerBId: integer("player_b_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    matchesPlayed: integer("matches_played").notNull().default(0),
+    playerAMatchWins: integer("player_a_match_wins").notNull().default(0),
+    playerBMatchWins: integer("player_b_match_wins").notNull().default(0),
+    roundsPlayed: integer("rounds_played").notNull().default(0),
+    playerARoundsWon: integer("player_a_rounds_won").notNull().default(0),
+    playerBRoundsWon: integer("player_b_rounds_won").notNull().default(0),
+    playerAScore: integer("player_a_score").notNull().default(0),
+    playerBScore: integer("player_b_score").notNull().default(0),
+    playerAGammons: integer("player_a_gammons").notNull().default(0),
+    playerBGammons: integer("player_b_gammons").notNull().default(0),
+    playerABackgammons: integer("player_a_backgammons").notNull().default(0),
+    playerBBackgammons: integer("player_b_backgammons").notNull().default(0),
+    /** Most points scored in a row (consecutive won rounds) in this matchup. */
+    playerALongestStreak: integer("player_a_longest_streak").notNull().default(0),
+    playerBLongestStreak: integer("player_b_longest_streak").notNull().default(0),
+    /** Who holds the running streak right now (null after a draw or with no matches). */
+    currentStreakPlayerId: integer("current_streak_player_id"),
+    currentStreak: integer("current_streak").notNull().default(0),
+    totalDurationSeconds: integer("total_duration_seconds").notNull().default(0),
+    lastPlayedAt: integer("last_played_at", { mode: "timestamp_ms" }),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [
+    uniqueIndex("opponent_stats_pair_idx").on(t.playerAId, t.playerBId),
+    check("opponent_stats_ordered", sql`${t.playerAId} < ${t.playerBId}`),
+  ],
+);
+
+/** Profile photos, kept apart from users so ordinary user queries never load image bytes. */
+export const avatars = sqliteTable("avatars", {
+  userId: integer("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  mime: text("mime").notNull(),
+  data: blob("data", { mode: "buffer" }).notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+/**
+ * Every insert, change or delete of a synced row (users, matches, rounds,
+ * avatars), written by SQLite triggers so no code path can forget it. Phones
+ * pull "everything after seq N".
+ */
+export const changeLog = sqliteTable(
+  "change_log",
+  {
+    seq: integer("seq").primaryKey({ autoIncrement: true }),
+    tbl: text("tbl").notNull(),
+    uid: text("uid").notNull(),
+    op: text("op", { enum: ["upsert", "delete"] }).notNull(),
+    at: integer("at").notNull(),
+  },
+  (t) => [index("change_log_uid_idx").on(t.tbl, t.uid)],
+);
+
+/**
+ * When a phone creates a player offline whose name already exists on the
+ * server, the server keeps its existing player and records the phone's id here,
+ * so the phone's later actions for that id still find the right person.
+ */
+export const syncAliases = sqliteTable("sync_aliases", {
+  alias: text("alias").primaryKey(),
+  tbl: text("tbl").notNull(),
+  uid: text("uid").notNull(),
+});
+
+/** Phone commands already applied, so a retried upload is never applied twice. */
+export const appliedCommands = sqliteTable("applied_commands", {
+  id: text("id").primaryKey(),
+  appliedAt: integer("applied_at").notNull(),
+  /** JSON result returned the first time, replayed on a retry. */
+  result: text("result").notNull(),
+});
+
+/**
+ * Admin corrections (deleted or edited matches, merged or edited people), with
+ * the affected rows as they were before and after, so the Admin Panel can undo
+ * one. Raw rows as JSON; see src/lib/admin-history.ts.
+ */
+export const adminChanges = sqliteTable("admin_changes", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  at: integer("at").notNull(),
+  actorName: text("actor_name").notNull(),
+  summary: text("summary").notNull(),
+  /** Which rows the change touched: { users: number[], matches: number[] }. */
+  scope: text("scope").notNull(),
+  before: text("before").notNull(),
+  after: text("after").notNull(),
+  revertedAt: integer("reverted_at"),
+  revertedBy: text("reverted_by"),
+});
+
+export type User = typeof users.$inferSelect;
+export type Match = typeof matches.$inferSelect;
+export type Round = typeof rounds.$inferSelect;
+export type OpponentStats = typeof opponentStats.$inferSelect;

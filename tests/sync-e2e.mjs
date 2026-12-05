@@ -1,0 +1,104 @@
+// End-to-end check of the Android sync API against a running Tavli server.
+//   node tests/sync-e2e.mjs http://127.0.0.1:3300 <admin-username> <admin-password>
+// Uses only fresh, randomly named players, so it can run against a test copy.
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+
+const [base, username, password] = process.argv.slice(2);
+if (!base || !username || !password) {
+  console.error("usage: node tests/sync-e2e.mjs <base-url> <admin-username> <admin-password>");
+  process.exit(2);
+}
+
+const call = async (path, { token, method = "GET", body } = {}) => {
+  const res = await fetch(base + path, {
+    method,
+    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  return { status: res.status, body: await res.json().catch(() => null) };
+};
+const step = (name) => console.log(`✔ ${name}`);
+
+// --- auth
+assert.equal((await call("/api/sync")).status, 401);
+assert.equal((await call("/api/auth/token", { method: "POST", body: { username, password: "wrong" } })).status, 401);
+const login = await call("/api/auth/token", { method: "POST", body: { username, password } });
+assert.equal(login.status, 200, JSON.stringify(login.body));
+const token = login.body.token;
+step("token sign-in, and requests without a token are refused");
+
+// --- full pull
+const first = await call("/api/sync?since=0", { token });
+assert.equal(first.status, 200);
+assert.equal(first.body.full, true);
+assert.ok(first.body.users.some((u) => u.uid === login.body.user.uid));
+assert.ok(first.body.users.every((u) => !("passwordHash" in u) && !("username" in u)), "no secrets in pull");
+let cursor = first.body.cursor;
+step(`full pull: ${first.body.users.length} people, ${first.body.matches.length} matches, cursor ${cursor}`);
+
+// --- push a whole offline session: two new players, a match played to 3, with a pause
+const tag = Math.random().toString(36).slice(2, 7);
+const p1 = randomUUID(), p2 = randomUUID(), m = randomUUID();
+const t0 = Date.now() - 20 * 60_000; // "played" 20 minutes ago on the phone
+const cmd = (type, extra) => ({ id: randomUUID(), type, ...extra });
+const r1 = randomUUID(), r2 = randomUUID(), r3 = randomUUID();
+const batch = [
+  cmd("createPlayer", { playerUid: p1, name: `Alpha ${tag}` }),
+  cmd("createPlayer", { playerUid: p2, name: `Beta ${tag}` }),
+  cmd("createMatch", { matchUid: m, player1Uid: p1, player2Uid: p2, targetScore: 3, gameType: "portes", at: t0 }),
+  cmd("logRound", { matchUid: m, roundUid: r1, winnerUid: p1, points: 1, gameType: "portes", expectedRounds: 0, at: t0 + 5 * 60_000 }),
+  cmd("setPaused", { matchUid: m, paused: true, at: t0 + 6 * 60_000 }),
+  cmd("setPaused", { matchUid: m, paused: false, at: t0 + 9 * 60_000 }),
+  cmd("logRound", { matchUid: m, roundUid: r2, winnerUid: p2, points: 1, gameType: "plakoto", expectedRounds: 1, at: t0 + 12 * 60_000 }),
+  cmd("logRound", { matchUid: m, roundUid: r3, winnerUid: p1, points: 2, gameType: "fevga", expectedRounds: 2, at: t0 + 15 * 60_000 }),
+];
+const pushed = await call("/api/sync", { token, method: "POST", body: { version: 1, clientNow: Date.now(), commands: batch } });
+assert.equal(pushed.status, 200, JSON.stringify(pushed.body));
+assert.ok(pushed.body.results.every((r) => r.ok), JSON.stringify(pushed.body.results));
+step("pushed an offline session: 2 players, a match, 3 rounds and a pause");
+
+// --- the server replays it at the phone's times
+const after = await call(`/api/sync?since=${cursor}`, { token });
+// A cursor of 0 (nothing logged yet) always means a full copy; otherwise only the changes come back.
+assert.equal(after.body.full, cursor === 0);
+const match = after.body.matches.find((x) => x.uid === m);
+assert.ok(match, "match came back in the incremental pull");
+assert.equal(match.status, "completed", "first to 3 finished by itself");
+assert.equal(match.winnerUid, p1);
+assert.deepEqual([match.player1Score, match.player2Score], [3, 1]);
+// 15 minutes of play minus a 3-minute pause.
+assert.equal(match.durationSeconds, 12 * 60, `duration ${match.durationSeconds}`);
+const rs = after.body.rounds.filter((r) => r.matchUid === m).sort((a, b) => a.roundNumber - b.roundNumber);
+assert.deepEqual(rs.map((r) => r.uid), [r1, r2, r3]);
+assert.deepEqual(rs.map((r) => r.durationSeconds), [300, 4 * 60, 180], "round 2 excludes the pause");
+cursor = after.body.cursor;
+step("server replayed it at the phone's times: 3-1 win, 12 min playing time, pause excluded");
+
+// --- retrying the same upload is harmless
+const again = await call("/api/sync", { token, method: "POST", body: { version: 1, clientNow: Date.now(), commands: batch } });
+assert.ok(again.body.results.every((r) => r.ok));
+const quiet = await call(`/api/sync?since=${cursor}`, { token });
+assert.equal(quiet.body.matches.length + quiet.body.rounds.length + quiet.body.users.length, 0, "retry changed nothing");
+step("retrying the same upload applies nothing twice");
+
+// --- conflicts are rejected, not merged
+const stale = cmd("logRound", { matchUid: m, roundUid: randomUUID(), winnerUid: p2, points: 1, gameType: "portes", expectedRounds: 0, at: Date.now() });
+const conflict = await call("/api/sync", { token, method: "POST", body: { version: 1, clientNow: Date.now(), commands: [stale] } });
+assert.equal(conflict.body.results[0].ok, false);
+step(`a stale action is rejected: "${conflict.body.results[0].error}"`);
+
+// --- deletes travel too (admin deletes the test match, then tidies up)
+const del = await call("/api/sync", { token, method: "POST", body: { version: 1, clientNow: Date.now(), commands: [cmd("deleteMatch", { matchUid: m })] } });
+assert.ok(del.body.results[0].ok, JSON.stringify(del.body.results));
+const gone = await call(`/api/sync?since=${cursor}`, { token });
+assert.ok(gone.body.deleted.some((d) => d.tbl === "matches" && d.uid === m));
+assert.ok([r1, r2, r3].every((uid) => gone.body.deleted.some((d) => d.tbl === "rounds" && d.uid === uid)), "rounds deleted with their match");
+step("deleting a match reaches other phones as deletions, rounds included");
+
+// --- old app versions are told to update
+const old = await call("/api/sync", { token, method: "POST", body: { version: 0, clientNow: Date.now(), commands: [] } });
+assert.equal(old.status, 409);
+step("an app speaking an older sync version is told to update");
+
+console.log("\nAll sync checks passed.");

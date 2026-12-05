@@ -1,0 +1,96 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { asc, inArray } from "drizzle-orm";
+import { getDb, schema } from "@/db";
+import { PLAYER_ROLES } from "@/lib/constants";
+import { requirePage } from "@/lib/auth";
+import { listPairs, type PairRow } from "@/lib/stats";
+import { formatDate, formatDuration, pct } from "@/lib/format";
+import { Avatar, Empty, PageHeader } from "@/components/ui";
+import { ComparePicker } from "./compare-picker";
+
+export const metadata: Metadata = { title: "Head-to-Head" };
+
+export default async function OpponentsPage() {
+  await requirePage("guest");
+  const pairs = listPairs();
+  const players = getDb()
+    .select({ id: schema.users.id, name: schema.users.name })
+    .from(schema.users)
+    .where(inArray(schema.users.role, PLAYER_ROLES))
+    .orderBy(asc(schema.users.name))
+    .all();
+
+  return (
+    <div className="mx-auto max-w-2xl">
+      <PageHeader title="Head-to-Head" subtitle="Every pairing that has finished a match, most played first." />
+      <div className="card mb-6 p-4">
+        <ComparePicker players={players} />
+      </div>
+      {pairs.length === 0 ? (
+        <Empty>No finished matches yet.</Empty>
+      ) : (
+        <div className="grid gap-3">
+          {pairs.map((p) => <PairCard key={p.id} pair={p} />)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PairCard({ pair: p }: { pair: PairRow }) {
+  const total = p.playerAMatchWins + p.playerBMatchWins || 1;
+  const holder =
+    p.currentStreakPlayerId === p.playerAId ? p.playerAName : p.currentStreakPlayerId === p.playerBId ? p.playerBName : null;
+  return (
+    <Link href={`/opponents/${p.playerAId}/${p.playerBId}`} className="card block p-4 transition hover:border-felt">
+      {/* Equal side columns keep the score centred, however long either name is. */}
+      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+        <span className="flex min-w-0 items-center gap-2">
+          <Avatar id={p.playerAId} name={p.playerAName} version={p.playerAAvatar} size="sm" />
+          <span className="truncate font-bold">{p.playerAName}</span>
+        </span>
+        <span className="shrink-0 text-2xl font-black tabular-nums">
+          {p.playerAMatchWins}<span className="mx-1 text-muted">–</span>{p.playerBMatchWins}
+        </span>
+        <span className="flex min-w-0 items-center justify-end gap-2">
+          <span className="truncate font-bold">{p.playerBName}</span>
+          <Avatar id={p.playerBId} name={p.playerBName} version={p.playerBAvatar} size="sm" />
+        </span>
+      </div>
+      <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-surface-2">
+        <div className="bg-felt" style={{ width: `${(p.playerAMatchWins / total) * 100}%` }} />
+        <div className="bg-wood" style={{ width: `${(p.playerBMatchWins / total) * 100}%` }} />
+      </div>
+      {/* Counts with their shares underneath; percentages get spaced dashes so they read apart. */}
+      <div className="mt-3 grid grid-cols-2 gap-2 text-center text-xs sm:grid-cols-4">
+        <Cell label="Matches" value={p.matchesPlayed} sub={`${p.roundsPlayed} rounds`} />
+        <Cell
+          label="Points"
+          value={`${p.playerAScore}–${p.playerBScore}`}
+          sub={`${pct(p.playerAScore, p.playerAScore + p.playerBScore)} – ${pct(p.playerBScore, p.playerAScore + p.playerBScore)}`}
+        />
+        {/* Rounds won are left to the pair's own page; next to points they read as a second score. */}
+        <Cell
+          label="Gammons"
+          value={`${p.playerAGammons}–${p.playerBGammons}`}
+          sub={`${pct(p.playerAGammons, p.playerARoundsWon)} – ${pct(p.playerBGammons, p.playerBRoundsWon)}`}
+        />
+        <Cell label="Best streak" value={`${p.playerALongestStreak}–${p.playerBLongestStreak}`} sub="points in a row" />
+      </div>
+      <div className="mt-3 text-xs text-muted">
+        {holder ? `${holder} has won the last ${p.currentStreak}` : "Last match drawn"} · {formatDuration(p.totalDurationSeconds)} played · last {formatDate(p.lastPlayedAt)}
+      </div>
+    </Link>
+  );
+}
+
+function Cell({ label, value, sub }: { label: string; value: string | number; sub?: string }) {
+  return (
+    <div className="rounded-lg bg-surface-2 px-1 py-2">
+      <div className="text-sm font-bold leading-tight tabular-nums">{value}</div>
+      {sub && <div className="whitespace-nowrap leading-tight text-muted tabular-nums">{sub}</div>}
+      <div className="mt-0.5 font-semibold uppercase tracking-wide text-muted">{label}</div>
+    </div>
+  );
+}

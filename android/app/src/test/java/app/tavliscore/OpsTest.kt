@@ -1,0 +1,147 @@
+package app.tavliscore
+
+import app.tavliscore.domain.*
+import app.tavliscore.model.*
+import org.junit.Assert.*
+import org.junit.Test
+import java.util.UUID
+
+class OpsTest {
+    private val me = Actor.OFFLINE
+    private val player = Actor(uid = "p", role = Role.player)
+    private fun id() = UUID.randomUUID().toString()
+    private val min = 60_000L
+
+    private fun twoPlayers(): Triple<TavliData, String, String> {
+        val a = id(); val b = id()
+        var d = TavliData()
+        d = Ops.apply(d, me, CreatePlayer(id(), a, "Vasilis"))
+        d = Ops.apply(d, me, CreatePlayer(id(), b, "Antonis"))
+        return Triple(d, a, b)
+    }
+
+    @Test
+    fun `offline session matches the server - pause excluded, auto-finish at target`() {
+        var (d, a, b) = twoPlayers()
+        val m = id(); val t0 = 1_000_000_000L
+        d = Ops.apply(d, me, CreateMatch(id(), m, a, b, 3, GameType.portes, t0))
+        d = Ops.apply(d, me, LogRound(id(), m, id(), a, 1, GameType.portes, 0, t0 + 5 * min))
+        d = Ops.apply(d, me, SetPaused(id(), m, true, t0 + 6 * min))
+        d = Ops.apply(d, me, SetPaused(id(), m, false, t0 + 9 * min))
+        d = Ops.apply(d, me, LogRound(id(), m, id(), b, 1, GameType.plakoto, 1, t0 + 12 * min))
+        d = Ops.apply(d, me, LogRound(id(), m, id(), a, 2, GameType.fevga, 2, t0 + 15 * min))
+        val match = d.matches.getValue(m)
+        assertEquals(MatchStatus.completed, match.status)
+        assertEquals(a, match.winnerUid)
+        assertEquals(3 to 1, match.player1Score to match.player2Score)
+        assertEquals(12 * 60, match.durationSeconds)
+        assertEquals(listOf(300, 240, 180), d.roundsOf(m).map { it.durationSeconds })
+    }
+
+    @Test
+    fun `stale round count is rejected like on the server`() {
+        var (d, a, b) = twoPlayers()
+        val m = id()
+        d = Ops.apply(d, me, CreateMatch(id(), m, a, b, null, GameType.portes, 0))
+        d = Ops.apply(d, me, LogRound(id(), m, id(), a, 1, GameType.portes, 0, min))
+        val e = assertThrows(DomainException::class.java) {
+            Ops.apply(d, me, LogRound(id(), m, id(), a, 1, GameType.portes, 0, 2 * min))
+        }
+        assertTrue(e.message!!.contains("Someone else"))
+    }
+
+    @Test
+    fun `undo hands the time back to the round clock and restores the game`() {
+        var (d, a, b) = twoPlayers()
+        val m = id()
+        d = Ops.apply(d, me, CreateMatch(id(), m, a, b, null, GameType.portes, 0))
+        d = Ops.apply(d, me, LogRound(id(), m, id(), a, 1, GameType.portes, 0, 5 * min))
+        d = Ops.apply(d, me, SetNextGame(id(), m, GameType.fevga))
+        d = Ops.apply(d, me, LogRound(id(), m, id(), b, 2, GameType.fevga, 1, 8 * min))
+        d = Ops.apply(d, me, UndoLastRound(id(), m, 2, 9 * min))
+        val match = d.matches.getValue(m)
+        assertEquals(1, match.roundsPlayed)
+        assertEquals(GameType.fevga, match.nextGameType)
+        // Round 2 had been going 3 minutes when logged, plus 1 minute since: 4 minutes.
+        assertEquals(4 * min, roundElapsedMs(match, 9 * min))
+    }
+
+    @Test
+    fun `players may edit rounds only while the match is live`() {
+        var (d, a, b) = twoPlayers()
+        val m = id(); val r = id()
+        d = Ops.apply(d, me, CreateMatch(id(), m, a, b, null, GameType.portes, 0))
+        d = Ops.apply(d, me, LogRound(id(), m, r, a, 1, GameType.portes, 0, min))
+        d = Ops.apply(d, player, UpdateRound(id(), r, b, 3, GameType.plakoto))
+        assertEquals(0 to 3, d.matches.getValue(m).let { it.player1Score to it.player2Score })
+        d = Ops.apply(d, me, FinishMatch(id(), m, 2 * min))
+        assertEquals(b, d.matches.getValue(m).winnerUid)
+        assertThrows(DomainException::class.java) { Ops.apply(d, player, DeleteRound(id(), r)) }
+        assertThrows(DomainException::class.java) { Ops.apply(d, Actor(null, Role.guest), SetPaused(id(), m, true, 0)) }
+    }
+
+    @Test
+    fun `adding a missed round at a position moves later rounds up`() {
+        var (d, a, b) = twoPlayers()
+        val m = id(); val r1 = id(); val r2 = id(); val missed = id()
+        d = Ops.apply(d, me, CreateMatch(id(), m, a, b, null, GameType.portes, 0))
+        d = Ops.apply(d, me, LogRound(id(), m, r1, a, 1, GameType.portes, 0, min))
+        d = Ops.apply(d, me, LogRound(id(), m, r2, b, 1, GameType.portes, 1, 2 * min))
+        d = Ops.apply(d, me, FinishMatch(id(), m, 3 * min))
+        d = Ops.apply(d, me, AddRound(id(), m, missed, 1, b, 2, GameType.fevga, 300, 4 * min))
+        assertEquals(listOf(missed, r1, r2), d.roundsOf(m).map { it.uid })
+        assertEquals(3 * 60 + 300, d.matches.getValue(m).durationSeconds)
+        assertEquals(b, d.matches.getValue(m).winnerUid)
+    }
+
+    @Test
+    fun `abandoned rounds and long pauses finish the match`() {
+        var (d, a, b) = twoPlayers()
+        val m = id(); val empty = id()
+        d = Ops.apply(d, me, CreateMatch(id(), m, a, b, 5, GameType.portes, 0))
+        d = Ops.apply(d, me, LogRound(id(), m, id(), a, 1, GameType.portes, 0, 10 * min))
+        d = Ops.apply(d, me, CreateMatch(id(), empty, a, b, null, GameType.portes, 0))
+        d = Ops.expireStale(d, 10 * min + 61 * min)
+        val match = d.matches.getValue(m)
+        assertEquals(MatchStatus.completed, match.status)
+        assertEquals(10 * 60, match.durationSeconds)
+        assertNull("empty abandoned match is discarded", d.matches[empty])
+    }
+
+    @Test
+    fun `stats - draws left out of win rate, point streaks, alphabetical sides`() {
+        var (d, a, b) = twoPlayers() // a = Vasilis, b = Antonis
+        fun play(at: Long, vararg rounds: Pair<String, Int>, target: Int? = null) {
+            val m = id()
+            d = Ops.apply(d, me, CreateMatch(id(), m, a, b, target, GameType.portes, at))
+            rounds.forEachIndexed { i, (w, p) -> d = Ops.apply(d, me, LogRound(id(), m, id(), w, p, GameType.portes, i, at + (i + 1) * min)) }
+            if (d.matches.getValue(m).status == MatchStatus.active) d = Ops.apply(d, me, FinishMatch(id(), m, at + 10 * min))
+        }
+        play(0, b to 1, b to 2, a to 1)           // Antonis 3-1
+        play(100 * min, b to 3, b to 1, a to 2)   // Antonis 4-2
+        play(200 * min, b to 1, a to 1)           // draw
+        val antonis = Stats.player(d, b)!!
+        assertEquals(2 to 1, antonis.matchesWon to antonis.matchesDrawn)
+        assertEquals(1.0, Stats.winRate(antonis), 0.0)
+        assertEquals("100%", pct(antonis.matchesWon, antonis.matchesWon + antonis.matchesLost))
+        assertEquals(4, antonis.bestPointStreak) // +3 then +1 in the second match
+        val pair = Stats.pair(d, a, b)!!
+        assertEquals("Antonis", pair.a.name) // alphabetical, though Vasilis was player 1
+        assertEquals(2 to 0, pair.aMatchWins to pair.bMatchWins)
+        val (left, right) = d.sides(d.matches.values.first())
+        assertEquals("Antonis" to "Vasilis", left.player.name to right.player.name)
+    }
+
+    @Test
+    fun `merging players moves every match and round`() {
+        var (d, a, b) = twoPlayers()
+        val dup = id(); val m = id()
+        d = Ops.apply(d, me, CreatePlayer(id(), dup, "Vasilis2"))
+        d = Ops.apply(d, me, CreateMatch(id(), m, dup, b, null, GameType.portes, 0))
+        d = Ops.apply(d, me, LogRound(id(), m, id(), dup, 1, GameType.portes, 0, min))
+        d = Ops.apply(d, me, MergePlayers(id(), dup, a))
+        assertNull(d.players[dup])
+        assertEquals(a, d.matches.getValue(m).player1Uid)
+        assertTrue(d.rounds.values.all { it.winnerUid != dup })
+    }
+}

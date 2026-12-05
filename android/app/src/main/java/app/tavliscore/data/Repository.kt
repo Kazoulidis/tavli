@@ -1,0 +1,477 @@
+package app.tavliscore.data
+
+import android.content.Context
+import android.util.Base64
+import androidx.work.Constraints
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import app.tavliscore.BuildConfig
+import app.tavliscore.domain.DomainException
+import app.tavliscore.domain.History
+import app.tavliscore.domain.LocalChange
+import app.tavliscore.domain.TimeRange
+import app.tavliscore.domain.Ops
+import app.tavliscore.model.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.io.File
+import java.io.IOException
+import java.util.UUID
+
+/** How the app last talked to the server, for the status line in the header. */
+sealed interface SyncStatus {
+    data object Idle : SyncStatus
+    data object Syncing : SyncStatus
+    data class Offline(val pending: Int) : SyncStatus
+    data class Failed(val message: String) : SyncStatus
+    /** The server no longer accepts this phone's sign-in (password changed, login removed). */
+    data object SignedOut : SyncStatus
+}
+
+/**
+ * The single place screens read data from and send actions to. Works the same
+ * in both modes; only connected mode queues and uploads.
+ */
+class Repository(private val context: Context) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val dir = context.filesDir
+    private val settingsFile = JsonFile(File(dir, "settings.json"), { AppJson.decodeFromString(Settings.serializer(), it) }, { AppJson.encodeToString(Settings.serializer(), it) })
+
+    private val _settings = MutableStateFlow(settingsFile.load(Settings()))
+    val settings: StateFlow<Settings> = _settings.asStateFlow()
+
+    private var store = LocalStore()
+    private var storeFile: JsonFile<LocalStore>? = null
+
+    private val _data = MutableStateFlow(TavliData())
+    /** What the screens show. */
+    val data: StateFlow<TavliData> = _data.asStateFlow()
+
+    private val _status = MutableStateFlow<SyncStatus>(SyncStatus.Idle)
+    val status: StateFlow<SyncStatus> = _status.asStateFlow()
+
+    private val _history = MutableStateFlow<List<LocalChange>>(emptyList())
+    /** Offline mode's recent admin corrections, newest first. */
+    val history: StateFlow<List<LocalChange>> = _history.asStateFlow()
+
+    /** Leaderboard and stats period, shared by the screens that offer it. */
+    val range = MutableStateFlow(TimeRange.all)
+
+    private val _photoTick = MutableStateFlow(0)
+    /** Goes up whenever photos are downloaded, so photo views reload their files. */
+    val photoTick: StateFlow<Int> = _photoTick.asStateFlow()
+
+    /** One-off messages, e.g. an action the server refused. */
+    private val _notice = MutableStateFlow<String?>(null)
+    val notice: StateFlow<String?> = _notice.asStateFlow()
+    fun clearNotice() { _notice.value = null }
+
+    private val syncLock = Mutex()
+    private val writeLock = Any()
+
+    // Saving happens off the main thread: a tap updates the screen at once, and the file is written in the
+    // background. Changes that arrive while a write runs are folded into the next write.
+    private val saveLock = Any()
+    @Volatile private var unsaved: Pair<JsonFile<LocalStore>, LocalStore>? = null
+    private val saveRequests = Channel<Unit>(Channel.CONFLATED)
+
+    init {
+        // The Play app is offline only: it opens straight into offline mode, also when it replaces an
+        // install that was connected to a server (that copy's offline data is kept).
+        if (!BuildConfig.SERVER_MODE && _settings.value.mode != Mode.offline) {
+            updateSettings { it.copy(mode = Mode.offline, server = null) }
+        }
+        openStore()
+        scope.launch(Dispatchers.IO) { for (request in saveRequests) flush() }
+    }
+
+    val mode get() = _settings.value.mode
+
+    val actor: Actor
+        get() = when (mode) {
+            Mode.server -> _settings.value.server?.me?.let { Actor(it.uid, it.role) } ?: Actor(null, Role.guest)
+            else -> Actor.OFFLINE
+        }
+
+    // ------------------------------------------------------------ setup
+
+    private fun storeFor(mode: Mode?) = mode?.let {
+        JsonFile(File(dir, "data-${it.name}.json"), { s -> AppJson.decodeFromString(LocalStore.serializer(), s) }, { v -> AppJson.encodeToString(LocalStore.serializer(), v) })
+    }
+
+    private fun openStore() {
+        flush() // the outgoing mode's last change goes to its own file
+        storeFile = storeFor(mode)
+        store = storeFile?.load(LocalStore()) ?: LocalStore()
+        publish()
+    }
+
+    private fun updateSettings(f: (Settings) -> Settings) {
+        synchronized(writeLock) {
+            val next = f(_settings.value)
+            settingsFile.save(next)
+            _settings.value = next
+        }
+    }
+
+    fun setSound(on: Boolean) = updateSettings { it.copy(sound = on) }
+    fun setTools(on: Boolean) = updateSettings { it.copy(tools = on) }
+    fun setDark(on: Boolean?) = updateSettings { it.copy(dark = on) }
+    fun setLanguage(code: String?) = updateSettings { it.copy(language = code) }
+    fun setAdminTab(on: Boolean) = updateSettings { it.copy(adminTab = on) }
+
+    fun useOffline() {
+        updateSettings { it.copy(mode = Mode.offline) }
+        openStore()
+    }
+
+    /** Signs in and switches to connected mode; the first sync downloads everything. */
+    suspend fun signIn(url: String, username: String, password: String) = withContext(Dispatchers.IO) {
+        val api = Api(url)
+        val (token, me) = api.signIn(username, password)
+        updateSettings { it.copy(mode = Mode.server, server = ServerAccount(api.base, token, me)) }
+        openStore()
+        sync()
+    }
+
+    /** Back to the start screen. Offline data stays; unsent server actions stay queued for next sign-in. */
+    fun leaveMode() {
+        updateSettings { it.copy(mode = null) }
+        openStore()
+    }
+
+    fun signOutAndForget() {
+        flush() // so no queued write recreates the file deleted next
+        storeFor(Mode.server)?.delete()
+        File(dir, "avatars/server").deleteRecursively()
+        madeAvatarDir = null
+        updateSettings { it.copy(mode = null, server = null) }
+        openStore()
+    }
+
+    // ------------------------------------------------------------ the view
+
+    private fun replay(base: TavliData, pending: List<Command>): TavliData {
+        var d = base
+        val a = actor
+        for (c in pending) d = try { Ops.apply(d, a, c) } catch (_: DomainException) { d }
+        return d
+    }
+
+    private fun publish() {
+        val base = if (mode == Mode.server) replay(store.server, store.pending) else store.data
+        _data.value = base
+        _history.value = if (mode == Mode.offline) store.history else emptyList()
+        _status.value = if (mode == Mode.server && store.pending.isNotEmpty() && _status.value !is SyncStatus.Syncing) {
+            SyncStatus.Offline(store.pending.size)
+        } else if (_status.value is SyncStatus.Offline) SyncStatus.Idle else _status.value
+    }
+
+    /** Queues the current data for writing; see [flush]. */
+    private fun save() {
+        val file = storeFile ?: return
+        unsaved = file to store
+        saveRequests.trySend(Unit)
+    }
+
+    /**
+     * Writes the latest queued data now. One write at a time, under [saveLock], so an older copy can never
+     * land after a newer one. Called by the background writer, on mode switches, and when the app is left.
+     */
+    fun flush() {
+        synchronized(saveLock) {
+            val (file, value) = unsaved ?: return
+            unsaved = null
+            file.save(value)
+        }
+    }
+
+    /**
+     * Applies abandoned-match rules (an hour-long round, or a 12-hour pause).
+     * Offline it is saved; connected, the server applies the same rule itself.
+     */
+    fun expireStale(now: Long = System.currentTimeMillis()) {
+        synchronized(writeLock) {
+            if (mode == Mode.offline) {
+                val next = Ops.expireStale(store.data, now)
+                if (next != store.data) {
+                    store = store.copy(data = next); save()
+                }
+                publish()
+            } else {
+                val view = Ops.expireStale(_data.value, now)
+                if (view != _data.value) _data.value = view
+            }
+        }
+    }
+
+    // ------------------------------------------------------------ actions
+
+    fun newId(): String = UUID.randomUUID().toString()
+    fun now(): Long = System.currentTimeMillis()
+
+    /** Applies an action; returns an error message for the user, or null. */
+    fun run(command: Command): String? {
+        synchronized(writeLock) {
+            val next = try {
+                Ops.apply(_data.value, actor, command)
+            } catch (e: DomainException) {
+                return e.message
+            }
+            if (mode == Mode.server) {
+                if (command.localOnly) return "Manage players on the website's Admin Panel."
+                store = store.copy(pending = store.pending + command)
+                save()
+                _data.value = next
+                _status.value = SyncStatus.Offline(store.pending.size)
+                requestSync()
+            } else {
+                // Admin corrections are kept for undo; ordinary play is not.
+                val change = History.describe(_data.value, command)?.let {
+                    History.record(newId(), now(), it, _data.value, next)
+                }
+                val history = if (change == null) store.history else (listOf(change) + store.history).take(History.KEEP)
+                store = store.copy(data = next, history = history)
+                save()
+                _data.value = next
+                _history.value = history
+            }
+            return null
+        }
+    }
+
+    /** Undoes an offline correction; returns an error for the user, or null. */
+    fun undoLocal(changeId: String): String? {
+        synchronized(writeLock) {
+            val c = store.history.firstOrNull { it.id == changeId } ?: return "That change is no longer in the history."
+            if (c.revertedAt != null) return "That change was already undone."
+            if (!History.canUndo(store.data, c)) return "These matches or players have changed since. Undo the newer changes first."
+            val next = History.undo(store.data, c)
+            store = store.copy(data = next, history = store.history.map { if (it.id == changeId) it.copy(revertedAt = now()) else it })
+            save()
+            publish()
+            return null
+        }
+    }
+
+    // ------------------------------------------------------------ photos
+
+    // Photo views ask for their file on every redraw, so the folder is made once per mode, not each time.
+    @Volatile private var madeAvatarDir: File? = null
+    private fun avatarDir(): File {
+        val d = File(dir, "avatars/${mode?.name ?: "none"}")
+        if (madeAvatarDir != d) { d.mkdirs(); madeAvatarDir = d }
+        return d
+    }
+    fun avatarFile(uid: String) = File(avatarDir(), "$uid.jpg")
+
+    /** Saves a photo (already a small JPEG) and records it. */
+    fun setAvatar(playerUid: String, jpeg: ByteArray): String? {
+        val file = avatarFile(playerUid)
+        val previous = file.takeIf { it.exists() }?.readBytes()
+        file.writeBytes(jpeg)
+        val err = run(SetAvatar(newId(), playerUid, "image/jpeg", Base64.encodeToString(jpeg, Base64.NO_WRAP)))
+        if (err != null) {
+            // Refused: put the old photo back so the phone does not show one the data does not have.
+            if (previous != null) file.writeBytes(previous) else file.delete()
+            return err
+        }
+        if (mode == Mode.server) {
+            // Our own upload: no need to download it again.
+            val v = _data.value.players[playerUid]?.avatarVersion
+            if (v != null) store = store.copy(avatarVersions = store.avatarVersions + (playerUid to v))
+        }
+        return err
+    }
+
+    fun removeAvatar(playerUid: String): String? {
+        val err = run(RemoveAvatar(newId(), playerUid))
+        if (err == null) avatarFile(playerUid).delete()
+        return err
+    }
+
+    /** Changes waiting to upload (connected mode). */
+    fun pendingCount(): Int = synchronized(writeLock) { store.pending.size }
+
+    // ------------------------------------------------------------ sync
+
+    /** Sync soon in the app, and also via WorkManager once a network is available. */
+    fun requestSync() {
+        if (mode != Mode.server) return
+        scope.launch { delay(400); sync() }
+        val work = OneTimeWorkRequestBuilder<SyncWorker>()
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork("tavli-sync", ExistingWorkPolicy.KEEP, work)
+    }
+
+    /** Upload queued actions, then download changes. Returns true if fully synced. */
+    suspend fun sync(): Boolean = withContext(Dispatchers.IO) {
+        val account = _settings.value.server ?: return@withContext false
+        if (mode != Mode.server) return@withContext false
+        syncLock.withLock {
+            _status.value = SyncStatus.Syncing
+            val api = Api(account.url, account.token)
+            try {
+                val sending = synchronized(writeLock) { store.pending.toList() }
+                if (sending.isNotEmpty()) {
+                    val results = api.push(sending, System.currentTimeMillis())
+                    val refused = results.filter { !it.ok }
+                    if (refused.isNotEmpty()) {
+                        _notice.value = "The server did not accept ${refused.size} change(s): ${refused.first().error}"
+                    }
+                    val done = results.map { it.id }.toSet()
+                    synchronized(writeLock) {
+                        store = store.copy(pending = store.pending.filter { it.id !in done })
+                        save()
+                    }
+                }
+                val since = synchronized(writeLock) { store.cursor }
+                val pull = api.pull(since)
+                synchronized(writeLock) {
+                    store = store.copy(server = merge(store.server, pull), cursor = pull.cursor, lastSyncAt = System.currentTimeMillis())
+                    save()
+                    // Role changes on the server take effect here too.
+                    if (pull.me != account.me) updateSettings { it.copy(server = account.copy(me = pull.me)) }
+                    publish()
+                }
+                downloadAvatars(api)
+                _status.value = if (store.pending.isEmpty()) SyncStatus.Idle else SyncStatus.Offline(store.pending.size)
+                true
+            } catch (e: ApiException) {
+                _status.value = if (e.status == 401) SyncStatus.SignedOut else SyncStatus.Failed(e.message ?: "Sync failed.")
+                false
+            } catch (e: IOException) {
+                _status.value = SyncStatus.Offline(store.pending.size)
+                false
+            }
+        }
+    }
+
+    private fun merge(base: TavliData, p: PullResponse): TavliData {
+        if (p.full) {
+            return TavliData(
+                players = p.users.associateBy { it.uid },
+                matches = p.matches.associateBy { it.uid },
+                rounds = p.rounds.associateBy { it.uid },
+            )
+        }
+        var players = base.players + p.users.associateBy { it.uid }
+        var matches = base.matches + p.matches.associateBy { it.uid }
+        var rounds = base.rounds + p.rounds.associateBy { it.uid }
+        for (d in p.deleted) when (d.tbl) {
+            "users" -> players = players - d.uid
+            "matches" -> { matches = matches - d.uid; rounds = rounds.filterValues { it.matchUid != d.uid } }
+            "rounds" -> rounds = rounds - d.uid
+        }
+        return TavliData(players, matches, rounds)
+    }
+
+    private fun downloadAvatars(api: Api) {
+        val players = _data.value.players.values
+        var changed = false
+        for (p in players) {
+            val have = store.avatarVersions[p.uid]
+            val want = p.avatarVersion
+            if (want == have) continue
+            try {
+                val bytes = if (want == null) null else api.avatar(p.uid)
+                val f = avatarFile(p.uid)
+                if (bytes == null) f.delete() else f.writeBytes(bytes)
+                changed = true
+                synchronized(writeLock) {
+                    store = store.copy(avatarVersions = if (want == null) store.avatarVersions - p.uid else store.avatarVersions + (p.uid to want))
+                    save()
+                }
+            } catch (_: IOException) {
+                break // the rest next sync
+            }
+        }
+        // The data itself has not changed (its photo versions arrived before the files), so say so separately.
+        if (changed) _photoTick.value++
+    }
+
+    // ------------------------------------------------------------ backups
+
+    /** Replaces this mode's data with a backup's contents (offline mode only). */
+    fun replaceOfflineData(data: TavliData, photos: Map<String, ByteArray>) {
+        synchronized(writeLock) {
+            avatarDir().deleteRecursively()
+            madeAvatarDir = null
+            avatarDir()
+            for ((uid, bytes) in photos) avatarFile(uid).writeBytes(bytes)
+            // The history describes the data being replaced, so it cannot apply to the imported data.
+            store = store.copy(data = data, history = emptyList())
+            save()
+            publish()
+        }
+    }
+
+    /** Matches stored in offline mode on this phone, if any. */
+    fun offlineMatchCount(): Int = storeFor(Mode.offline)?.load(LocalStore())?.data?.matches?.size ?: 0
+
+    /**
+     * Copies this phone's offline-mode matches onto the server (admins only).
+     * The server adds what it lacks, matches players by name, and skips
+     * anything already copied, so pressing it twice is harmless.
+     */
+    suspend fun mergeOfflineIntoServer(appVersion: String): String = withContext(Dispatchers.IO) {
+        val account = _settings.value.server ?: throw ApiException("Sign in first.", 401)
+        val offline = storeFor(Mode.offline)?.load(LocalStore())?.data ?: TavliData()
+        if (offline.matches.isEmpty()) return@withContext "There are no offline matches on this phone."
+        val photoDir = File(dir, "avatars/offline")
+        val photos = offline.players.keys.mapNotNull { uid -> File(photoDir, "$uid.jpg").takeIf { it.exists() }?.let { uid to it.readBytes() } }.toMap()
+        val summary = Api(account.url, account.token).mergeBackup(Backup.export(offline, photos, appVersion))
+        sync()
+        summary
+    }
+
+    // ------------------------------------------------------------ Admin Panel (connected admins)
+
+    private fun serverApi(): Api {
+        val account = _settings.value.server
+        if (mode != Mode.server || account == null) throw ApiException("Sign in to your server first.", 401)
+        return Api(account.url, account.token)
+    }
+
+    private suspend fun <T> online(block: (Api) -> T): T = withContext(Dispatchers.IO) {
+        try {
+            block(serverApi())
+        } catch (e: IOException) {
+            throw ApiException("No connection. The Admin Panel works only while the server can be reached.", 0)
+        }
+    }
+
+    suspend fun adminPanel(): AdminPanel = online { it.adminPanel() }
+
+    /** Runs an Admin Panel action on the server, then syncs so the phone sees the result. Returns an error or null. */
+    suspend fun admin(action: String, fields: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit = {}): String? =
+        try {
+            online { it.admin(action, fields) }
+            sync()
+            null
+        } catch (e: ApiException) {
+            e.message
+        }
+
+    suspend fun downloadServerBackup(): String = online { it.downloadBackup() }
+
+    suspend fun downloadSavedBackup(name: String): String = online { it.downloadSavedBackup(name) }
+
+    /** Adds a backup file's matches to the server (players matched by name); returns the server's summary. */
+    suspend fun mergeBackupIntoServer(text: String): String {
+        val summary = online { it.mergeBackup(text) }
+        sync()
+        return summary
+    }
+
+    fun photos(): Map<String, ByteArray> =
+        _data.value.players.keys.mapNotNull { uid -> avatarFile(uid).takeIf { it.exists() }?.let { uid to it.readBytes() } }.toMap()
+}

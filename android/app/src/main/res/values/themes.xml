@@ -1,0 +1,8 @@
+<resources>
+    <style name="Theme.Tavli" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">#F5F0E6</item>
+        <item name="android:navigationBarColor">#FFFDF8</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowBackground">#F5F0E6</item>
+    </style>
+</resources>

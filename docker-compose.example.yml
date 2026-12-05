@@ -1,0 +1,23 @@
+services:
+  tavli:
+    # Built by GitHub Actions on every push to main (.github/workflows/release.yml).
+    # Roll back by pinning a dated tag, e.g. ghcr.io/kazoulidis/tavli:2026-12-06-cf63338
+    image: ghcr.io/kazoulidis/tavli:latest
+    container_name: tavli
+    restart: unless-stopped
+    ports:
+      - '8787:3000'
+    environment:
+      TZ: Europe/Athens
+      AUTH_SECRET: 'change-me: a long random string, e.g. openssl rand -hex 32'
+      PUBLIC_READ: 'false'
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3000/login').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    volumes:
+      - /home/debian/docker/appdata/tavli/data:/app/data
+    labels:
+      # Updated by hand like the portfolio: docker compose pull tavli && docker compose up -d tavli
+      - 'com.centurylinklabs.watchtower.enable=false'
