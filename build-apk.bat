@@ -3,6 +3,10 @@ rem Builds the Tavli Android app (see README.md, "Android app"), app.tavliscore:
 rem   dist\tavli-android.apk   to install on a phone directly
 rem   dist\tavli.aab           the bundle Google Play takes for upload
 rem One app for everyone: offline by default, own server under Settings - Advanced.
+rem
+rem   build-apk.bat upload   also attaches dist\tavli-android.apk to the GitHub release of the version
+rem                          in package.json (tag vX.Y.Z; push the tag first). Needs GitHub CLI, signed in
+rem                          once with: gh auth login
 rem Uses the JDK and Android SDK in E:\Android (see README.md).
 rem
 rem The first run creates a signing key in android\tavli-release.jks.
@@ -51,10 +55,25 @@ copy /y "app\build\outputs\bundle\release\app-release.aab" "..\dist\tavli.aab" >
 echo.
 echo   Built dist\tavli-android.apk  (install on a phone)
 echo         dist\tavli.aab          (for uploading to Google Play)
+if /i "%~1"=="upload" call :upload || goto :fail
 echo   Copy the APK to your phone and open it to install (allow installs from that app when asked).
 echo.
 pause
 goto :eof
+
+:upload
+set "GH=gh"
+where gh >nul 2>&1 || set "GH=%ProgramFiles%\GitHub CLI\gh.exe"
+for /f "usebackq delims=" %%v in (`node -p "require('../package.json').version"`) do set "TAG=v%%v"
+if not defined TAG (
+  echo Could not read the version from package.json.
+  exit /b 1
+)
+echo Uploading dist\tavli-android.apk to the GitHub release %TAG%...
+"%GH%" release upload %TAG% "..\dist\tavli-android.apk" --clobber -R Kazoulidis/tavli || exit /b 1
+echo   Attached to https://github.com/Kazoulidis/tavli/releases/tag/%TAG%
+exit /b 0
+
 
 :fail
 echo.

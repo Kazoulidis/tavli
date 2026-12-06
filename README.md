@@ -6,8 +6,31 @@ A score tracker for backgammon (τάβλι) matches: Portes, Plakoto and Fevga, 
 - **For a group:** run the server (one Docker container, one SQLite file) and everyone scores and follows
   matches from the website or the app, which keeps working with no signal and syncs later.
 
-Jump to: [Running a server](#running-a-server) · [Android app](#android-app) ·
+Jump to: [Screenshots](#screenshots) · [Running a server](#running-a-server) · [Android app](#android-app) ·
 [Development](#development) · [Licence](#licence)
+
+## Screenshots
+
+The Android app (the website has the same pages). These are drawn by the screenshot tests from made-up
+sample data, so they always match the current code.
+
+<table>
+<tr>
+<td align="center"><img src="android/app/src/test/screenshots/light/1-home.png" width="200" alt="Home and leaderboard"><br><sub>Home and leaderboard</sub></td>
+<td align="center"><img src="android/app/src/test/screenshots/light/2-match.png" width="200" alt="Live match"><br><sub>Live match</sub></td>
+<td align="center"><img src="android/app/src/test/screenshots/light/3-player.png" width="200" alt="Player"><br><sub>Player</sub></td>
+</tr>
+<tr>
+<td align="center"><img src="android/app/src/test/screenshots/light/4-head-to-head.png" width="200" alt="Head-to-Head"><br><sub>Head-to-Head</sub></td>
+<td align="center"><img src="android/app/src/test/screenshots/light/5-history.png" width="200" alt="Match history"><br><sub>Match history</sub></td>
+<td align="center"><img src="android/app/src/test/screenshots/light/6-settings.png" width="200" alt="Settings"><br><sub>Settings</sub></td>
+</tr>
+<tr>
+<td align="center"><img src="android/app/src/test/screenshots/dark/2-match.png" width="200" alt="Dark theme"><br><sub>Dark theme</sub></td>
+<td align="center"><img src="android/app/src/test/screenshots/greek/1-home.png" width="200" alt="In Greek"><br><sub>In Greek</sub></td>
+<td align="center"><img src="android/app/src/test/screenshots/dark/3-player.png" width="200" alt="Player, dark"><br><sub>Player, dark</sub></td>
+</tr>
+</table>
 
 ## Features
 
@@ -208,7 +231,8 @@ Moving offline matches to a server: once connected, an admin can use the app's A
 offline matches to this server**, or export a backup offline and use **Merge a backup** on the website.
 
 **Build:** `build-apk.bat` (Windows) writes `dist\tavli-android.apk` (install on a phone) and
-`dist\tavli.aab` (for Google Play). It needs JDK 21 and the Android SDK; it looks in `E:\Android`
+`dist\tavli.aab` (for Google Play). `build-apk.bat upload` also attaches the APK to the GitHub release of
+the version in `package.json` (needs [GitHub CLI](https://cli.github.com), signed in). It needs JDK 21 and the Android SDK; it looks in `E:\Android`
 (`jdk21`, `sdk`) unless `TAVLI_ANDROID` points elsewhere. The first build creates a signing key,
 `android\tavli-release.jks` with `android\keystore.properties`. **Back both up**: Android only installs an
 update signed with the same key. Raise `versionCode` in `android/app/build.gradle.kts` for every upload to
