@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import type { CalendarMatch } from "@/lib/stats";
 import { formatDuration } from "@/lib/format";
+import { useT } from "./i18n";
 
 /**
  * Month calendar of matches. Days are coloured by outcome from a point of view:
@@ -27,8 +28,6 @@ const TONE_CLASS: Record<Tone, string> = {
   busy: "bg-felt-soft text-felt",
 };
 
-const WEEKDAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -75,6 +74,9 @@ export function MatchCalendar({
   /** Today's date in the server's timezone, "YYYY-MM-DD". */
   today: string;
 }) {
+  const t = useT();
+  // Monday 2024-01-01 onwards gives the weekday names; month names come from Intl in the page's language.
+  const weekdays = Array.from({ length: 7 }, (_, i) => t.dateWith(Date.UTC(2024, 0, 1 + i, 12), { weekday: "short", timeZone: "UTC" }));
   const byDay = useMemo(() => {
     const map = new Map<string, CalendarMatch[]>();
     for (const m of matches) map.set(m.day, [...(map.get(m.day) ?? []), m]);
@@ -90,28 +92,28 @@ export function MatchCalendar({
 
   const legend: [Tone, string][] =
     perspective.kind === "player"
-      ? [["good", "Won more"], ["bad", "Lost more"], ["even", "Even"], ["busy", "Still playing"]]
+      ? [["good", t("Won more")], ["bad", t("Lost more")], ["even", t("Even")], ["busy", t("Still playing")]]
       : perspective.kind === "pair"
-        ? [["good", `${perspective.a.name} won more`], ["other", `${perspective.b.name} won more`], ["even", "Even"], ["busy", "Still playing"]]
-        : [["busy", "Matches played"]];
+        ? [["good", t("{0} won more", perspective.a.name)], ["other", t("{0} won more", perspective.b.name)], ["even", t("Even")], ["busy", t("Still playing")]]
+        : [["busy", t("Matches played")]];
 
   return (
     <div className="card p-3 sm:p-4">
       <div className="mb-3 flex items-center justify-between gap-2">
-        <button className="btn-secondary w-11 px-0" onClick={() => setMonth(shiftMonth(month, -1))} aria-label="Previous month">
+        <button className="btn-secondary w-11 px-0" onClick={() => setMonth(shiftMonth(month, -1))} aria-label={t("Previous month")}>
           ‹
         </button>
         <div className="text-center">
-          <div className="font-bold">{MONTHS[m - 1]} {y}</div>
-          <div className="text-xs text-muted">{monthCount === 1 ? "1 match" : `${monthCount} matches`}</div>
+          <div className="font-bold first-letter:uppercase">{t.dateWith(Date.UTC(y, m - 1, 15), { month: "long", year: "numeric", timeZone: "UTC" })}</div>
+          <div className="text-xs text-muted">{t.plural(monthCount, "match", "matches")}</div>
         </div>
-        <button className="btn-secondary w-11 px-0" onClick={() => setMonth(shiftMonth(month, 1))} aria-label="Next month">
+        <button className="btn-secondary w-11 px-0" onClick={() => setMonth(shiftMonth(month, 1))} aria-label={t("Next month")}>
           ›
         </button>
       </div>
 
       <div className="grid grid-cols-7 gap-1 text-center">
-        {WEEKDAYS.map((d) => (
+        {weekdays.map((d) => (
           <div key={d} className="pb-1 text-[11px] font-semibold uppercase text-muted">{d}</div>
         ))}
         {monthGrid(month).map((day, i) => {
@@ -128,7 +130,7 @@ export function MatchCalendar({
               } ${isSelected ? "ring-2 ring-ink ring-offset-2 ring-offset-surface" : ""} ${
                 day === today && !tone ? "border border-felt text-felt" : ""
               }`}
-              aria-label={`${day}${list ? `, ${list.length} match${list.length === 1 ? "" : "es"}` : ""}`}
+              aria-label={`${day}${list ? `, ${t.plural(list.length, "match", "matches")}` : ""}`}
               aria-pressed={isSelected}
             >
               {Number(day.slice(8))}
@@ -149,10 +151,10 @@ export function MatchCalendar({
       {selected && (
         <div className="mt-4 border-t border-line pt-3">
           <div className="mb-2 text-sm font-bold">
-            {new Date(`${selected}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}
+            {t.dateWith(new Date(`${selected}T12:00:00Z`), { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}
           </div>
           {dayList.length === 0 ? (
-            <p className="text-sm text-muted">No matches this day.</p>
+            <p className="text-sm text-muted">{t("No matches this day.")}</p>
           ) : (
             <ul className="divide-y divide-line">
               {dayList.map((x) => (
@@ -160,15 +162,15 @@ export function MatchCalendar({
                   <Link href={`/matches/${x.id}`} className="flex items-center justify-between gap-3 py-2.5 hover:text-felt">
                     <span className="min-w-0 truncate">
                       <span className={x.winnerId === x.p1.id ? "font-bold" : ""}>{x.p1.name}</span>
-                      <span className="text-muted"> vs </span>
+                      <span className="text-muted"> {t("vs")} </span>
                       <span className={x.winnerId === x.p2.id ? "font-bold" : ""}>{x.p2.name}</span>
                     </span>
                     <span className="shrink-0 text-right">
                       <span className="font-bold tabular-nums">{x.p1.score}–{x.p2.score}</span>
                       <span className="block text-xs text-muted">
                         {x.status === "active"
-                          ? "Live"
-                          : `${x.winnerId ? "" : "Draw · "}${formatDuration(x.durationSeconds)}`}
+                          ? t("Live")
+                          : `${x.winnerId ? "" : `${t("Draw")} · `}${formatDuration(x.durationSeconds)}`}
                       </span>
                     </span>
                   </Link>

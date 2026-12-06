@@ -3,13 +3,16 @@ import Link from "next/link";
 import { asc, inArray } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { PLAYER_ROLES } from "@/lib/constants";
-import { requirePage } from "@/lib/auth";
+import { getT, requirePage } from "@/lib/auth";
+import type { T } from "@/lib/i18n";
 import { listPairs, type PairRow } from "@/lib/stats";
-import { formatDate, formatDuration, pct } from "@/lib/format";
+import { formatDuration, pct } from "@/lib/format";
 import { Avatar, Empty, PageHeader } from "@/components/ui";
 import { ComparePicker } from "./compare-picker";
 
-export const metadata: Metadata = { title: "Head-to-Head" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT())("Head-to-Head") };
+}
 
 export default async function OpponentsPage() {
   await requirePage("guest");
@@ -20,25 +23,26 @@ export default async function OpponentsPage() {
     .where(inArray(schema.users.role, PLAYER_ROLES))
     .orderBy(asc(schema.users.name))
     .all();
+  const t = await getT();
 
   return (
     <div className="mx-auto max-w-2xl">
-      <PageHeader title="Head-to-Head" subtitle="Every pairing that has finished a match, most played first." />
+      <PageHeader title={t("Head-to-Head")} subtitle={t("Every pairing that has finished a match, most played first.")} />
       <div className="card mb-6 p-4">
         <ComparePicker players={players} />
       </div>
       {pairs.length === 0 ? (
-        <Empty>No finished matches yet.</Empty>
+        <Empty>{t("No finished matches yet.")}</Empty>
       ) : (
         <div className="grid gap-3">
-          {pairs.map((p) => <PairCard key={p.id} pair={p} />)}
+          {pairs.map((p) => <PairCard key={p.id} pair={p} t={t} />)}
         </div>
       )}
     </div>
   );
 }
 
-function PairCard({ pair: p }: { pair: PairRow }) {
+function PairCard({ pair: p, t }: { pair: PairRow; t: T }) {
   const total = p.playerAMatchWins + p.playerBMatchWins || 1;
   const holder =
     p.currentStreakPlayerId === p.playerAId ? p.playerAName : p.currentStreakPlayerId === p.playerBId ? p.playerBName : null;
@@ -64,22 +68,22 @@ function PairCard({ pair: p }: { pair: PairRow }) {
       </div>
       {/* Counts with their shares underneath; percentages get spaced dashes so they read apart. */}
       <div className="mt-3 grid grid-cols-2 gap-2 text-center text-xs sm:grid-cols-4">
-        <Cell label="Matches" value={p.matchesPlayed} sub={`${p.roundsPlayed} rounds`} />
+        <Cell label={t("Matches")} value={p.matchesPlayed} sub={t.plural(p.roundsPlayed, "round")} />
         <Cell
-          label="Points"
+          label={t("Points")}
           value={`${p.playerAScore}–${p.playerBScore}`}
           sub={`${pct(p.playerAScore, p.playerAScore + p.playerBScore)} – ${pct(p.playerBScore, p.playerAScore + p.playerBScore)}`}
         />
         {/* Rounds won are left to the pair's own page; next to points they read as a second score. */}
         <Cell
-          label="Gammons"
+          label={t("Gammons")}
           value={`${p.playerAGammons}–${p.playerBGammons}`}
           sub={`${pct(p.playerAGammons, p.playerARoundsWon)} – ${pct(p.playerBGammons, p.playerBRoundsWon)}`}
         />
-        <Cell label="Best streak" value={`${p.playerALongestStreak}–${p.playerBLongestStreak}`} sub="points in a row" />
+        <Cell label={t("Best streak")} value={`${p.playerALongestStreak}–${p.playerBLongestStreak}`} sub={t("points in a row")} />
       </div>
       <div className="mt-3 text-xs text-muted">
-        {holder ? `${holder} has won the last ${p.currentStreak}` : "Last match drawn"} · {formatDuration(p.totalDurationSeconds)} played · last {formatDate(p.lastPlayedAt)}
+        {holder ? t("{0} has won the last {1}", holder, p.currentStreak) : t("Last match drawn")} · {t("{0} played", formatDuration(p.totalDurationSeconds))} · {t("last {0}", t.date(p.lastPlayedAt))}
       </div>
     </Link>
   );

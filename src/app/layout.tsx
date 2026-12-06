@@ -1,7 +1,10 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { Geist, Geist_Mono } from "next/font/google";
-import { adminToolsOn, canPlay, getTheme, getViewer, isAdmin } from "@/lib/auth";
+import { adminToolsOn, canPlay, getLang, getTheme, getViewer, isAdmin } from "@/lib/auth";
+import { translator } from "@/lib/i18n";
+import { ROLE_NAME } from "@/lib/constants";
+import { LangProvider } from "@/components/i18n";
 import { logout } from "@/app/actions/auth";
 import { BottomTabs, Icon, ThemeToggle, TopLinks, type NavItem } from "@/components/nav-links";
 import "./globals.css";
@@ -30,21 +33,24 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   const viewer = await getViewer();
   const theme = await getTheme();
   const tools = await adminToolsOn(viewer);
+  const lang = await getLang();
+  const t = translator(lang);
 
   const items: NavItem[] = [
-    { href: "/", label: "Home", icon: "home", bottom: "tab" },
-    ...(canPlay(viewer) ? [{ href: "/matches/new", label: "New Match", icon: "plus", bottom: "center" } as NavItem] : []),
-    { href: "/matches", label: "Match History", short: "Matches", icon: "list", bottom: "tab", also: ["/calendar"] },
-    { href: "/players", label: "Players", icon: "users", bottom: "tab" },
-    { href: "/opponents", label: "Head-to-Head", icon: "versus", bottom: "tab" },
+    { href: "/", label: t("Home"), icon: "home", bottom: "tab" },
+    ...(canPlay(viewer) ? [{ href: "/matches/new", label: t("New Match"), icon: "plus", bottom: "center" } as NavItem] : []),
+    { href: "/matches", label: t("Match History"), short: t("Matches"), icon: "list", bottom: "tab", also: ["/calendar"] },
+    { href: "/players", label: t("Players"), icon: "users", bottom: "tab" },
+    { href: "/opponents", label: t("Head-to-Head"), icon: "versus", bottom: "tab" },
     // On a phone the calendar opens from Match History, and the Admin Panel from the header.
-    { href: "/calendar", label: "Calendar", icon: "calendar" },
-    ...(isAdmin(viewer) ? [{ href: "/admin", label: "Admin Panel", icon: "shield" } as NavItem] : []),
+    { href: "/calendar", label: t("Calendar"), icon: "calendar" },
+    ...(isAdmin(viewer) ? [{ href: "/admin", label: t("Admin Panel"), icon: "shield" } as NavItem] : []),
   ];
 
   return (
-    <html lang="en" data-theme={theme} className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+    <html lang={lang} data-theme={theme} className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">
+        <LangProvider lang={lang}>
         {viewer && (
           <header className="sticky top-0 z-30 border-b border-line bg-bg/95 pt-[env(safe-area-inset-top)] backdrop-blur">
             <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-[max(1rem,env(safe-area-inset-left))] short:h-11">
@@ -59,8 +65,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
                   <Link
                     href="/admin"
                     className="flex h-9 w-9 items-center justify-center rounded-full border border-line text-muted hover:border-felt hover:text-felt lg:hidden"
-                    aria-label="Admin Panel"
-                    title="Admin Panel"
+                    aria-label={t("Admin Panel")}
+                    title={t("Admin Panel")}
                   >
                     <Icon name="shield" className="h-4 w-4" />
                   </Link>
@@ -69,30 +75,30 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
                   <Link
                     href="/admin"
                     className="rounded-full bg-wood-soft px-2.5 py-1 text-xs font-bold text-wood"
-                    title="Admin tools are showing on match pages"
+                    title={t("Admin tools are showing on match pages")}
                   >
-                    Admin tools on
+                    {t("Admin tools on")}
                   </Link>
                 )}
                 {viewer.anonymous ? (
                   <Link href="/login" className="btn-secondary min-h-9 px-3 py-1.5">
-                    Sign in
+                    {t("Sign in")}
                   </Link>
                 ) : (
                   <>
                     <Link
                       href="/account"
                       className="flex h-9 w-9 items-center justify-center rounded-full border border-line hover:border-felt hover:text-felt lg:hidden"
-                      aria-label="Your account"
+                      aria-label={t("Your account")}
                     >
                       <Icon name="user" className="h-4 w-4" />
                     </Link>
                     <Link href="/account" className="hidden text-right leading-tight hover:text-felt lg:block">
                       <span className="block max-w-32 truncate font-semibold">{viewer.name}</span>
-                      <span className="block text-xs capitalize text-muted">{viewer.role}</span>
+                      <span className="block text-xs text-muted">{t(ROLE_NAME[viewer.role])}</span>
                     </Link>
                     <form action={logout} className="hidden sm:block">
-                      <button className="btn-secondary min-h-9 px-3 py-1.5">Sign out</button>
+                      <button className="btn-secondary min-h-9 px-3 py-1.5">{t("Sign out")}</button>
                     </form>
                   </>
                 )}
@@ -102,9 +108,9 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         )}
         {viewer?.passwordIsDefault && (
           <div className="border-b border-danger/30 bg-danger-soft px-4 py-2 text-center text-sm text-danger">
-            You are still using the default admin login.{" "}
+            {t("You are still using the default admin login.")}{" "}
             <Link href="/account" className="font-bold underline">
-              Change the username and password
+              {t("Change the username and password")}
             </Link>
           </div>
         )}
@@ -116,6 +122,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           {children}
         </main>
         {viewer && <BottomTabs items={items} />}
+        </LangProvider>
       </body>
     </html>
   );

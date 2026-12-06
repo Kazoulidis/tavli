@@ -4,7 +4,9 @@ import { useActionState, useEffect, useRef, useState, useTransition } from "reac
 import { adminCreateUser, adminDeleteUser, adminMergePlayers, adminUpdateUser, setAdminTools } from "@/app/actions/users";
 import { adminRebuildStats } from "@/app/actions/matches";
 import type { ActionResult } from "@/lib/action-result";
-import { ROLES, type Role } from "@/lib/constants";
+import { ROLE_NAME, ROLES, type Role } from "@/lib/constants";
+import { useT } from "@/components/i18n";
+import { ClaimInvite } from "./invites";
 
 const ROLE_HELP: Record<Role, string> = {
   admin: "Everything, including editing finished matches",
@@ -14,35 +16,37 @@ const ROLE_HELP: Record<Role, string> = {
 };
 
 function Msg({ state, okText }: { state: ActionResult | null; okText: string }) {
+  const t = useT();
   if (!state) return null;
   return state.error ? (
-    <p className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{state.error}</p>
+    <p className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{t(state.error)}</p>
   ) : (
-    <p className="rounded-lg bg-felt-soft px-3 py-2 text-sm text-felt">{okText}</p>
+    <p className="rounded-lg bg-felt-soft px-3 py-2 text-sm text-felt">{t(okText)}</p>
   );
 }
 
 function Fields({ defaults }: { defaults?: { name: string; username: string | null; role: Role; hasPassword: boolean } }) {
+  const t = useT();
   return (
     <div className="grid gap-3 sm:grid-cols-4">
       <label>
-        <span className="label">Name (only if no username)</span>
+        <span className="label">{t("Name (only if no username)")}</span>
         <input name="name" className="input" defaultValue={defaults?.username ? "" : defaults?.name} maxLength={40} />
       </label>
       <label>
-        <span className="label">Role</span>
+        <span className="label">{t("Role")}</span>
         <select name="role" className="input" defaultValue={defaults?.role ?? "player"}>
           {ROLES.map((r) => (
-            <option key={r} value={r}>{r[0].toUpperCase() + r.slice(1)} · {ROLE_HELP[r]}</option>
+            <option key={r} value={r}>{t(ROLE_NAME[r])} · {t(ROLE_HELP[r])}</option>
           ))}
         </select>
       </label>
       <label>
-        <span className="label">Username</span>
+        <span className="label">{t("Username")}</span>
         <input name="username" className="input" defaultValue={defaults?.username ?? ""} autoCapitalize="none" />
       </label>
       <label>
-        <span className="label">{defaults?.hasPassword ? "New password (empty keeps it)" : "Password"}</span>
+        <span className="label">{defaults?.hasPassword ? t("New password (empty keeps it)") : t("Password")}</span>
         <input
           name="password"
           type="password"
@@ -55,6 +59,7 @@ function Fields({ defaults }: { defaults?: { name: string; username: string | nu
 }
 
 export function CreateUserForm() {
+  const t = useT();
   const [state, action, pending] = useActionState<ActionResult | null, FormData>(adminCreateUser, null);
   const ref = useRef<HTMLFormElement>(null);
   useEffect(() => {
@@ -64,11 +69,10 @@ export function CreateUserForm() {
     <form ref={ref} action={action} className="space-y-3">
       <Fields />
       <p className="text-xs text-muted">
-        People with a username are shown by it (first letter capitalised). Leave the username empty for someone
-        who only appears in matches; then the name is used. Players can also add opponents when starting a match.
+        {t("People with a username are shown by it (first letter capitalised). Leave the username empty for someone who only appears in matches; then the name is used. Players can also add opponents when starting a match.")}
       </p>
       <Msg state={state} okText="Added." />
-      <button className="btn-primary" disabled={pending}>{pending ? "Adding…" : "Add person"}</button>
+      <button className="btn-primary" disabled={pending}>{pending ? t("Adding…") : t("Add person")}</button>
     </form>
   );
 }
@@ -82,6 +86,7 @@ export function UserRow({
   matches: number;
   isSelf: boolean;
 }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [state, action, pending] = useActionState<ActionResult | null, FormData>(adminUpdateUser, null);
   const [deleting, startDelete] = useTransition();
@@ -92,24 +97,24 @@ export function UserRow({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="font-semibold">
-            {user.name} {isSelf && <span className="text-xs font-normal text-muted">(you)</span>}
+            {user.name} {isSelf && <span className="text-xs font-normal text-muted">{t("(you)")}</span>}
           </div>
           <div className="text-xs text-muted">
-            <span className="capitalize">{user.role}</span> ·{" "}
-            {user.username ? `signs in as ${user.username}` : "no login"} · {matches} matches
+            {t(ROLE_NAME[user.role])} ·{" "}
+            {user.username ? t("signs in as {0}", user.username) : t("no login")} · {t.plural(matches, "match", "matches")}
           </div>
         </div>
         <div className="flex gap-2">
           <button className="btn-secondary px-3 py-1.5" onClick={() => setOpen((o) => !o)}>
-            {open ? "Close" : "Edit"}
+            {open ? t("Close") : t("Edit")}
           </button>
           {!isSelf && (
             <button
               className="btn-danger px-3 py-1.5"
               disabled={deleting || matches > 0}
-              title={matches > 0 ? "Has match history" : undefined}
+              title={matches > 0 ? t("Has match history") : undefined}
               onClick={() => {
-                if (confirm(`Delete ${user.name}?`)) {
+                if (confirm(t("Delete {0}?", user.name))) {
                   startDelete(async () => {
                     const res = await adminDeleteUser(user.id);
                     setDeleteError(res.error ?? null);
@@ -117,18 +122,19 @@ export function UserRow({
                 }
               }}
             >
-              Delete
+              {t("Delete")}
             </button>
           )}
         </div>
       </div>
-      {deleteError && <p className="mt-2 text-sm text-danger">{deleteError}</p>}
+      {deleteError && <p className="mt-2 text-sm text-danger">{t(deleteError)}</p>}
+      {!user.hasPassword && user.role === "player" && <ClaimInvite id={user.id} />}
       {open && (
         <form action={action} className="mt-4 space-y-3 border-t border-line pt-4">
           <input type="hidden" name="id" value={user.id} />
           <Fields defaults={user} />
           <Msg state={state} okText="Saved." />
-          <button className="btn-primary" disabled={pending}>{pending ? "Saving…" : "Save"}</button>
+          <button className="btn-primary" disabled={pending}>{pending ? t("Saving…") : t("Save")}</button>
         </form>
       )}
     </div>
@@ -136,11 +142,12 @@ export function UserRow({
 }
 
 export function RebuildStatsButton() {
+  const t = useT();
   const [pending, start] = useTransition();
   const [done, setDone] = useState<string | null>(null);
   return (
     <div className="flex items-center gap-3">
-      {done && <span className="text-sm text-felt">{done}</span>}
+      {done && <span className="text-sm text-felt">{t(done)}</span>}
       <button
         className="btn-secondary"
         disabled={pending}
@@ -151,7 +158,7 @@ export function RebuildStatsButton() {
           })
         }
       >
-        {pending ? "Rebuilding…" : "Rebuild stats"}
+        {pending ? t("Rebuilding…") : t("Rebuild stats")}
       </button>
     </div>
   );
@@ -159,6 +166,7 @@ export function RebuildStatsButton() {
 
 /** Per-device switch: admin overrides stay out of sight on match pages until turned on. */
 export function AdminToolsToggle({ on }: { on: boolean }) {
+  const t = useT();
   const [pending, start] = useTransition();
   return (
     <button
@@ -169,7 +177,7 @@ export function AdminToolsToggle({ on }: { on: boolean }) {
       className={`relative h-8 w-14 shrink-0 rounded-full transition ${on ? "bg-felt" : "bg-line"}`}
     >
       <span className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow transition-all ${on ? "left-7" : "left-1"}`} />
-      <span className="sr-only">Show admin tools on match pages</span>
+      <span className="sr-only">{t("Show admin tools on match pages")}</span>
     </button>
   );
 }
@@ -178,18 +186,19 @@ type Person = { id: number; name: string; matches: number; login: string | null 
 
 /** Merge a duplicate profile into the person who stays; their stats follow. */
 export function MergePlayersForm({ people, selfId }: { people: Person[]; selfId: number }) {
+  const t = useT();
   const [state, action, pending] = useActionState<ActionResult | null, FormData>(adminMergePlayers, null);
   const [fromId, setFromId] = useState("");
   const [intoId, setIntoId] = useState("");
   const from = people.find((p) => String(p.id) === fromId);
   const into = people.find((p) => String(p.id) === intoId);
-  const label = (p: Person) => `${p.name} · ${p.matches} matches${p.login ? ` · login ${p.login}` : ""}`;
+  const label = (p: Person) => `${p.name} · ${t.plural(p.matches, "match", "matches")}${p.login ? ` · ${t("login {0}", p.login)}` : ""}`;
 
   return (
     <form
       action={action}
       onSubmit={(e) => {
-        if (!confirm(`Merge ${from?.name} into ${into?.name}? ${from?.name} will be deleted. This cannot be undone.`)) {
+        if (!confirm(t("Merge {0} into {1}? {0} will be deleted. This cannot be undone.", from?.name, into?.name))) {
           e.preventDefault();
         }
       }}
@@ -197,9 +206,9 @@ export function MergePlayersForm({ people, selfId }: { people: Person[]; selfId:
     >
       <div className="grid gap-3 sm:grid-cols-2">
         <label>
-          <span className="label">Duplicate (will be removed)</span>
+          <span className="label">{t("Duplicate (will be removed)")}</span>
           <select name="fromId" className="input" value={fromId} onChange={(e) => setFromId(e.target.value)} required>
-            <option value="" disabled>Choose…</option>
+            <option value="" disabled>{t("Choose…")}</option>
             {people.map((p) => (
               <option key={p.id} value={p.id} disabled={p.id === selfId || String(p.id) === intoId}>
                 {label(p)}
@@ -208,9 +217,9 @@ export function MergePlayersForm({ people, selfId }: { people: Person[]; selfId:
           </select>
         </label>
         <label>
-          <span className="label">Keep</span>
+          <span className="label">{t("Keep")}</span>
           <select name="intoId" className="input" value={intoId} onChange={(e) => setIntoId(e.target.value)} required>
-            <option value="" disabled>Choose…</option>
+            <option value="" disabled>{t("Choose…")}</option>
             {people.map((p) => (
               <option key={p.id} value={p.id} disabled={String(p.id) === fromId}>
                 {label(p)}
@@ -221,14 +230,14 @@ export function MergePlayersForm({ people, selfId }: { people: Person[]; selfId:
       </div>
       {from && into && (
         <p className="rounded-lg bg-surface-2 px-3 py-2 text-sm">
-          {into.name} gets all {from.matches} of {from.name}&apos;s matches and rounds, and {from.name} is deleted.
-          {!into.login && from.login && ` ${into.name} also takes over the login "${from.login}".`}
+          {t("{0} gets all {1} of {2}'s matches and rounds, and {2} is deleted.", into.name, from.matches, from.name)}
+          {!into.login && from.login && ` ${t("{0} also takes over the login \"{1}\".", into.name, from.login)}`}
         </p>
       )}
-      {state?.error && <p className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{state.error}</p>}
-      {state?.ok && <p className="rounded-lg bg-felt-soft px-3 py-2 text-sm text-felt">Merged. Stats have been rebuilt.</p>}
+      {state?.error && <p className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{t(state.error)}</p>}
+      {state?.ok && <p className="rounded-lg bg-felt-soft px-3 py-2 text-sm text-felt">{t("Merged. Stats have been rebuilt.")}</p>}
       <button className="btn-danger" disabled={pending || !from || !into}>
-        {pending ? "Merging…" : "Merge"}
+        {pending ? t("Merging…") : t("Merge")}
       </button>
     </form>
   );

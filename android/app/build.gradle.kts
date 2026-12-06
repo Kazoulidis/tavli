@@ -26,26 +26,10 @@ android {
         applicationId = "app.tavliscore"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.2"
-    }
-
-    // Two versions from the same code:
-    //  - play:     the Google Play app, offline only. No server mode and no internet permission, so it
-    //              holds no one's data but the phone owner's.
-    //  - selfhost: for people running their own Tavli server, offline or connected. Its own app id, so
-    //              both can be installed on one phone. Handed out as an APK (build-apk.bat).
-    flavorDimensions += "distribution"
-    productFlavors {
-        create("play") {
-            dimension = "distribution"
-            buildConfigField("boolean", "SERVER_MODE", "false")
-        }
-        create("selfhost") {
-            dimension = "distribution"
-            applicationIdSuffix = ".selfhost"
-            buildConfigField("boolean", "SERVER_MODE", "true")
-        }
+        // One app for everyone (since 1.3): it starts offline, and connecting to your own Tavli
+        // server is under Settings → Advanced. Bump versionCode for every Google Play upload.
+        versionCode = 4
+        versionName = "1.3"
     }
 
     signingConfigs {
@@ -82,7 +66,7 @@ android {
     }
 }
 
-// Screenshots are kept in the source tree: recordRoborazziPlayDebug writes them, verifyRoborazziPlayDebug compares.
+// Screenshots are kept in the source tree: recordRoborazziDebug writes them, verifyRoborazziDebug compares.
 roborazzi { outputDir.set(file("src/test/screenshots")) }
 
 dependencies {
@@ -102,6 +86,9 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
+    // Scans the website's "connect the app" QR code with Google Play services' own scanner screen,
+    // so the app needs no camera permission.
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     testImplementation("junit:junit:4.13.2")

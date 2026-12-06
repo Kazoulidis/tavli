@@ -1,5 +1,6 @@
 package app.tavliscore
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -11,7 +12,14 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val repo = (application as TavliApp).repository
+        // Opened from the website's QR code: tavliscore://connect?server=…&user=…
+        if (savedInstanceState == null) repo.offerConnectLink(intent?.dataString)
         setContent { TavliRoot(repo) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        (application as TavliApp).repository.offerConnectLink(intent.dataString)
     }
 
     override fun onStop() {

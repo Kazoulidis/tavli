@@ -1,6 +1,15 @@
 # Tavli Score
 
-A self-hosted score tracker for backgammon (τάβλι) matches: Portes, Plakoto and Fevga.
+A score tracker for backgammon (τάβλι) matches: Portes, Plakoto and Fevga, in English and Greek.
+
+- **On one phone:** the Android app works fully offline, with no account and no server.
+- **For a group:** run the server (one Docker container, one SQLite file) and everyone scores and follows
+  matches from the website or the app, which keeps working with no signal and syncs later.
+
+Jump to: [Running a server](#running-a-server) · [Android app](#android-app) ·
+[Development](#development) · [Licence](#licence)
+
+## Features
 
 - **Live match tracker**, built for a phone held upright or sideways: one tap on **+1** (normal win),
   **+2** (gammon) or **+3** (backgammon) logs the round, with table sounds (mute button on the board) and an **Undo** for
@@ -71,6 +80,8 @@ Only finished matches count towards stats, so a match in progress never skews th
 
 ## Light and dark, sounds
 
+Light is the default theme.
+
 - Each device picks light or dark mode with the **sun/moon** button in the header (guests too), or under
   **Account → Appearance**.
 - **Table sounds** are synthesised in the browser (`src/lib/sounds.ts`, no audio files):
@@ -106,191 +117,142 @@ that account out everywhere (your own browser stays signed in when you change yo
 Match totals and `opponent_stats` are derived data. They are recalculated after every change and rebuilt
 in full on each start (or from **Admin Panel → Rebuild stats**), so they cannot drift from the rounds.
 
-## Running it on Windows without Docker
+## Running a server
 
-Install [Node.js](https://nodejs.org) 22 or newer (LTS), then double-click **`start-tavli.bat`**.
+You need a machine with Docker (a Linux VPS, a Raspberry Pi, a NAS, a PC). The image
+`ghcr.io/kazoulidis/tavli` is public and built for **amd64** and **arm64**.
 
-- The first run installs dependencies and creates `.env.local` with a random session secret.
-- A new database starts with one account: username `admin`, password `admin`. The app keeps showing a
-  warning until you change both under **Account** (tap the person icon top right).
-- By default it builds and runs the production server, the same code the Docker image runs. Each start
-  rebuilds, which takes about half a minute. `start-tavli.bat dev` starts the hot-reloading dev server instead.
-- The database is the file named by `DATABASE_PATH` in `.env.local` (under `data\`). Delete it to start
-  over with a fresh admin / admin.
-- Optional variables, set before running: `PORT` (default 3000), `TAVLI_HOST=0.0.0.0` so phones on your
-  Wi-Fi can reach `http://<pc-ip>:3000`, and `TAVLI_NO_BROWSER=1`.
-
-Other scripts: `npm test` (timer unit tests), `npm run lint`, `npm run db:generate` (new migration after
-editing `src/db/schema.ts`). Migrations in `drizzle/` run automatically when the app starts.
-
-## Deploying (image built by GitHub)
-
-The code lives in the public repository `github.com/kazoulidis/tavli`. Every push to `main` runs
-`.github/workflows/release.yml`: it runs `npm test`, builds the **linux/arm64** image with
-`scripts/build-image.mjs` and publishes it as `ghcr.io/kazoulidis/tavli:latest` plus a dated tag such as
-`:2026-12-06-b65fe5f` for rolling back. Pushes that only change `android/`, `play-store/` or the README
-build nothing. Nothing is built on the VPS.
-
-**The stack:** `docker-compose.yml` holds the real `AUTH_SECRET`, so git ignores it; the committed copy is
-`docker-compose.example.yml` with a placeholder. The stack publishes host port **8787**, and NPM forwards
-to `10.0.0.11:8787`. It keeps the `watchtower.enable=false` label, so updates happen only when you pull.
-The file follows the VPS house style: inline values and a bind mount under `/home/debian/docker/appdata/tavli/`.
-
-First deployment:
-
-1. On the VPS, create the data folder once, owned by the container's `node` user (uid 1000):
+1. Make a folder for the stack, and a `data` folder in it owned by the container's user (uid 1000):
    ```bash
-   mkdir -p /home/debian/docker/appdata/tavli/data && sudo chown 1000:1000 /home/debian/docker/appdata/tavli/data
+   mkdir -p tavli/data && cd tavli && sudo chown 1000:1000 data
    ```
-2. The package is public like the repository, so the VPS pulls it with no `docker login`.
-3. Put `docker-compose.yml` in `/home/debian/docker/tavli/` (or paste it as a Portainer stack named `tavli`)
-   and start it: `docker compose up -d`.
-4. In NPM (port 81), add a proxy host for your domain: scheme `http`, forward to `10.0.0.11` port `8787`.
-   On the SSL tab, request a Let's Encrypt certificate and enable Force SSL.
+2. Save [`docker-compose.example.yml`](docker-compose.example.yml) there as `docker-compose.yml` and
+   adjust it (see the settings below).
+3. Start it: `docker compose up -d`. The site is on port **8787**.
+4. Open it in a browser. The first visit shows **Set up Tavli Score**: choose the admin's username and
+   password. That page is gone once an admin exists.
+5. For use outside your home network, put it behind a reverse proxy with HTTPS (Nginx Proxy Manager,
+   Caddy, Traefik…). Session cookies are marked `Secure` when the proxy sends `X-Forwarded-Proto: https`.
+   The Android app only connects over HTTPS.
 
-Updating: `git push`, wait for the Actions run to finish, then on the VPS:
-`docker compose pull tavli && docker compose up -d tavli` (in Portainer: **Update the stack** with
-**Re-pull image** on). The data folder is untouched. To roll back, set `image:` to a dated tag.
+Then add people under **Admin Panel**: players without a login (they only appear in matches), or
+**Invite people** to send a link (or QR code) that lets someone create their own account with the role
+you picked. With `ALLOW_SIGNUPS=true` anyone who can reach the site can create a player account.
 
-**Without GitHub:** `build-image.bat` runs the same script on this PC and writes
-**`dist\tavli-image-arm64.tar`** (about 90 MB, `build-image.bat amd64` for Intel/AMD), tagged `tavli:latest`.
-Import it in Portainer (**Images → Import**; if Portainer sits behind NPM, its proxy host needs
-`client_max_body_size 200m;`), set `image: tavli:latest` with `pull_policy: never` in the stack, and
-deploy. The `Dockerfile` is a third route, for a machine that has Docker.
+### Settings
 
-**Privacy policy:** `public/privacy-policy.html` is served without a login at `/privacy-policy.html`, for
-the Google Play listing (see `play-store/listing.md`).
+Set these under `environment:` in `docker-compose.yml`. All are optional.
 
-The first start creates the account `admin` / `admin`. Sign in and change both under **Account** before
-sharing the address. Session cookies are marked `Secure` whenever the
-request arrived over HTTPS (NPM sends `X-Forwarded-Proto`).
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `TZ` | `UTC` | Timezone for displayed times, seasons and daily backups, e.g. `Europe/Athens` |
+| `ALLOW_SIGNUPS` | `false` | `true` shows **Create an account** on the sign-in page; new accounts are players |
+| `PUBLIC_READ` | `false` | `true` lets visitors browse read-only without signing in |
+| `AUTH_SECRET` | made on first start | Signs sessions. Without it the server keeps a random one in `data/auth-secret`. Changing it signs everyone out |
+| `TAVLI_AUTO_BACKUPS` | `14` | How many daily backups to keep in `data/backups/`; `0` turns them off |
+| `DATABASE_PATH` | `/app/data/tavli.db` | The SQLite file. Keep it inside the mounted `data` folder |
 
-| Variable | Meaning |
-| --- | --- |
-| `AUTH_SECRET` | Signs session cookies. Required in production; changing it signs everyone out |
-| `PUBLIC_READ` | `true` lets visitors browse read-only without signing in |
-| `TZ` | Timezone for displayed times and the admin date fields |
-| `DATABASE_PATH` | SQLite file (default `/app/data/tavli.db` in the image) |
-| `TAVLI_AUTO_BACKUPS` | How many daily backups to keep in `data/backups/` (default 14; `0` turns them off) |
-**Daily backups:** the app saves a full backup (the same file as the download below) once a day as
-`data/backups/auto-<date>.json`, next to the database, so it lives in the bind-mounted data folder. The app checks
-at start and then hourly, so a restart never skips a day and no cron or extra container is involved. Only the
-newest `TAVLI_AUTO_BACKUPS` files are kept. **Admin Panel → Saved backups** lists them, with **Back up now** and
-a download link for each (also in the Android app's Admin Panel). They sit on the same disk as the database, so
-copy one off the server now and then.
+Wrong passwords are limited: 5 for one account, or 30 in total, from one address in 15 minutes.
 
-**Backup & restore from the app:** Admin Panel → Backup & restore downloads one JSON file with every
-player (including password hashes, so logins keep working), photo, match and round. Treat it as private.
-Restoring a file replaces everything, signs you out, and first writes the current data to
-`data/backups/before-restore-<time>.json` on the server. Backups are meant to work across updates:
-each file records its format version and the app version that made it; older files are upgraded on
-restore and fields they lack get defaults; a file from a newer Tavli is refused with "update Tavli first"
-instead of being half-read. `npm test` keeps a saved sample backup (`tests/fixtures/`) restoring and
-fails if a new database column is missing from the backup format (`src/lib/backup-format.ts`). If NPM sits in front, large restores need its
-proxy host to allow the upload size (Advanced tab: `client_max_body_size 50m;`).
+### Updating
 
-**Merge a backup:** Admin Panel → **Merge a backup** adds a file's matches to the server instead of replacing
-everything. Players are matched by id and then by name, and unknown names become new players without a login.
-Matches already on the server are skipped, so merging the same file twice adds nothing. This is how
-matches recorded in the Android app's offline mode reach the server.
+```bash
+docker compose pull && docker compose up -d
+```
 
-**File-level backups:** the whole state is `appdata/tavli/data/` (`tavli.db` plus its `-wal`/`-shm` files). Copy the
-folder while the container is stopped, or use `sqlite3 tavli.db ".backup out.db"` from a container.
+The data folder is untouched; database changes run on start. `:latest` follows the newest release;
+pin a version such as `:1.3` (that minor line) or `:1.3.0` to update on your own schedule.
+[CHANGELOG.md](CHANGELOG.md) lists what changed. Uptime checks can use `GET /api/health`
+(`{"status":"ok","version":"1.3.0"}`, or HTTP 503 when the database cannot be read).
+
+### Backups
+
+- **Daily backups:** once a day the server saves a full backup as `data/backups/auto-<date>.json`, keeping
+  the newest `TAVLI_AUTO_BACKUPS`. It checks at start and hourly, so a restart never skips a day.
+  **Admin Panel → Saved backups** lists them, with **Back up now** and a download link for each.
+  They sit on the same disk as the database: copy them elsewhere with the backup tool you already use.
+- **Download and restore:** **Admin Panel → Backup & restore** downloads one JSON file with every player
+  (with password hashes, so logins keep working), photo, match and round. Treat it as private. Restoring
+  replaces everything, signs everyone out, and first saves the current data to
+  `data/backups/before-restore-<time>.json`. Files from older versions are upgraded on restore; a file from
+  a newer version is refused with "update Tavli first". Behind a proxy, large restores may need a bigger
+  upload limit (Nginx: `client_max_body_size 50m;`).
+- **Merge a backup:** adds a file's matches to the server instead of replacing everything. Players are
+  matched by id, then by name; matches already there are skipped. This is how matches recorded offline
+  in the Android app reach the server.
+- **Files:** the whole state is the `data` folder (`tavli.db` with its `-wal`/`-shm` files, and
+  `auth-secret`). Copy it while the container is stopped.
+
+The privacy policy is served at `/privacy-policy.html` without a login (for the Google Play listing).
 
 ## Android app
 
-A native app (Kotlin, Jetpack Compose) in `android/`. It has the same tabs, live tracker and stats as the
-website. It comes in two versions, built from the same code (product flavors in `android/app/build.gradle.kts`):
+A native app (Kotlin, Jetpack Compose) in `android/`, with the same tabs, live tracker and stats as the
+website. One app, `app.tavliscore`:
 
-| Version | App id | Name on the phone | For |
-| --- | --- | --- | --- |
-| **play** | `app.tavliscore` | Tavli Score | Google Play. **Offline only**: no server option and no internet permission, so nothing leaves the phone. |
-| **selfhost** | `app.tavliscore.selfhost` | Tavli Self-hosted | People running their own Tavli server. Both modes below. Handed out as an APK. |
+- **Offline (the default):** no server, no sign-in, no roles. Everything stays on the phone and you can
+  do everything an admin can, including the admin tools, renaming, deleting and merging players.
+  Settings exports and imports a backup file (the website's format); **Recent changes** lists corrections
+  with **Undo**.
+- **Own server** (**Settings → Advanced**): sign in to a Tavli Score server with your website account;
+  your role applies as on the website. **Scan QR code** reads the code from the website's **Account →
+  Connect the Android app** card, which fills in the address and username (opening that code with the phone's
+  camera does the same). The app keeps a full copy of the data, so it keeps working with no signal: each
+  action is saved on the phone at once and uploaded, with its original time, when there is a connection.
+  The badge next to each page title shows how many are waiting. The server checks every upload, so an
+  action that no longer fits (a round for a match someone else already finished) is refused and shown.
+  Admins unlock a hidden **Admin Panel** (a shield at the top) by tapping **Home** 7 times quickly.
+  **Switch to offline** goes back; each mode keeps its own data.
 
-The two can be installed side by side; each keeps its own data. The self-host version works in one of two
-modes, chosen on first start and switchable under Settings (the Play version is always offline):
+Moving offline matches to a server: once connected, an admin can use the app's Admin Panel → **Copy N
+offline matches to this server**, or export a backup offline and use **Merge a backup** on the website.
 
-- **Offline**: no server, no sign-in and no roles. All data stays on the phone, and you can do everything
-  an admin can, including the admin tools, renaming, deleting and merging players. Settings can export
-  and import a backup file (the website's format), and **Recent changes** lists those corrections with
-  **Undo**, under the same rule as the website's (`domain/History.kt`).
-- **Connected**: sign in to your Tavli server with your website account; your role applies as it does on the
-  website. The app keeps a full copy of the data, so it keeps working with no signal. Every action is
-  saved on the phone at once and uploaded when there is a connection, with each action's original time,
-  so a session played offline gets the right round times and durations. The badge next to each page title shows
-  how many actions are waiting. The server checks every upload against the current data, so an action that
-  no longer fits (say, a round for a match someone else already finished) is refused and shown, and the
-  phone falls back to the server's version. It syncs every 15 seconds while open and in the background
-  when the network returns. Admins can unlock a hidden **Admin Panel** button (a shield next to Settings at the top)
-  by tapping **Home** 7 times quickly; the panel can hide it again (per phone). It is the website's Admin Panel: the admin tools switch,
-  adding, editing and deleting people and logins, merging duplicates, recent admin changes with Undo, the
-  server's saved daily backups (Back up now, download), downloading a full backup, merging a backup file
-  and rebuilding stats. These run on the server straight away, so they need a
-  connection (`src/app/api/admin`). Restoring a backup is done on the website only.
+**Build:** `build-apk.bat` (Windows) writes `dist\tavli-android.apk` (install on a phone) and
+`dist\tavli.aab` (for Google Play). It needs JDK 21 and the Android SDK; it looks in `E:\Android`
+(`jdk21`, `sdk`) unless `TAVLI_ANDROID` points elsewhere. The first build creates a signing key,
+`android\tavli-release.jks` with `android\keystore.properties`. **Back both up**: Android only installs an
+update signed with the same key. Raise `versionCode` in `android/app/build.gradle.kts` for every upload to
+Google Play.
 
-Moving offline matches to the server: in connected mode, an admin can use Settings → **Copy N offline
-matches to this server**, or export a backup in offline mode and use **Merge a backup** on the website.
-Players are matched by name.
+**Tests:** in `android/`, `gradlew test` runs the rules, backup, translation and screenshot tests on the PC.
+The app's rules are a port of `src/lib/match-ops.ts` and the tests check both give the same results. With
+`TAVLI_TEST_SERVER`, `TAVLI_TEST_USER` and `TAVLI_TEST_PASS` set (an admin on a **test** server) they also
+sync against that server. `ScreenshotTest` draws the main screens with Robolectric (light, dark, Greek,
+narrow phone with large text); `gradlew recordRoborazziDebug` saves them in
+`android/app/src/test/screenshots/`, `gradlew verifyRoborazziDebug` fails when a screen changes.
 
-**Build:** double-click **`build-apk.bat`**. It writes:
+## Languages
 
-- **`dist\tavli-android-selfhost.apk`**: the self-host version.
-- **`dist\tavli-android-play.apk`**: the Play version as an APK, to try on a phone before uploading.
-- **`dist\tavli-play.aab`**: the Play version as the bundle Google Play takes.
+The website and the app are in English (the default) and Greek. On the website: **Account → Language**,
+or the switch on the sign-in page; in the app: **Settings → Language**. English is written in the code and
+wrapped in `t("…")`. The Greek is in `src/lib/greek.ts` (website) and
+`android/app/src/main/java/app/tavliscore/domain/Greek.kt` (app): match = αγώνας, round = παρτίδα,
+gammon = διπλό, backgammon = τριπλό. Tests fail when a text has no Greek version.
 
-It expects JDK 21 and the Android SDK in `E:\Android` (`jdk21`, `sdk`); set `TAVLI_ANDROID` to use another
-folder. Copy an APK to the phone and open it to install it. Android asks you to allow installs from the app
-you opened it with. To update the app, install a newer APK over the old one; the data stays. Raise
-`versionCode` in `android/app/build.gradle.kts` for every upload to Google Play.
+## Development
 
-> **Keep the signing key.** The first build creates `android\tavli-release.jks` and
-> `android\keystore.properties`. Back up both files somewhere safe. Android only installs an update when it is
-> signed with the same key; with a new key you would have to uninstall the app, losing its data, unless
-> you export a backup first. For Google Play, this key is the **upload key**: with Play App Signing, Google
-> signs the app it delivers with its own key. So the Play-installed app cannot update a copy of
-> `app.tavliscore` installed from an APK (or the other way round); uninstall one first, after exporting a backup.
+Install [Node.js](https://nodejs.org) 22 or newer, then:
 
-Tests: `cd android` then `gradlew test` runs the rules and backup tests on the PC. The app's rules are a
-port of `src/lib/match-ops.ts`, and the tests check both give the same results. With
-`TAVLI_TEST_SERVER`, `TAVLI_TEST_USER` and `TAVLI_TEST_PASS` set (an admin on a **test** server), they also
-sync a session and merge a backup against that server and compare the results. `node tests/sync-e2e.mjs
-<url> <user> <pass>` checks the server's sync API on its own.
-
-**Languages.** The app is in English and Greek: **Settings → Language** (Like the phone / English /
-Ελληνικά). English is written in the code and wrapped in `t("…")`; the Greek is in
-`android/app/src/main/java/app/tavliscore/domain/Greek.kt` (match = αγώνας, round = παρτίδα, gammon = διπλό,
-backgammon = τριπλό). `GreekTest` fails if a text has no Greek version or a translation drops a `{0}`.
-Messages from the server stay in English.
-
-**Screenshot tests.** `ScreenshotTest` draws the main screens on the PC with Robolectric (no emulator):
-home, live match, player, head-to-head, match history and settings, each in light, dark, Greek, and on a
-narrow 360 dp phone with text at 130 %, from made-up sample data. `gradlew recordRoborazziPlayDebug` saves
-them in `android/app/src/test/screenshots/`; `gradlew verifyRoborazziPlayDebug` fails when a screen
-changes and writes the difference next to it. Look through the `narrow-large-text` sets after a layout change.
-
-**Trying it on the emulator** (no phone needed). A virtual phone `tavli` is set up in `E:\Android\avd`
-(Pixel 5 size, Android 16, 1 GB of memory). The emulator needs about 2.5 GB of free memory, so close big
-programs (a browser with many tabs) first, or it stops with "Insufficient RAM free". In PowerShell:
-
-```powershell
-$env:ANDROID_AVD_HOME = "E:\Android\avd"
-& E:\Android\sdk\emulator\emulator.exe -avd tavli -no-snapshot -no-audio -gpu swiftshader_indirect
+```bash
+npm install
+npm run dev        # http://localhost:3000, database in data/
 ```
 
-Add `-no-window` to run it without a window. It takes about two minutes to start. Then install a build and
-open it:
+On Windows, `start-tavli.bat` does the same with one double-click: it installs dependencies, creates
+`.env.local` and runs the production build (`start-tavli.bat dev` for the dev server). `TAVLI_HOST=0.0.0.0`
+lets phones on your Wi-Fi reach it. A new database opens `/setup` first.
 
-```powershell
-& E:\Android\sdk\platform-tools\adb.exe install -r dist\tavli-android-play.apk
-```
+`npm test` runs the unit tests, `npm run lint` the linter, `npm run db:generate` makes a migration after
+editing `src/db/schema.ts` (migrations in `drizzle/` run on start). `scripts/build-image.mjs` builds the
+image without Docker (`build-image.bat` on Windows); the `Dockerfile` does the same on a machine with Docker.
+Every push to `main` builds the image on GitHub (`.github/workflows/release.yml`); a `v*` tag publishes a
+release.
 
-For sample data, copy a backup to the phone (`adb push backup.json /sdcard/Download/`) and use Settings →
-**Import backup**. To see a narrow phone (360dp wide), run `adb shell wm density 480`; `adb shell wm density
-reset` undoes it. `adb emu kill` shuts the emulator down. To set the phone up again from scratch:
-`sdkmanager "emulator" "system-images;android-36;default;x86_64"`, then `avdmanager create avd -n tavli -k
-"system-images;android-36;default;x86_64" -d pixel_5`, and set `hw.ramSize = 1024M` in
-`E:\Android\avd\tavli.avd\config.ini`.
+The server side of the app is `src/app/api/` (sign-in token, sync, photos, admin) and `src/lib/sync.ts`.
+The website and the app run the same actions (`src/lib/match-ops.ts`), so both apply the same rules.
 
-The server side is `src/app/api/` (sign-in token, sync, photos) and `src/lib/sync.ts`. The website and
-the app run the same actions (`src/lib/match-ops.ts`), so both apply the same rules. Server versions
-from before the Android app don't have the sync API; rebuild and redeploy the image before connecting the app.
+## Licence
+
+[PolyForm Noncommercial 1.0.0](LICENSE). You may use, change and share Tavli Score for any noncommercial
+purpose: personal use, your club, your friends' server. Selling it, or using it to make money, needs the
+author's permission. Copies must keep the licence and the `Required Notice` line.

@@ -6,7 +6,9 @@ import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { expireStaleMatches } from "./match-service";
+import { needsSetup } from "./setup";
 import type { Role } from "@/db/schema";
+import { LANG_COOKIE, parseLang, translator, type Lang } from "./i18n";
 import {
   SESSION_COOKIE,
   SESSION_MAX_AGE,
@@ -76,6 +78,7 @@ export const getViewer = cache(async (): Promise<Viewer | null> => {
 
 /** For pages: redirects to login (or home) when the viewer lacks the role. */
 export async function requirePage(role: Role = "guest"): Promise<Viewer> {
+  if (needsSetup()) redirect("/setup");
   expireStaleMatches();
   const viewer = await getViewer();
   if (!viewer) redirect("/login");
@@ -138,6 +141,16 @@ export const THEME_COOKIE = "tavli_theme";
 /** Admin overrides stay hidden until switched on from the Admin page on this device. */
 export async function adminToolsOn(viewer: Viewer | null) {
   return isAdmin(viewer) && (await cookies()).get(ADMIN_TOOLS_COOKIE)?.value === "1";
+}
+
+/** English unless the visitor picked Greek (Account page, or the sign-in page). */
+export async function getLang(): Promise<Lang> {
+  return parseLang((await cookies()).get(LANG_COOKIE)?.value);
+}
+
+/** The translator for server components and actions. */
+export async function getT() {
+  return translator(await getLang());
 }
 
 export async function getTheme(): Promise<"light" | "dark"> {

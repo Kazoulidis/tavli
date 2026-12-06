@@ -33,7 +33,7 @@ if not exist "node_modules\" (
 
 if not exist ".env.local" (
   echo Creating .env.local with a random session secret...
-  node -e "const c=require('crypto');require('fs').writeFileSync('.env.local',['# Local testing settings for start-tavli.bat and npm run dev (git-ignored).','# A new database starts with the login admin / admin; change it under Account.','DATABASE_PATH=./data/local.db','AUTH_SECRET='+c.randomBytes(36).toString('base64url'),'PUBLIC_READ=false','TZ=Europe/Athens','NEXT_TELEMETRY_DISABLED=1',''].join('\n'))" || goto :fail
+  node -e "const c=require('crypto');require('fs').writeFileSync('.env.local',['# Local testing settings for start-tavli.bat and npm run dev (git-ignored).','# A new database asks for the first admin account at /setup.','DATABASE_PATH=./data/local.db','AUTH_SECRET='+c.randomBytes(36).toString('base64url'),'PUBLIC_READ=false','TZ=Europe/Athens','NEXT_TELEMETRY_DISABLED=1',''].join('\n'))" || goto :fail
 )
 
 rem Load .env.local into this window.

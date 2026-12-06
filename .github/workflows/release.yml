@@ -1,31 +1,30 @@
-# Build the Tavli server image and publish it to the GitHub Container Registry.
+# Build the Tavli server image and publish it to the GitHub Container Registry,
+# for both linux/arm64 (Raspberry Pi, Oracle Ampere, Apple-silicon hosts) and
+# linux/amd64 (most PCs, NAS boxes and cloud servers) under the same tags.
 #
-# Every push to main is a release: `git push`, wait a few minutes (the
-# repository's Actions tab shows progress), then pull on the server. Each build
-# is published twice:
+#   push to main                 :latest and :YYYY-MM-DD-<commit> (Athens date)
+#   push a tag such as v1.3.0    :1.3.0, :1.3 and :latest, plus a GitHub
+#                                release whose notes are that version's
+#                                section of CHANGELOG.md
 #
-#   ghcr.io/kazoulidis/tavli:latest               what the server runs
-#   ghcr.io/kazoulidis/tavli:2026-12-06-b65fe5f   date (Athens) and commit,
-#                                                  kept for rolling back
+# Pushes to main that only touch the Android app, the Play Store files or the
+# docs build nothing. A build can also be started by hand from the Actions tab.
 #
-# Pushes that only touch the Android app, the Play Store files or the README
-# build nothing. A build can also be started by hand from the Actions tab.
-#
-# The image is made by scripts/build-image.mjs, the same script as
-# build-image.bat on Windows: it builds the app, downloads the node base image
-# and adds the app as one layer, with no Docker daemon or emulation. skopeo
-# (preinstalled on the runner) then uploads the result.
+# scripts/build-image.mjs makes each image without a Docker daemon (the same
+# script as build-image.bat on Windows); skopeo uploads them and
+# `docker buildx imagetools` joins the two into one multi-arch tag.
 
 name: Release image
 
 on:
   push:
     branches: [main]
-    paths-ignore: ['README.md', 'android/**', 'play-store/**', '*.bat']
+    tags: ['v*']
+    paths-ignore: ['*.md', 'android/**', 'play-store/**', '*.bat', 'LICENSE']
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write # the GitHub release on version tags
   packages: write
 
 jobs:
@@ -44,7 +43,15 @@ jobs:
       # The rules, backup format and stats tests; a failing test stops the release.
       - run: npm test
 
+      - name: Version tag matches package.json
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          want="${GITHUB_REF_NAME#v}"
+          have="$(node -p "require('./package.json').version")"
+          [ "$want" = "$have" ] || { echo "Tag $GITHUB_REF_NAME but package.json says $have"; exit 1; }
+
       - run: node scripts/build-image.mjs --arch arm64 --tag tavli:latest
+      - run: node scripts/build-image.mjs --arch amd64 --tag tavli:latest --skip-build
 
       # The workflow's own token can publish to this repository's packages, so
       # there is no password or personal token to store.
@@ -53,9 +60,31 @@ jobs:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           image=ghcr.io/kazoulidis/tavli
-          dated="$(TZ=Europe/Athens date +%F)-$(git rev-parse --short HEAD)"
           echo "$TOKEN" | skopeo login ghcr.io -u "${{ github.actor }}" --password-stdin
-          for tag in latest "$dated"; do
-            skopeo copy docker-archive:dist/tavli-image-arm64.tar "docker://$image:$tag"
+          echo "$TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          # One upload per architecture; the multi-arch tags below point at them by digest.
+          for arch in arm64 amd64; do
+            skopeo copy "docker-archive:dist/tavli-image-$arch.tar" "docker://$image:build-$arch"
           done
-          echo "Published $image:latest and $image:$dated" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            version="${GITHUB_REF_NAME#v}"
+            tags="$version ${version%.*} latest"
+          else
+            tags="latest $(TZ=Europe/Athens date +%F)-$(git rev-parse --short HEAD)"
+          fi
+          args=()
+          for tag in $tags; do args+=(-t "$image:$tag"); done
+          docker buildx imagetools create "${args[@]}" "$image:build-arm64" "$image:build-amd64"
+          echo "Published $image with tags: $tags (linux/arm64 + linux/amd64)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          # The lines under "## <version>" up to the next "## " heading.
+          awk -v v="$version" '/^## /{p = ($2 == v)} p && !/^## /' CHANGELOG.md > notes.md
+          [ -s notes.md ] || { echo "CHANGELOG.md has no section for $version"; exit 1; }
+          printf '\n**Server image:** `docker pull ghcr.io/kazoulidis/tavli:%s`\n' "$version" >> notes.md
+          gh release create "$GITHUB_REF_NAME" --title "Tavli Score $version" --notes-file notes.md

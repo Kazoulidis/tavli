@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useT } from "./i18n";
 
 export type RatingPoint = {
   rating: number;
@@ -21,6 +22,7 @@ const RESULT = { W: "won", L: "lost", D: "drew" } as const;
  * for its rating and result.
  */
 export function RatingChart({ points, start }: { points: RatingPoint[]; start: number }) {
+  const t = useT();
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(600);
   const [hover, setHover] = useState<number | null>(null);
@@ -63,7 +65,7 @@ export function RatingChart({ points, start }: { points: RatingPoint[]; start: n
       onPointerDown={(e) => pick(e.clientX)}
       onPointerLeave={() => setHover(null)}
     >
-      <svg width={width} height={H} role="img" aria-label={`Elo rating over ${points.length} matches`} className="block">
+      <svg width={width} height={H} role="img" aria-label={t("Elo rating over {0} matches", points.length)} className="block">
         {ticks.map((t) => (
           <g key={t}>
             <line x1={PAD.left} x2={width - PAD.right} y1={y(t)} y2={y(t)} stroke="var(--line)" strokeWidth={1} />
@@ -75,7 +77,7 @@ export function RatingChart({ points, start }: { points: RatingPoint[]; start: n
         {start > lo && start < hi && (
           <line x1={PAD.left} x2={width - PAD.right} y1={y(start)} y2={y(start)} stroke="var(--muted)" strokeWidth={1} strokeDasharray="3 4" />
         )}
-        <text x={PAD.left} y={H - 6} fontSize={11} fill="var(--muted)">Start</text>
+        <text x={PAD.left} y={H - 6} fontSize={11} fill="var(--muted)">{t("Start")}</text>
         <text x={width - PAD.right} y={H - 6} fontSize={11} fill="var(--muted)" textAnchor="end">
           {plural(points.length)}
         </text>
@@ -99,7 +101,7 @@ export function RatingChart({ points, start }: { points: RatingPoint[]; start: n
             {Math.round(h.rating)} <span className="font-normal text-muted">({h.delta})</span>
           </div>
           <div className="text-muted">
-            Match {hover} · {RESULT[h.result]} vs {h.opponent}
+            {t("Match {0}", hover)} · {t(RESULT[h.result])} {t("vs")} {h.opponent}
           </div>
           <div className="text-muted">{h.date}</div>
         </div>

@@ -3,13 +3,17 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
-import { getTheme, requirePage } from "@/lib/auth";
-import { isPlayerRole } from "@/lib/constants";
+import { getLang, getT, getTheme, requirePage } from "@/lib/auth";
+import { isPlayerRole, ROLE_NAME } from "@/lib/constants";
+import { LanguageSwitch } from "@/components/language-switch";
+import { ConnectApp } from "./connect-app";
 import { logout } from "@/app/actions/auth";
 import { PageHeader } from "@/components/ui";
 import { AccountForm, SoundPicker, ThemePicker } from "./account-forms";
 
-export const metadata: Metadata = { title: "Account" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT())("Account") };
+}
 
 export default async function AccountPage() {
   const viewer = await requirePage("guest");
@@ -19,31 +23,40 @@ export default async function AccountPage() {
     .from(schema.users)
     .where(eq(schema.users.id, viewer.id))
     .get();
+  const t = await getT();
 
   return (
     <div className="mx-auto max-w-md space-y-4">
-      <PageHeader title="Your account" subtitle={<>{viewer.name} · <span className="capitalize">{viewer.role}</span></>} />
+      <PageHeader title={t("Your account")} subtitle={`${viewer.name} · ${t(ROLE_NAME[viewer.role])}`} />
       {isPlayerRole(viewer.role) && (
         <Link href={`/players/${viewer.id}`} className="block text-sm font-semibold text-felt hover:underline">
-          View your player profile →
+          {t("View your player profile →")}
         </Link>
       )}
       <div className="card p-5">
-        <h2 className="mb-1 font-bold">Sign-in details</h2>
+        <h2 className="mb-1 font-bold">{t("Sign-in details")}</h2>
         {viewer.passwordIsDefault && (
-          <p className="mb-3 text-sm text-danger">This account still has the default password. Pick your own username and password.</p>
+          <p className="mb-3 text-sm text-danger">{t("This account still has the default password. Pick your own username and password.")}</p>
         )}
         <AccountForm username={me?.username ?? ""} mustChange={viewer.passwordIsDefault} />
       </div>
       <div className="card p-5">
-        <h2 className="mb-3 font-bold">Appearance</h2>
-        <div className="label">Light or dark</div>
+        <h2 className="mb-3 font-bold">{t("Appearance")}</h2>
+        <div className="label">{t("Language")}</div>
+        <LanguageSwitch lang={await getLang()} wide />
+        <div className="label mt-4">{t("Light or dark")}</div>
         <ThemePicker theme={await getTheme()} />
-        <div className="label mt-4">Table sounds on this device</div>
+        <div className="label mt-4">{t("Table sounds on this device")}</div>
         <SoundPicker />
       </div>
+      {me?.username && (
+        <div className="card p-5">
+          <h2 className="mb-3 font-bold">{t("Connect the Android app")}</h2>
+          <ConnectApp username={me.username} />
+        </div>
+      )}
       <form action={logout}>
-        <button className="btn-secondary w-full">Sign out</button>
+        <button className="btn-secondary w-full">{t("Sign out")}</button>
       </form>
     </div>
   );

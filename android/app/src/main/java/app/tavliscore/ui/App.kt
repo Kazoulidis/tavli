@@ -49,6 +49,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import app.tavliscore.data.ApiException
+import androidx.compose.ui.platform.LocalContext
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import app.tavliscore.data.Mode
 import app.tavliscore.data.Repository
 import app.tavliscore.data.SyncStatus
@@ -73,17 +75,23 @@ fun TavliRoot(repo: Repository) {
     TavliTheme(dark = dark) {
         key(greek) {
             Surface(Modifier.fillMaxSize(), color = T.bg) {
-                if (settings.mode == null) SetupScreen(repo) else MainShell(repo)
+                MainShell(repo)
             }
         }
     }
 }
 
-// ---------------------------------------------------------------- first launch
+// ---------------------------------------------------------------- own server (Settings → Advanced)
 
+/**
+ * Connects the app to a Tavli server the user runs (or belongs to). The address and username can come
+ * from the QR code on the website's Account page, scanned here or with the phone's camera.
+ */
 @Composable
-private fun SetupScreen(repo: Repository) {
+private fun ConnectScreen(repo: Repository, done: () -> Unit) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val link by repo.connectLink.collectAsStateWithLifecycle()
     val saved = repo.settings.value.server
     var url by remember { mutableStateOf(saved?.url ?: "") }
     var user by remember { mutableStateOf("") }
@@ -91,25 +99,24 @@ private fun SetupScreen(repo: Repository) {
     val pass = passState.text.toString()
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    // A scanned or opened QR code fills in the address and username; only the password is left.
+    LaunchedEffect(link) {
+        link?.let { url = it.server; it.user?.let { u -> user = u }; repo.clearConnectLink() }
+    }
 
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.safeDrawing).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Spacer(Modifier.height(24.dp))
-        Text(t("Tavli Score"), fontSize = 30.sp, fontWeight = FontWeight.Bold, color = T.ink)
-        Muted(t("Portes · Plakoto · Fevga"), size = 14)
-
+    Page {
+        PageTitle(t("Own server"))
+        Muted(t("For people who run their own Tavli Score server, or play in a group that does. Sign in with your website account. Scoring keeps working with no signal and syncs when the connection is back."), size = 13)
         TCard(Modifier.fillMaxWidth()) {
-            Text(t("Use on this phone only"), fontWeight = FontWeight.Bold, fontSize = 17.sp, color = T.ink)
-            Muted(t("Everything stays on the phone. No sign-in, no accounts: you manage players and matches yourself. You can export a backup file any time."), size = 13)
-            Spacer(Modifier.height(10.dp))
-            PrimaryButton(t("Use offline"), Modifier.fillMaxWidth()) { repo.useOffline() }
-        }
-
-        TCard(Modifier.fillMaxWidth()) {
-            Text(t("Connect to your Tavli server"), fontWeight = FontWeight.Bold, fontSize = 17.sp, color = T.ink)
-            Muted(t("Sign in with your website account. Scoring keeps working with no signal and syncs when the connection is back."), size = 13)
+            SecondaryButton(t("Scan QR code"), Modifier.fillMaxWidth()) {
+                error = null
+                GmsBarcodeScanning.getClient(context).startScan()
+                    .addOnSuccessListener { code ->
+                        if (!repo.offerConnectLink(code.rawValue)) error = t("That is not a Tavli Score server code.")
+                    }
+                    .addOnFailureListener { error = t("The QR scanner is not available on this phone. Type the address instead.") }
+            }
+            Muted(t("The code is on the website: Account → Connect the Android app."), Modifier.padding(top = 4.dp))
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth(), label = { Text(t("Server address")) }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
@@ -124,16 +131,18 @@ private fun SetupScreen(repo: Repository) {
                     error = try {
                         repo.signIn(url, user.trim(), pass); null
                     } catch (e: ApiException) {
-                        e.message
+                        e.message?.let { t(it) }
                     } catch (e: IOException) {
                         t("Could not reach the server. Check the address and your connection.")
                     } catch (e: IllegalArgumentException) {
                         t("That server address is not valid.")
                     }
                     busy = false
+                    if (error == null) done()
                 }
             }
         }
+        Muted(t("Your offline matches stay on the phone in their own space; Settings → Switch to offline brings them back."), Modifier.padding(top = 8.dp))
     }
 }
 
@@ -192,6 +201,11 @@ private fun MainShell(repo: Repository) {
         }
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { repo.requestSync() }
+    // A connect link (QR code or tavliscore:// link) opens the own-server page with it filled in.
+    val link by repo.connectLink.collectAsStateWithLifecycle()
+    LaunchedEffect(link) {
+        if (link != null && route != "server") nav.navigate("server") { launchSingleTop = true }
+    }
     LaunchedEffect(notice) {
         notice?.let { snackbar.showSnackbar(t(it), withDismissAction = true); repo.clearNotice() }
     }
@@ -299,6 +313,7 @@ private fun Routes(nav: NavHostController, repo: Repository, isAdmin: Boolean) {
         composable("h2h") { HeadToHeadScreen(repo, open) }
         composable("calendar") { CalendarScreen(repo, open) }
         composable("settings") { SettingsScreen(repo, open) }
+        composable("server") { ConnectScreen(repo) { nav.popBackStack("home", inclusive = false) } }
         composable("admin") {
             if (isAdmin) AdminScreen(repo) { repo.setAdminTab(false); nav.navigate("home") { popUpTo("home"); launchSingleTop = true } }
         }

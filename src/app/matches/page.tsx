@@ -3,14 +3,16 @@ import Link from "next/link";
 import { asc, inArray } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { PLAYER_ROLES } from "@/lib/constants";
-import { adminToolsOn, canPlay, requirePage } from "@/lib/auth";
+import { adminToolsOn, canPlay, getT, requirePage } from "@/lib/auth";
 import { listMatches } from "@/lib/stats";
 import { MatchList } from "@/components/match-list";
 import { PageHeader } from "@/components/ui";
 import { PlayerFilter } from "@/components/player-filter";
 import { Icon } from "@/components/nav-links";
 
-export const metadata: Metadata = { title: "Match History" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT())("Match History") };
+}
 
 export default async function MatchesPage({ searchParams }: PageProps<"/matches">) {
   const viewer = await requirePage("guest");
@@ -25,6 +27,7 @@ export default async function MatchesPage({ searchParams }: PageProps<"/matches"
     .orderBy(asc(schema.users.name))
     .all();
   const matches = listMatches({ status, playerId });
+  const t = await getT();
 
   const chip = (label: string, href: string, on: boolean) => (
     <Link
@@ -46,32 +49,32 @@ export default async function MatchesPage({ searchParams }: PageProps<"/matches"
   return (
     <>
       <PageHeader
-        title="Match History"
-        subtitle={`${matches.length} ${matches.length === 1 ? "match" : "matches"}`}
+        title={t("Match History")}
+        subtitle={t.plural(matches.length, "match", "matches")}
         actions={
           <>
             <Link href="/calendar" className="btn-secondary">
               <Icon name="calendar" className="h-4 w-4" />
-              Calendar
+              {t("Calendar")}
             </Link>
             {(await adminToolsOn(viewer)) && (
               <Link href="/matches/add" className="btn-secondary">
-                + Add past match
+                {t("+ Add past match")}
               </Link>
             )}
-            {canPlay(viewer) && <Link href="/matches/new" className="btn-primary">+ New Match</Link>}
+            {canPlay(viewer) && <Link href="/matches/new" className="btn-primary">{t("+ New Match")}</Link>}
           </>
         }
       />
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        {chip("All", qs(), !status)}
-        {chip("Live", qs("active"), status === "active")}
-        {chip("Finished", qs("completed"), status === "completed")}
+        {chip(t("All"), qs(), !status)}
+        {chip(t("Live"), qs("active"), status === "active")}
+        {chip(t("Finished"), qs("completed"), status === "completed")}
         <div className="ml-auto">
           <PlayerFilter players={players} />
         </div>
       </div>
-      <MatchList matches={matches} empty="No matches match this filter." />
+      <MatchList matches={matches} empty={t("No matches match this filter.")} />
     </>
   );
 }

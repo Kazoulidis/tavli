@@ -1,21 +1,22 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { requirePage } from "@/lib/auth";
+import { getT, requirePage } from "@/lib/auth";
 import { calendarMatches, eloChangesFor, eloOf, getPair } from "@/lib/stats";
 import { PairRatingChart } from "@/components/pair-rating-chart";
 import { eloText, expectedScore } from "@/lib/elo";
 import { MatchCalendar } from "@/components/match-calendar";
 import { serverNow } from "@/lib/timer";
 import { GAME_TYPES } from "@/lib/constants";
-import { dayKey, formatDate, formatDuration, pct, plural } from "@/lib/format";
+import { dayKey, formatDuration, pct } from "@/lib/format";
 import { MatchList } from "@/components/match-list";
 import { Avatar, GameBadge, Section } from "@/components/ui";
 
 export async function generateMetadata({ params }: PageProps<"/opponents/[a]/[b]">): Promise<Metadata> {
   const { a, b } = await params;
   const pair = getPair(Number(a), Number(b));
-  return { title: pair ? `${pair.playerA.name} vs ${pair.playerB.name}` : "Head-to-Head" };
+  const t = await getT();
+  return { title: pair ? `${pair.playerA.name} ${t("vs")} ${pair.playerB.name}` : t("Head-to-Head") };
 }
 
 export default async function PairPage({ params }: PageProps<"/opponents/[a]/[b]">) {
@@ -27,6 +28,7 @@ export default async function PairPage({ params }: PageProps<"/opponents/[a]/[b]
   const pair = getPair(x, y);
   if (!pair) notFound();
   const { playerA: A, playerB: B, stats: s, history, byGame } = pair;
+  const t = await getT();
 
   // Percentages are out of decided outcomes: draws, rounds or points the other player took.
   const share = (n: number, other: number) => pct(n, n + other);
@@ -41,31 +43,31 @@ export default async function PairPage({ params }: PageProps<"/opponents/[a]/[b]
   }[] = s
     ? [
         {
-          label: "Matches won",
+          label: t("Matches won"),
           a: s.playerAMatchWins,
           b: s.playerBMatchWins,
           aSub: share(s.playerAMatchWins, s.playerBMatchWins),
           bSub: share(s.playerBMatchWins, s.playerAMatchWins),
-          note: `${s.matchesPlayed} total · win %`,
+          note: t("{0} total · win %", s.matchesPlayed),
         },
         {
-          label: "Points scored",
+          label: t("Points scored"),
           a: s.playerAScore,
           b: s.playerBScore,
           aSub: share(s.playerAScore, s.playerBScore),
           bSub: share(s.playerBScore, s.playerAScore),
-          note: `${s.playerAScore + s.playerBScore} total · win %`,
+          note: t("{0} total · win %", s.playerAScore + s.playerBScore),
         },
         {
-          label: "Rounds won",
+          label: t("Rounds won"),
           a: s.playerARoundsWon,
           b: s.playerBRoundsWon,
           aSub: share(s.playerARoundsWon, s.playerBRoundsWon),
           bSub: share(s.playerBRoundsWon, s.playerARoundsWon),
-          note: `${s.roundsPlayed} total · win %`,
+          note: t("{0} total · win %", s.roundsPlayed),
         },
         {
-          label: "Gammons",
+          label: t("Gammons"),
           a: s.playerAGammons,
           b: s.playerBGammons,
           aSub: pct(s.playerAGammons, s.playerARoundsWon),
@@ -73,7 +75,7 @@ export default async function PairPage({ params }: PageProps<"/opponents/[a]/[b]
           note: "share of round wins",
         },
         {
-          label: "Backgammons",
+          label: t("Backgammons"),
           a: s.playerABackgammons,
           b: s.playerBBackgammons,
           aSub: pct(s.playerABackgammons, s.playerARoundsWon),
@@ -81,10 +83,10 @@ export default async function PairPage({ params }: PageProps<"/opponents/[a]/[b]
           note: "share of round wins",
         },
         {
-          label: "Best streak",
+          label: t("Best streak"),
           a: s.playerALongestStreak,
           b: s.playerBLongestStreak,
-          note: "points in a row",
+          note: t("points in a row"),
         },
       ]
     : [];
@@ -99,7 +101,7 @@ export default async function PairPage({ params }: PageProps<"/opponents/[a]/[b]
       if (!ca || !cb) return [];
       const aScore = m.player1Id === A.id ? m.player1Score : m.player2Score;
       const bScore = m.player1Id === A.id ? m.player2Score : m.player1Score;
-      return [{ before: { a: ca.before, b: cb.before }, point: { a: ca.after, b: cb.after, score: `${aScore}–${bScore}`, date: formatDate(m.endedAt) } }];
+      return [{ before: { a: ca.before, b: cb.before }, point: { a: ca.after, b: cb.after, score: `${aScore}–${bScore}`, date: t.date(m.endedAt) } }];
     });
   const chanceA = expectedScore(eloA, eloB);
   const holder = s?.currentStreakPlayerId === A.id ? A.name : s?.currentStreakPlayerId === B.id ? B.name : null;
@@ -107,7 +109,7 @@ export default async function PairPage({ params }: PageProps<"/opponents/[a]/[b]
   return (
     <div className="mx-auto max-w-2xl">
       <div className="mb-1 text-sm">
-        <Link href="/opponents" className="text-muted hover:text-felt">← Head-to-Head</Link>
+        <Link href="/opponents" className="text-muted hover:text-felt">{t("← Head-to-Head")}</Link>
       </div>
       <div className="card mb-6 p-5">
         <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
@@ -127,22 +129,22 @@ export default async function PairPage({ params }: PageProps<"/opponents/[a]/[b]
         </div>
         <p className="mt-3 text-center text-sm text-muted">
           {s
-            ? `${plural(s.matchesPlayed, "match", "matches")} · ${plural(s.roundsPlayed, "round")} · ${formatDuration(s.totalDurationSeconds)} together · last ${formatDate(s.lastPlayedAt)}`
-            : "These two have not finished a match against each other yet."}
+            ? `${t.plural(s.matchesPlayed, "match", "matches")} · ${t.plural(s.roundsPlayed, "round")} · ${t("{0} together", formatDuration(s.totalDurationSeconds))} · ${t("last {0}", t.date(s.lastPlayedAt))}`
+            : t("These two have not finished a match against each other yet.")}
         </p>
         <p className="mt-1 text-center text-sm text-muted">
-          Expected score by Elo: <b className="text-ink tabular-nums">{Math.round(chanceA * 100)}%</b> – <b className="text-ink tabular-nums">{100 - Math.round(chanceA * 100)}%</b>
+          {t("Expected score by Elo:")} <b className="text-ink tabular-nums">{Math.round(chanceA * 100)}%</b> – <b className="text-ink tabular-nums">{100 - Math.round(chanceA * 100)}%</b>
         </p>
         {holder && s && (
           <p className="mt-1 text-center text-sm font-semibold text-felt">
-            {holder} is on a {s.currentStreak}-match winning run in this matchup
+            {t("{0} is on a {1}-match winning run in this matchup", holder, s.currentStreak)}
           </p>
         )}
       </div>
 
       {s && (
         <div>
-          <Section title="Tale of the tape">
+          <Section title={t("Tale of the tape")}>
             <div className="card overflow-hidden">
               <table className="w-full text-sm">
                 <thead>
@@ -176,23 +178,23 @@ export default async function PairPage({ params }: PageProps<"/opponents/[a]/[b]
           </Section>
 
           {together.length > 0 && (
-            <Section title="Elo over their matches">
+            <Section title={t("Elo over their matches")}>
               <div className="card overflow-hidden p-3 sm:p-4">
                 <PairRatingChart
                   nameA={A.name}
                   nameB={B.name}
                   startA={together[0].before.a}
                   startB={together[0].before.b}
-                  points={together.map((t) => t.point)}
+                  points={together.map((x) => x.point)}
                 />
                 <p className="mt-2 text-xs text-muted">
-                  Each player&apos;s overall rating (all their matches count) before their first meeting and after each match between them.
+                  {t("Each player's overall rating (all their matches count) before their first meeting and after each match between them.")}
                 </p>
               </div>
             </Section>
           )}
 
-          <Section title="By game">
+          <Section title={t("By game")}>
             <div className="card divide-y divide-line">
               {GAME_TYPES.map((g) => {
                 const played = byGame.a[g].played;
@@ -200,15 +202,15 @@ export default async function PairPage({ params }: PageProps<"/opponents/[a]/[b]
                   <div key={g} className="flex items-center justify-between gap-3 p-4">
                     <div className="w-20 shrink-0 whitespace-nowrap text-right">
                       <div className="text-lg font-bold tabular-nums">{byGame.a[g].won}</div>
-                      <div className="text-xs text-muted">{plural(byGame.a[g].gammons, "gammon")}</div>
+                      <div className="text-xs text-muted">{t.plural(byGame.a[g].gammons, "gammon")}</div>
                     </div>
                     <div className="text-center">
                       <GameBadge game={g} />
-                      <div className="mt-1 text-xs text-muted">{plural(played, "round")}</div>
+                      <div className="mt-1 text-xs text-muted">{t.plural(played, "round")}</div>
                     </div>
                     <div className="w-20 shrink-0 whitespace-nowrap">
                       <div className="text-lg font-bold tabular-nums">{byGame.b[g].won}</div>
-                      <div className="text-xs text-muted">{plural(byGame.b[g].gammons, "gammon")}</div>
+                      <div className="text-xs text-muted">{t.plural(byGame.b[g].gammons, "gammon")}</div>
                     </div>
                   </div>
                 );
@@ -218,7 +220,7 @@ export default async function PairPage({ params }: PageProps<"/opponents/[a]/[b]
         </div>
       )}
 
-      <Section title="Calendar">
+      <Section title={t("Calendar")}>
         <MatchCalendar
           matches={calendarMatches({ pair: [A.id, B.id] })}
           perspective={{ kind: "pair", a: { id: A.id, name: A.name }, b: { id: B.id, name: B.name } }}
@@ -226,8 +228,8 @@ export default async function PairPage({ params }: PageProps<"/opponents/[a]/[b]
         />
       </Section>
 
-      <Section title="Match history">
-        <MatchList matches={history} empty="No matches between these two." />
+      <Section title={t("Match history")}>
+        <MatchList matches={history} empty={t("No matches between these two.")} />
       </Section>
     </div>
   );

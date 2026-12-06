@@ -27,7 +27,7 @@ private const val NARROW = "w360dp-h740dp-xxhdpi"
 
 /**
  * The main screens drawn on the JVM (no emulator), in light, dark, Greek, and on a narrow
- * phone with large text. `gradlew recordRoborazziPlayDebug` saves them in src/test/screenshots;
+ * phone with large text. `gradlew recordRoborazziDebug` saves them in src/test/screenshots;
  * `verifyRoborazziPlayDebug` fails when a screen changes. The phone-size light set doubles as
  * the Play Store screenshots (1179 × 2340).
  */

@@ -1,7 +1,6 @@
 services:
   tavli:
-    # Built by GitHub Actions on every push to main (.github/workflows/release.yml).
-    # Roll back by pinning a dated tag, e.g. ghcr.io/kazoulidis/tavli:2026-12-06-b65fe5f
+    # linux/arm64 and linux/amd64. Pin a version (e.g. :1.3.0) to update only when you choose.
     image: ghcr.io/kazoulidis/tavli:latest
     container_name: tavli
     restart: unless-stopped
@@ -9,15 +8,15 @@ services:
       - '8787:3000'
     environment:
       TZ: Europe/Athens
-      AUTH_SECRET: 'change-me: a long random string, e.g. openssl rand -hex 32'
+      # Anyone may open /join and make a player account. Admins can always send invite links.
+      ALLOW_SIGNUPS: 'false'
+      # Visitors without an account can look around (read-only).
       PUBLIC_READ: 'false'
     healthcheck:
-      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3000/login').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:3000/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 30s
       timeout: 5s
       retries: 3
     volumes:
-      - /home/debian/docker/appdata/tavli/data:/app/data
-    labels:
-      # Updated by hand like the portfolio: docker compose pull tavli && docker compose up -d tavli
-      - 'com.centurylinklabs.watchtower.enable=false'
+      # The database, photos, daily backups and the generated sign-in secret.
+      - ./data:/app/data

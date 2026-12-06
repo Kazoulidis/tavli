@@ -2,6 +2,8 @@
 
 export const ROLES = ["admin", "player", "referee", "guest"] as const;
 export type Role = (typeof ROLES)[number];
+/** English role names, shown through t(). */
+export const ROLE_NAME: Record<Role, string> = { admin: "Admin", player: "Player", referee: "Referee", guest: "Guest" };
 
 /**
  * Roles that appear as players. A referee can start and score matches like a

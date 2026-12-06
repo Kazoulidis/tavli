@@ -7,7 +7,6 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
-import app.tavliscore.BuildConfig
 import app.tavliscore.domain.DomainException
 import app.tavliscore.domain.History
 import app.tavliscore.domain.LocalChange
@@ -83,11 +82,8 @@ class Repository(private val context: Context) {
     private val saveRequests = Channel<Unit>(Channel.CONFLATED)
 
     init {
-        // The Play app is offline only: it opens straight into offline mode, also when it replaces an
-        // install that was connected to a server (that copy's offline data is kept).
-        if (!BuildConfig.SERVER_MODE && _settings.value.mode != Mode.offline) {
-            updateSettings { it.copy(mode = Mode.offline, server = null) }
-        }
+        // The app starts offline; connecting to a server is an option under Settings → Advanced.
+        if (_settings.value.mode == null) updateSettings { it.copy(mode = Mode.offline) }
         openStore()
         scope.launch(Dispatchers.IO) { for (request in saveRequests) flush() }
     }
@@ -141,18 +137,38 @@ class Repository(private val context: Context) {
         sync()
     }
 
-    /** Back to the start screen. Offline data stays; unsent server actions stay queued for next sign-in. */
+    /** From the server back to offline mode. Offline data is where it was; unsent server actions stay queued for the next sign-in. */
     fun leaveMode() {
-        updateSettings { it.copy(mode = null) }
+        updateSettings { it.copy(mode = Mode.offline) }
         openStore()
     }
+
+    /** A server address (and username) from the website's QR code, waiting for the connect screen. */
+    data class ConnectLink(val server: String, val user: String?)
+    private val _connectLink = MutableStateFlow<ConnectLink?>(null)
+    val connectLink: StateFlow<ConnectLink?> = _connectLink.asStateFlow()
+
+    /** Reads tavliscore://connect?server=…&user=…; returns false for anything else. */
+    fun offerConnectLink(link: String?): Boolean {
+        val uri = link?.let { runCatching { java.net.URI(it) }.getOrNull() } ?: return false
+        if (uri.scheme != "tavliscore" || uri.host != "connect") return false
+        val query = uri.rawQuery.orEmpty().split("&").mapNotNull {
+            val (k, v) = it.split("=", limit = 2).takeIf { p -> p.size == 2 } ?: return@mapNotNull null
+            k to java.net.URLDecoder.decode(v, Charsets.UTF_8)
+        }.toMap()
+        val server = query["server"]?.takeIf { it.startsWith("http://") || it.startsWith("https://") } ?: return false
+        _connectLink.value = ConnectLink(server, query["user"]?.takeIf { it.isNotBlank() })
+        return true
+    }
+
+    fun clearConnectLink() { _connectLink.value = null }
 
     fun signOutAndForget() {
         flush() // so no queued write recreates the file deleted next
         storeFor(Mode.server)?.delete()
         File(dir, "avatars/server").deleteRecursively()
         madeAvatarDir = null
-        updateSettings { it.copy(mode = null, server = null) }
+        updateSettings { it.copy(mode = Mode.offline, server = null) }
         openStore()
     }
 

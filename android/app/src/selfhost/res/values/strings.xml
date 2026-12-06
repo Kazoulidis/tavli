@@ -1,4 +1,0 @@
-<resources>
-    <!-- A different name from the Play app, so the two can be told apart when both are installed. -->
-    <string name="app_name">Tavli Self-hosted</string>
-</resources>

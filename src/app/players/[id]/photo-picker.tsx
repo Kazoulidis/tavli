@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
+import { useT } from "@/components/i18n";
 import { removeAvatar, uploadAvatar } from "@/app/actions/users";
 
 const SIZE = 384;
@@ -29,6 +30,7 @@ async function toSquareJpeg(file: File): Promise<Blob> {
 }
 
 export function PhotoPicker({ userId, hasPhoto }: { userId: number; hasPhoto: boolean }) {
+  const t = useT();
   const input = useRef<HTMLInputElement>(null);
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -54,26 +56,26 @@ export function PhotoPicker({ userId, hasPhoto }: { userId: number; hasPhoto: bo
               const res = await uploadAvatar(fd);
               if (res.error) setError(res.error);
             } catch {
-              setError("Could not read that picture.");
+              setError(t("Could not read that picture."));
             }
           });
         }}
       />
       <button className="btn-secondary min-h-9 px-3 py-1.5" disabled={pending} onClick={() => input.current?.click()}>
-        {pending ? "Saving…" : hasPhoto ? "Change photo" : "Add photo"}
+        {pending ? t("Saving…") : hasPhoto ? t("Change photo") : t("Add photo")}
       </button>
       {hasPhoto && (
         <button
           className="min-h-9 rounded-lg px-2 text-sm font-semibold text-danger hover:bg-danger-soft"
           disabled={pending}
           onClick={() => {
-            if (confirm("Remove this photo?")) start(async () => void (await removeAvatar(userId)));
+            if (confirm(t("Remove this photo?"))) start(async () => void (await removeAvatar(userId)));
           }}
         >
-          Remove
+          {t("Remove")}
         </button>
       )}
-      {error && <span className="w-full text-sm text-danger">{error}</span>}
+      {error && <span className="w-full text-sm text-danger">{t(error)}</span>}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useT } from "./i18n";
 
 export type PairRatingPoint = {
   /** Both players' overall Elo right after this match. */
@@ -34,6 +35,7 @@ export function PairRatingChart({
   startB: number;
   points: PairRatingPoint[];
 }) {
+  const t = useT();
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(600);
   const [hover, setHover] = useState<number | null>(null);
@@ -93,7 +95,7 @@ export function PairRatingChart({
         onPointerDown={(e) => pick(e.clientX)}
         onPointerLeave={() => setHover(null)}
       >
-        <svg width={width} height={H} role="img" aria-label={`Elo of ${nameA} and ${nameB} over their ${points.length} matches`} className="block">
+        <svg width={width} height={H} role="img" aria-label={t("Elo of {0} and {1} over their {2} matches", nameA, nameB, points.length)} className="block">
           {ticks.map((t) => (
             <g key={t}>
               <line x1={PAD.left} x2={width - PAD.right} y1={y(t)} y2={y(t)} stroke="var(--line)" strokeWidth={1} />
@@ -102,7 +104,7 @@ export function PairRatingChart({
               </text>
             </g>
           ))}
-          <text x={PAD.left} y={H - 6} fontSize={11} fill="var(--muted)">Before</text>
+          <text x={PAD.left} y={H - 6} fontSize={11} fill="var(--muted)">{t("Before")}</text>
           <text x={width - PAD.right} y={H - 6} fontSize={11} fill="var(--muted)" textAnchor="end">
             {points.length} {points.length === 1 ? "match" : "matches"}
           </text>
@@ -119,7 +121,7 @@ export function PairRatingChart({
             style={{ left: tipLeft }}
           >
             <div className="text-muted">
-              Match {hover} · {h.score} · {h.date}
+              {t("Match {0}", hover)} · {h.score} · {h.date}
             </div>
             {[
               { name: nameA, value: h.a, color: "bg-series-a" },

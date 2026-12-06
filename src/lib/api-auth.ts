@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import type { Role } from "@/db/schema";
 import { passwordStamp } from "./auth";
+import { authSecret } from "./auth-secret";
 
 /**
  * Bearer tokens for the Android app. Separate from the browser's session cookie
@@ -15,14 +16,7 @@ import { passwordStamp } from "./auth";
 const AUDIENCE = "tavli-app";
 const TOKEN_DAYS = 365;
 
-function secret() {
-  const value = process.env.AUTH_SECRET;
-  if (!value) {
-    if (process.env.NODE_ENV === "production") throw new Error("AUTH_SECRET must be set in production");
-    return new TextEncoder().encode("tavli-dev-secret-do-not-use-in-production");
-  }
-  return new TextEncoder().encode(value);
-}
+const secret = authSecret;
 
 export async function signApiToken(userId: number, passwordHash: string | null) {
   // Tied to the password like the website's session (see passwordStamp).

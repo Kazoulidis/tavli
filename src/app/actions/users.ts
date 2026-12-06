@@ -8,6 +8,8 @@ import { assertUnique, createUser, deleteUser, mergePlayers, updateUser, type Us
 import { ADMIN_TOOLS_COOKIE, THEME_COOKIE, requireAction, setPreferenceCookie, startSession } from "@/lib/auth";
 import { attempt, int, str, UserError, type ActionResult } from "@/lib/action-result";
 import { displayName } from "@/lib/format";
+import { LANG_COOKIE, parseLang } from "@/lib/i18n";
+import { JOIN_ROLES, makeInvite, type JoinRole } from "@/lib/accounts";
 
 const { users, avatars } = schema;
 
@@ -98,6 +100,23 @@ async function renewSession(userId: number) {
 }
 
 // ---------------------------------------------------------------- preferences
+
+export async function setLanguage(lang: string) {
+  await setPreferenceCookie(LANG_COOKIE, parseLang(lang) === "el" ? "el" : null);
+  revalidatePath("/", "layout");
+}
+
+/** An invite link's token: a new person with `role`, or a login for the existing profile `claimId`. */
+export async function adminCreateInvite(role: string, claimId: number | null): Promise<ActionResult & { token?: string }> {
+  let token: string | undefined;
+  const result = await attempt(async () => {
+    await requireAction("admin");
+    const r = (JOIN_ROLES as readonly string[]).includes(role) ? (role as JoinRole) : null;
+    if (!r) throw new UserError("Unknown role.");
+    token = await makeInvite(r, claimId);
+  });
+  return { ...result, token } as ActionResult & { token?: string };
+}
 
 export async function setTheme(theme: "light" | "dark") {
   await setPreferenceCookie(THEME_COOKIE, theme === "dark" ? "dark" : null);

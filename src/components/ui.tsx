@@ -1,8 +1,5 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import type { GameType } from "@/db/schema";
-import { GAME_GREEK, GAME_LABELS } from "@/lib/format";
-import type { Result } from "@/lib/stats";
 
 export function PageHeader({
   title,
@@ -50,71 +47,7 @@ export function Stat({
   );
 }
 
-const GAME_CLASS: Record<GameType, string> = {
-  portes: "text-portes border-portes/40 bg-portes/10",
-  plakoto: "text-plakoto border-plakoto/40 bg-plakoto/10",
-  fevga: "text-fevga border-fevga/40 bg-fevga/10",
-};
-
-export function GameBadge({ game, greek = false }: { game: GameType; greek?: boolean }) {
-  return (
-    <span
-      className={`chip inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold ${GAME_CLASS[game]}`}
-      title={GAME_GREEK[game]}
-    >
-      {greek ? GAME_GREEK[game] : GAME_LABELS[game]}
-    </span>
-  );
-}
-
-export function PointsBadge({ points }: { points: number }) {
-  if (points === 3) {
-    return (
-      <span className="inline-flex items-center rounded-full bg-danger px-2 py-0.5 text-xs font-bold text-white">
-        Backgammon · 3
-      </span>
-    );
-  }
-  return points === 2 ? (
-    <span className="inline-flex items-center rounded-full bg-wood px-2 py-0.5 text-xs font-bold text-white dark:text-[#1e1a15]">
-      Gammon · 2
-    </span>
-  ) : (
-    <span className="inline-flex items-center rounded-full border border-line px-2 py-0.5 text-xs font-semibold text-muted">
-      1 pt
-    </span>
-  );
-}
-
-const RESULT_CLASS: Record<Result, string> = {
-  W: "bg-felt text-on-felt",
-  L: "bg-danger-soft text-danger",
-  D: "bg-surface-2 text-muted",
-};
-
-export function ResultPill({ result, className = "w-6" }: { result: Result; className?: string }) {
-  return (
-    <span
-      className={`inline-flex h-6 items-center justify-center rounded-md text-xs font-bold ${className} ${RESULT_CLASS[result]}`}
-      title={result === "W" ? "Won" : result === "L" ? "Lost" : "Drawn"}
-    >
-      {result}
-    </span>
-  );
-}
-
-export function StatusBadge({ status, paused }: { status: "active" | "completed"; paused?: boolean }) {
-  if (status === "completed") {
-    return <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs font-semibold text-muted">Finished</span>;
-  }
-  return paused ? (
-    <span className="rounded-full bg-wood-soft px-2 py-0.5 text-xs font-semibold text-wood">Paused</span>
-  ) : (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-felt-soft px-2 py-0.5 text-xs font-semibold text-felt">
-      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-felt" /> Live
-    </span>
-  );
-}
+export { GameBadge, PointsBadge, ResultPill, StatusBadge } from "./badges";
 
 export function PlayerLink({ id, name, className = "" }: { id: number; name: string; className?: string }) {
   return (

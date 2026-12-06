@@ -9,6 +9,7 @@ import { matchElapsedMs, roundElapsedMs, type TimerState } from "@/lib/timer";
 import { checkersLength, playBoxClose, playCheckers, playDice, playSlide, setSoundEnabled, soundEnabled, subscribeSound } from "@/lib/sounds";
 import { Avatar } from "@/components/ui";
 import { Icon } from "@/components/nav-links";
+import { useT } from "@/components/i18n";
 
 type Side = { id: number; name: string; avatar: number | null; score: number; rounds: number };
 
@@ -39,6 +40,7 @@ function useSound() {
 }
 
 export function LiveTracker({ match, serverNow, canPlay }: { match: LiveMatch; serverNow: number; canPlay: boolean }) {
+  const t = useT();
   const router = useRouter();
   const now = useServerNow(serverNow);
   const sound = useSound();
@@ -50,10 +52,10 @@ export function LiveTracker({ match, serverNow, canPlay }: { match: LiveMatch; s
 
   // Keep spectators and second phones in sync.
   useEffect(() => {
-    const t = setInterval(() => {
+    const timer = setInterval(() => {
       if (document.visibilityState === "visible") router.refresh();
     }, 8000);
-    return () => clearInterval(t);
+    return () => clearInterval(timer);
   }, [router]);
 
   const run = (fn: () => Promise<{ error?: string } | undefined>) =>
@@ -92,8 +94,8 @@ export function LiveTracker({ match, serverNow, canPlay }: { match: LiveMatch; s
         </div>
         <div className="my-1 text-6xl font-black leading-none tabular-nums short:text-5xl">{p.score}</div>
         <div className="text-xs text-muted">
-          {p.rounds} {p.rounds === 1 ? "round" : "rounds"}
-          {toGo !== null && <> · {toGo} to go</>}
+          {t.plural(p.rounds, "round")}
+          {toGo !== null && <> · {t("{0} to go", toGo)}</>}
         </div>
         {canPlay && (
           // +1 is the everyday tap, so it gets the full width; the rarer +2 / +3 sit smaller below it.
@@ -102,7 +104,7 @@ export function LiveTracker({ match, serverNow, canPlay }: { match: LiveMatch; s
               className="btn-primary col-span-2 min-h-14 px-2 text-2xl font-black short:min-h-11"
               disabled={isPending}
               onClick={() => score(p.id, 1)}
-              aria-label={`${p.name} wins, 1 point`}
+              aria-label={t("{0} wins, 1 point", p.name)}
             >
               +1
             </button>
@@ -110,8 +112,8 @@ export function LiveTracker({ match, serverNow, canPlay }: { match: LiveMatch; s
               className="btn min-h-10 border border-wood/50 bg-wood-soft px-0 py-1 text-sm font-black text-wood"
               disabled={isPending}
               onClick={() => score(p.id, 2)}
-              aria-label={`${p.name} wins with a gammon, 2 points`}
-              title="Gammon"
+              aria-label={t("{0} wins with a gammon, 2 points", p.name)}
+              title={t("Gammon")}
             >
               +2
             </button>
@@ -119,8 +121,8 @@ export function LiveTracker({ match, serverNow, canPlay }: { match: LiveMatch; s
               className="btn min-h-10 border border-danger/40 bg-danger-soft px-0 py-1 text-sm font-black text-danger"
               disabled={isPending}
               onClick={() => score(p.id, 3)}
-              aria-label={`${p.name} wins with a backgammon, 3 points`}
-              title="Backgammon"
+              aria-label={t("{0} wins with a backgammon, 3 points", p.name)}
+              title={t("Backgammon")}
             >
               +3
             </button>
@@ -138,15 +140,15 @@ export function LiveTracker({ match, serverNow, canPlay }: { match: LiveMatch; s
       <div className={`col-span-2 flex flex-col gap-3 landscape:min-[600px]:order-2 landscape:min-[600px]:col-span-1`}>
         <div className="card flex items-center justify-between gap-3 p-3 short:p-2.5">
           <div className="flex gap-5">
-            <Clock label="Match" ms={matchElapsedMs(match.timer, now)} big />
-            <Clock label={`Round ${match.roundsPlayed + 1}`} ms={roundMs} warn={roundRunningLong} />
+            <Clock label={t("Match")} ms={matchElapsedMs(match.timer, now)} big />
+            <Clock label={t("Round {0}", match.roundsPlayed + 1)} ms={roundMs} warn={roundRunningLong} />
           </div>
           <div className="flex items-center gap-1.5">
             <button
               className={`btn-secondary w-11 px-0 ${sound ? "" : "text-muted"}`}
               onClick={() => setSoundEnabled(!sound)}
-              aria-label={sound ? "Mute table sounds" : "Turn table sounds on"}
-              title={sound ? "Mute table sounds" : "Turn table sounds on"}
+              aria-label={sound ? t("Mute table sounds") : t("Turn table sounds on")}
+              title={sound ? t("Mute table sounds") : t("Turn table sounds on")}
               aria-pressed={sound}
             >
               <Icon name={sound ? "sound" : "mute"} className="h-5 w-5" />
@@ -161,25 +163,25 @@ export function LiveTracker({ match, serverNow, canPlay }: { match: LiveMatch; s
                   run(() => setPaused(match.id, !paused));
                 }}
               >
-                {paused ? "▶ Resume" : "❚❚ Pause"}
+                {paused ? `▶ ${t("Resume")}` : `❚❚ ${t("Pause")}`}
               </button>
             )}
           </div>
         </div>
         {roundRunningLong && (
           <p className="rounded-xl bg-danger-soft px-3 py-2 text-sm font-semibold text-danger">
-            This round has run for almost an hour. At one hour it is dropped and the match finishes at the current score.
+            {t("This round has run for almost an hour. At one hour it is dropped and the match finishes at the current score.")}
           </p>
         )}
         {paused && (
           <p className="rounded-xl bg-wood-soft px-3 py-2 text-sm font-semibold text-wood">
-            Paused. The clocks are stopped.
+            {t("Paused. The clocks are stopped.")}
           </p>
         )}
 
         <div className="card p-3 short:p-2.5">
           <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">
-            Round {match.roundsPlayed + 1} game
+            {t("Round {0} game", match.roundsPlayed + 1)}
           </div>
           <div className="grid grid-cols-3 gap-1.5">
             {GAME_TYPES.map((g) => (
@@ -197,8 +199,8 @@ export function LiveTracker({ match, serverNow, canPlay }: { match: LiveMatch; s
                   game === g ? "border-felt bg-felt-soft text-felt" : "border-line enabled:hover:bg-surface-2"
                 }`}
               >
-                <span className="block text-sm font-bold">{GAME_LABELS[g]}</span>
-                <span className="block text-[11px] text-muted short:hidden">{GAME_GREEK[g]}</span>
+                <span className="block text-sm font-bold">{t.lang === "el" ? GAME_GREEK[g] : GAME_LABELS[g]}</span>
+                <span className="block text-[11px] text-muted short:hidden">{t.lang === "el" ? GAME_LABELS[g] : GAME_GREEK[g]}</span>
               </button>
             ))}
           </div>
@@ -210,8 +212,8 @@ export function LiveTracker({ match, serverNow, canPlay }: { match: LiveMatch; s
             {match.lastRound ? (
               <>
                 <span className="min-w-0 truncate text-muted">
-                  Round {match.lastRound.number}: <b className="text-ink">{match.lastRound.winnerName}</b> +
-                  {match.lastRound.points} · {GAME_LABELS[match.lastRound.gameType]}
+                  {t("Round {0}", match.lastRound.number)}: <b className="text-ink">{match.lastRound.winnerName}</b> +
+                  {match.lastRound.points} · {(t.lang === "el" ? GAME_GREEK : GAME_LABELS)[match.lastRound.gameType]}
                 </span>
                 <button
                   className="min-h-10 shrink-0 rounded-lg px-3 text-sm font-bold text-felt hover:bg-felt-soft"
@@ -221,21 +223,21 @@ export function LiveTracker({ match, serverNow, canPlay }: { match: LiveMatch; s
                     run(() => undoLastRound(match.id, match.roundsPlayed));
                   }}
                 >
-                  Undo
+                  {t("Undo")}
                 </button>
               </>
             ) : (
-              <span className="text-muted">First round in progress</span>
+              <span className="text-muted">{t("First round in progress")}</span>
             )}
           </div>
         )}
 
-        {error && <p className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p>}
+        {error && <p className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">{t(error)}</p>}
 
         {canPlay && (
           <div className={`flex items-center justify-between gap-3 landscape:min-[600px]:mt-auto`}>
             <p className="text-xs text-muted">
-              {match.targetScore ? `First to ${match.targetScore} wins.` : "Open match."}
+              {match.targetScore ? t("First to {0} wins.", match.targetScore) : t("Open match.")}
             </p>
             <button
               className="btn-secondary"
@@ -245,7 +247,7 @@ export function LiveTracker({ match, serverNow, canPlay }: { match: LiveMatch; s
                 run(() => finishMatch(match.id));
               }}
             >
-              {match.roundsPlayed === 0 ? "Discard match" : "Finish match"}
+              {match.roundsPlayed === 0 ? t("Discard match") : t("Finish match")}
             </button>
           </div>
         )}

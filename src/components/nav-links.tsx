@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTransition } from "react";
 import { setTheme } from "@/app/actions/users";
+import { useT } from "./i18n";
 
 export type NavItem = {
   href: string;
@@ -114,8 +115,9 @@ export function BottomTabs({ items }: { items: NavItem[] }) {
 
 /** Light or dark, on this device. */
 export function ThemeToggle({ theme }: { theme: "light" | "dark" }) {
+  const t = useT();
   const [pending, start] = useTransition();
-  const label = theme === "dark" ? "Switch to light mode" : "Switch to dark mode";
+  const label = theme === "dark" ? t("Switch to light mode") : t("Switch to dark mode");
   return (
     <button
       type="button"

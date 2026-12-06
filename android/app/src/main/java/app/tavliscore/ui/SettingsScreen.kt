@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -107,10 +108,9 @@ fun SettingsScreen(repo: Repository, open: (String) -> Unit) {
                 Text(t("Using this phone only"), fontWeight = FontWeight.Bold, color = T.ink)
                 Muted(t("No accounts or roles: you can do everything. {0} stored on the phone.", plural(data.matches.size, "match", "matches")), size = 13)
             }
-            // The Play app is offline only.
-            if (BuildConfig.SERVER_MODE) {
+            if (settings.mode == Mode.server) {
                 Spacer(Modifier.height(6.dp))
-                SecondaryButton(if (settings.mode == Mode.server) t("Switch to offline") else t("Connect to a server instead"), Modifier.fillMaxWidth()) { repo.leaveMode() }
+                SecondaryButton(t("Switch to offline"), Modifier.fillMaxWidth()) { repo.leaveMode() }
                 Muted(t("Each mode keeps its own data; switching back finds it where you left it."), Modifier.padding(top = 4.dp))
             }
         }
@@ -140,8 +140,7 @@ fun SettingsScreen(repo: Repository, open: (String) -> Unit) {
         SectionTitle(t("Backup"))
         TCard(Modifier.fillMaxWidth()) {
             Muted(
-                if (BuildConfig.SERVER_MODE) t("The same JSON file as the website's Admin Panel backup: players, photos, matches and rounds.")
-                else t("One JSON file with all players, photos, matches and rounds. Keep it somewhere safe, e.g. your cloud storage."),
+                t("One JSON file with all players, photos, matches and rounds. Keep it somewhere safe, e.g. your cloud storage."),
                 size = 13,
             )
             Spacer(Modifier.height(6.dp))
@@ -152,7 +151,7 @@ fun SettingsScreen(repo: Repository, open: (String) -> Unit) {
             if (settings.mode == Mode.offline) {
                 Spacer(Modifier.height(6.dp))
                 SecondaryButton(t("Import backup (replaces everything)"), Modifier.fillMaxWidth()) { importer.launch(arrayOf("application/json", "*/*")) }
-                if (BuildConfig.SERVER_MODE) Muted(t("Works with app backups and with backups downloaded from your server."), Modifier.padding(top = 4.dp))
+                Muted(t("Works with app backups and with backups downloaded from a Tavli Score server."), Modifier.padding(top = 4.dp))
             } else if (repo.actor.isAdmin) {
                 Muted(t("This saves the phone's copy. The server's full backup, and copying offline matches to the server, are in the Admin Panel."), Modifier.padding(top = 4.dp))
             }
@@ -160,6 +159,20 @@ fun SettingsScreen(repo: Repository, open: (String) -> Unit) {
 
         if (settings.mode == Mode.offline) PlayerManagement(repo, data)
         if (settings.mode == Mode.offline) LocalHistory(repo)
+
+        // Hidden away: most people only ever use the phone. Self-hosters open it here.
+        SectionTitle(t("Advanced"))
+        TCard(Modifier.fillMaxWidth()) {
+            var advanced by rememberSaveable { mutableStateOf(settings.mode == Mode.server) }
+            if (!advanced) {
+                SecondaryButton(t("Show advanced settings"), Modifier.fillMaxWidth()) { advanced = true }
+            } else {
+                Text(t("Own server"), fontWeight = FontWeight.Bold, color = T.ink)
+                Muted(t("Sign in to a Tavli Score server you or your group run, to share players and matches across phones and the website."), size = 13)
+                Spacer(Modifier.height(6.dp))
+                SecondaryButton(if (settings.mode == Mode.server) t("Sign in to another server") else t("Connect to a server"), Modifier.fillMaxWidth()) { open("server") }
+            }
+        }
 
         Muted("Tavli Score ${BuildConfig.VERSION_NAME}", Modifier.padding(top = 20.dp))
     }

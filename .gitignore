@@ -50,3 +50,6 @@ next-env.d.ts
 
 # the deploy file holds AUTH_SECRET; docker-compose.example.yml is the committed copy
 /docker-compose.yml
+
+# personal deployment notes
+/DEPLOYING.private.md

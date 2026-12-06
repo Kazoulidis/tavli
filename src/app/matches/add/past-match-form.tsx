@@ -3,7 +3,8 @@
 import { useState, useTransition } from "react";
 import { adminAddPastMatch } from "@/app/actions/matches";
 import { GAME_TYPES, type GameType } from "@/lib/constants";
-import { formatDuration, GAME_LABELS } from "@/lib/format";
+import { formatDuration, GAME_GREEK, GAME_LABELS } from "@/lib/format";
+import { useT } from "@/components/i18n";
 
 type Player = { id: number; name: string };
 type RoundDraft = { key: number; winner: 1 | 2 | null; points: 1 | 2 | 3; gameType: GameType; minutes: string; seconds: string };
@@ -47,26 +48,27 @@ function PlayerSelect({
   onChange: (v: string) => void;
   onName: (v: string) => void;
 }) {
+  const t = useT();
   return (
     <label className="block">
-      <span className="label">Player {side}</span>
+      <span className="label">{t("Player {0}", side)}</span>
       <select className="input" value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="" disabled>
-          Choose a player…
+          {t("Choose a player…")}
         </option>
         {players.map((p) => (
           <option key={p.id} value={p.id} disabled={String(p.id) === exclude}>
             {p.name}
           </option>
         ))}
-        <option value="new">+ New player…</option>
+        <option value="new">{t("+ New player…")}</option>
       </select>
       {value === "new" && (
         <input
           className="input mt-2"
           value={name}
           onChange={(e) => onName(e.target.value)}
-          aria-label={`New player ${side} name`}
+          aria-label={t("New player {0} name", side)}
           maxLength={40}
         />
       )}
@@ -75,6 +77,7 @@ function PlayerSelect({
 }
 
 export function PastMatchForm({ players }: { players: Player[] }) {
+  const t = useT();
   const [p1, setP1] = useState("");
   const [p2, setP2] = useState("");
   const [n1, setN1] = useState("");
@@ -88,8 +91,8 @@ export function PastMatchForm({ players }: { players: Player[] }) {
 
   const nameOf = (side: 1 | 2) => {
     const v = side === 1 ? p1 : p2;
-    if (v === "new") return (side === 1 ? n1 : n2) || `Player ${side}`;
-    return players.find((p) => String(p.id) === v)?.name ?? `Player ${side}`;
+    if (v === "new") return (side === 1 ? n1 : n2) || t("Player {0}", side);
+    return players.find((p) => String(p.id) === v)?.name ?? t("Player {0}", side);
   };
   const score = (side: 1 | 2) => rounds.reduce((n, r) => n + (r.winner === side ? r.points : 0), 0);
   const won = (side: 1 | 2) => rounds.filter((r) => r.winner === side).length;
@@ -108,10 +111,10 @@ export function PastMatchForm({ players }: { players: Player[] }) {
 
   const submit = () => {
     setError(null);
-    if (!p1 || !p2) return setError("Pick both players.");
-    if (!start) return setError("Enter the start time.");
+    if (!p1 || !p2) return setError(t("Pick both players."));
+    if (!start) return setError(t("Enter the start time."));
     const missing = rounds.findIndex((r) => r.winner === null);
-    if (missing >= 0) return setError(`Round ${missing + 1}: pick the winner.`);
+    if (missing >= 0) return setError(t("Round {0}: pick the winner.", missing + 1));
     startTransition(async () => {
       const res = await adminAddPastMatch({
         player1Id: p1,
@@ -138,15 +141,15 @@ export function PastMatchForm({ players }: { players: Player[] }) {
         <PlayerSelect side={1} players={players} value={p1} name={n1} exclude={p2} onChange={setP1} onName={setN1} />
         <PlayerSelect side={2} players={players} value={p2} name={n2} exclude={p1} onChange={setP2} onName={setN2} />
         <label className="block">
-          <span className="label">Started</span>
+          <span className="label">{t("Started")}</span>
           <input type="datetime-local" className="input" value={start} onChange={(e) => setStart(e.target.value)} />
         </label>
         <label className="block">
-          <span className="label">Ended (empty = start + playing time)</span>
+          <span className="label">{t("Ended (empty = start + playing time)")}</span>
           <input type="datetime-local" className="input" value={end} onChange={(e) => setEnd(e.target.value)} />
         </label>
         <label className="block">
-          <span className="label">Played to (empty = open)</span>
+          <span className="label">{t("Played to (empty = open)")}</span>
           <input
             type="number"
             min={1}
@@ -161,7 +164,7 @@ export function PastMatchForm({ players }: { players: Player[] }) {
 
       <div className="card p-4">
         <div className="mb-3 flex items-center justify-between gap-3">
-          <h2 className="font-bold">Rounds, in playing order</h2>
+          <h2 className="font-bold">{t("Rounds, in playing order")}</h2>
           <span className="text-sm tabular-nums text-muted">
             {nameOf(1)} {score(1)} – {score(2)} {nameOf(2)}
           </span>
@@ -170,12 +173,12 @@ export function PastMatchForm({ players }: { players: Player[] }) {
           {rounds.map((r, i) => (
             <li key={r.key} className="rounded-xl border border-line p-3">
               <div className="mb-2 flex items-center justify-between gap-2">
-                <span className="text-sm font-bold">Round {i + 1}</span>
+                <span className="text-sm font-bold">{t("Round {0}", i + 1)}</span>
                 <div className="flex gap-1">
-                  <button type="button" className="btn-secondary min-h-9 w-9 px-0" onClick={() => move(i, -1)} disabled={i === 0} aria-label={`Move round ${i + 1} up`}>
+                  <button type="button" className="btn-secondary min-h-9 w-9 px-0" onClick={() => move(i, -1)} disabled={i === 0} aria-label={t("Move round {0} up", i + 1)}>
                     ↑
                   </button>
-                  <button type="button" className="btn-secondary min-h-9 w-9 px-0" onClick={() => move(i, 1)} disabled={i === rounds.length - 1} aria-label={`Move round ${i + 1} down`}>
+                  <button type="button" className="btn-secondary min-h-9 w-9 px-0" onClick={() => move(i, 1)} disabled={i === rounds.length - 1} aria-label={t("Move round {0} down", i + 1)}>
                     ↓
                   </button>
                   <button
@@ -183,7 +186,7 @@ export function PastMatchForm({ players }: { players: Player[] }) {
                     className="btn-danger min-h-9 w-9 px-0"
                     onClick={() => setRounds((rs) => rs.filter((x) => x.key !== r.key))}
                     disabled={rounds.length === 1}
-                    aria-label={`Remove round ${i + 1}`}
+                    aria-label={t("Remove round {0}", i + 1)}
                   >
                     ✕
                   </button>
@@ -201,7 +204,7 @@ export function PastMatchForm({ players }: { players: Player[] }) {
                         r.winner === side ? "border-felt bg-felt text-on-felt" : "border-line hover:bg-surface-2"
                       }`}
                     >
-                      {nameOf(side)} won
+                      {t("{0} won", nameOf(side))}
                     </button>
                   ))}
                 </div>
@@ -212,7 +215,7 @@ export function PastMatchForm({ players }: { players: Player[] }) {
                       type="button"
                       onClick={() => update(r.key, { points: pts })}
                       aria-pressed={r.points === pts}
-                      title={pts === 1 ? "Normal" : pts === 2 ? "Gammon" : "Backgammon"}
+                      title={pts === 1 ? t("Normal") : pts === 2 ? t("Gammon") : t("Backgammon")}
                       className={`min-h-11 min-w-11 rounded-xl border text-sm font-bold ${
                         r.points === pts ? "border-wood bg-wood text-white" : "border-line hover:bg-surface-2"
                       }`}
@@ -227,11 +230,11 @@ export function PastMatchForm({ players }: { players: Player[] }) {
                   className="input"
                   value={r.gameType}
                   onChange={(e) => update(r.key, { gameType: e.target.value as GameType })}
-                  aria-label={`Round ${i + 1} game`}
+                  aria-label={t("Round {0} game", i + 1)}
                 >
                   {GAME_TYPES.map((g) => (
                     <option key={g} value={g}>
-                      {GAME_LABELS[g]}
+                      {(t.lang === "el" ? GAME_GREEK : GAME_LABELS)[g]}
                     </option>
                   ))}
                 </select>
@@ -243,7 +246,7 @@ export function PastMatchForm({ players }: { players: Player[] }) {
                     className="input w-16"
                     value={r.minutes}
                     onChange={(e) => update(r.key, { minutes: e.target.value })}
-                    aria-label={`Round ${i + 1} minutes`}
+                    aria-label={t("Round {0} minutes", i + 1)}
                   />
                   <span className="text-sm text-muted">m</span>
                   <input
@@ -254,7 +257,7 @@ export function PastMatchForm({ players }: { players: Player[] }) {
                     className="input w-16"
                     value={r.seconds}
                     onChange={(e) => update(r.key, { seconds: e.target.value })}
-                    aria-label={`Round ${i + 1} seconds`}
+                    aria-label={t("Round {0} seconds", i + 1)}
                   />
                   <span className="text-sm text-muted">s</span>
                 </div>
@@ -267,27 +270,27 @@ export function PastMatchForm({ players }: { players: Player[] }) {
           className="btn-secondary mt-3 w-full"
           onClick={() => setRounds((rs) => [...rs, blankRound(rs[rs.length - 1])])}
         >
-          + Add round
+          {t("+ Add round")}
         </button>
       </div>
 
       <div className="card p-4 text-sm">
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <Fact label="Score" value={`${score(1)} – ${score(2)}`} />
-          <Fact label="Rounds won" value={`${won(1)} – ${won(2)}`} />
-          <Fact label="Playing time" value={formatDuration(playing)} />
-          <Fact label="Ends" value={end ? end.replace("T", " ") : addToLocal(start, playing) || "—"} />
+          <Fact label={t("Score")} value={`${score(1)} – ${score(2)}`} />
+          <Fact label={t("Rounds won")} value={`${won(1)} – ${won(2)}`} />
+          <Fact label={t("Playing time")} value={formatDuration(playing)} />
+          <Fact label={t("Ends")} value={end ? end.replace("T", " ") : addToLocal(start, playing) || "—"} />
         </div>
         <p className="mt-2 text-xs text-muted">
           {score(1) === score(2)
-            ? "Level score: saved as a draw."
-            : `${score(1) > score(2) ? nameOf(1) : nameOf(2)} is recorded as the winner.`}
+            ? t("Level score: saved as a draw.")
+            : t("{0} is recorded as the winner.", score(1) > score(2) ? nameOf(1) : nameOf(2))}
         </p>
       </div>
 
-      {error && <p className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p>}
+      {error && <p className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{t(error)}</p>}
       <button type="button" className="btn-primary w-full py-3 text-base" disabled={pending} onClick={submit}>
-        {pending ? "Saving…" : "Save match"}
+        {pending ? t("Saving…") : t("Save match")}
       </button>
     </div>
   );

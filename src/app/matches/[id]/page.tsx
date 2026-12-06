@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { adminToolsOn, canPlay, requirePage } from "@/lib/auth";
+import { adminToolsOn, canPlay, getT, requirePage } from "@/lib/auth";
 import { eloChangesFor, getMatch } from "@/lib/stats";
 import { eloDelta, eloText } from "@/lib/elo";
 import { serverNow } from "@/lib/timer";
-import { formatDate, formatDuration, GAME_LABELS, plural, toLocalInput } from "@/lib/format";
+import { formatDuration, GAME_GREEK, GAME_LABELS, toLocalInput } from "@/lib/format";
 import { Avatar, GameBadge, PointsBadge, StatusBadge } from "@/components/ui";
 import { LiveTracker } from "./live-tracker";
 import { AdminMatchPanel, RoundControls } from "./admin-controls";
@@ -16,7 +16,8 @@ import { EXTEND_WINDOW_MS, UNDO_WINDOW_MS } from "@/lib/constants";
 
 export async function generateMetadata({ params }: PageProps<"/matches/[id]">): Promise<Metadata> {
   const data = getMatch(Number((await params).id));
-  return { title: data ? `${data.match.player1Name} vs ${data.match.player2Name}` : "Match" };
+  const t = await getT();
+  return { title: data ? `${data.match.player1Name} ${t("vs")} ${data.match.player2Name}` : t("Match") };
 }
 
 export default async function MatchPage({ params }: PageProps<"/matches/[id]">) {
@@ -26,6 +27,7 @@ export default async function MatchPage({ params }: PageProps<"/matches/[id]">) 
   if (!data) notFound();
   const { match: m, rounds } = data;
   const tools = await adminToolsOn(viewer);
+  const t = await getT();
   const player = canPlay(viewer);
   const active = m.status === "active";
   const now = serverNow();
@@ -48,13 +50,13 @@ export default async function MatchPage({ params }: PageProps<"/matches/[id]">) 
       <div className={`mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 ${active ? "short:hidden" : ""}`}>
         <h1 className="flex min-w-0 items-center gap-2 text-xl font-bold tracking-tight sm:text-2xl">
           <Link href={`/players/${m.player1Id}`} className="truncate hover:text-felt">{m.player1Name}</Link>
-          <span className="font-normal text-muted">vs</span>
+          <span className="font-normal text-muted">{t("vs")}</span>
           <Link href={`/players/${m.player2Id}`} className="truncate hover:text-felt">{m.player2Name}</Link>
         </h1>
         <div className="flex items-center gap-2 text-xs text-muted">
           <StatusBadge status={m.status} paused={!!m.pausedAt} />
-          <span>{formatDate(m.startedAt)}</span>
-          {m.targetScore && <span>· to {m.targetScore}</span>}
+          <span>{t.date(m.startedAt)}</span>
+          {m.targetScore && <span>· {t("to {0}", m.targetScore)}</span>}
         </div>
       </div>
 
@@ -100,7 +102,7 @@ export default async function MatchPage({ params }: PageProps<"/matches/[id]">) 
                     <span className={`text-4xl tabular-nums ${m.winnerId === p.id ? "font-black" : "font-semibold text-muted"}`}>
                       {p.score}
                     </span>
-                    <span className="text-xs text-muted">{plural(p.rounds, "round")}</span>
+                    <span className="text-xs text-muted">{t.plural(p.rounds, "round")}</span>
                     {elo?.get(p.id) && (
                       <span className="text-xs text-muted tabular-nums">
                         Elo {eloText(elo.get(p.id)!.after)} <b className="text-ink">({eloDelta(elo.get(p.id)!)})</b>
@@ -113,8 +115,8 @@ export default async function MatchPage({ params }: PageProps<"/matches/[id]">) 
               )}
             </div>
             <p className="mt-3 border-t border-line pt-3 text-center text-xs text-muted">
-              <b className="text-ink">{m.winnerId ? `${names[m.winnerId]} won` : "Draw"}</b> · {plural(m.roundsPlayed, "round")} ·{" "}
-              {formatDuration(m.durationSeconds)} · finished {formatDate(m.endedAt)}
+              <b className="text-ink">{m.winnerId ? t("{0} won", names[m.winnerId]) : t("Draw")}</b> · {t.plural(m.roundsPlayed, "round")} ·{" "}
+              {formatDuration(m.durationSeconds)} · {t("finished {0}", t.date(m.endedAt))}
             </p>
           </div>
           {canExtend && (
@@ -125,9 +127,9 @@ export default async function MatchPage({ params }: PageProps<"/matches/[id]">) 
       )}
 
       <section className="mt-6">
-        <h2 className="mb-2 text-lg font-bold">Rounds</h2>
+        <h2 className="mb-2 text-lg font-bold">{t("Rounds")}</h2>
         {rounds.length === 0 ? (
-          <div className="card px-6 py-6 text-center text-sm text-muted">No rounds yet.</div>
+          <div className="card px-6 py-6 text-center text-sm text-muted">{t("No rounds yet.")}</div>
         ) : (
           <ol className="card divide-y divide-line">
             {(() => {
@@ -149,7 +151,7 @@ export default async function MatchPage({ params }: PageProps<"/matches/[id]">) 
                         <GameBadge game={r.gameType} />
                       </div>
                       <div className="mt-0.5 text-xs text-muted">
-                        {formatDuration(r.durationSeconds)} · score {running}
+                        {formatDuration(r.durationSeconds)} · {t("score {0}", running)}
                       </div>
                     </div>
                     {editable && (
@@ -174,10 +176,10 @@ export default async function MatchPage({ params }: PageProps<"/matches/[id]">) 
         {rounds.length > 0 && (
           <p className="mt-2 text-xs text-muted">
             {(["portes", "plakoto", "fevga"] as const)
-              .map((g) => `${GAME_LABELS[g]} ${rounds.filter((r) => r.gameType === g).length}`)
+              .map((g) => `${t.lang === "el" ? GAME_GREEK[g] : GAME_LABELS[g]} ${rounds.filter((r) => r.gameType === g).length}`)
               .join(" · ")}
-            {" · "}Gammons {rounds.filter((r) => r.points === 2).length}
-            {" · "}Backgammons {rounds.filter((r) => r.points === 3).length}
+            {" · "}{t("Gammons")} {rounds.filter((r) => r.points === 2).length}
+            {" · "}{t("Backgammons")} {rounds.filter((r) => r.points === 3).length}
           </p>
         )}
       </section>

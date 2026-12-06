@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { canPlay, requirePage } from "@/lib/auth";
+import { canPlay, getT, requirePage } from "@/lib/auth";
 import { getLeaderboard, listMatches, listPairs } from "@/lib/stats";
-import { formatDuration, pct, plural } from "@/lib/format";
+import { formatDuration, pct } from "@/lib/format";
 import { eloDelta, eloText } from "@/lib/elo";
 import { parseRange, rangeStart, RANGE_LABEL } from "@/lib/ranges";
 import { RangeTabs } from "@/components/range-tabs";
@@ -16,35 +16,36 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   const recent = listMatches({ status: "completed", limit: 6 });
   const board = getLeaderboard(rangeStart(range)).filter((p) => p.matchesPlayed > 0);
   const rivalries = listPairs().slice(0, 4);
+  const t = await getT();
 
   return (
     <>
       <PageHeader
         title="Tavli Score"
-        subtitle="Portes · Plakoto · Fevga"
-        actions={canPlay(viewer) && <Link href="/matches/new" className="btn-primary">+ New Match</Link>}
+        subtitle={t("Portes · Plakoto · Fevga")}
+        actions={canPlay(viewer) && <Link href="/matches/new" className="btn-primary">{t("+ New Match")}</Link>}
       />
 
       {live.length === 0 && recent.length === 0 && (
         <Empty>
-          No matches yet.
+          {t("No matches yet.")}
           {canPlay(viewer) && (
             <>
               {" "}
-              <Link href="/matches/new" className="font-semibold text-felt hover:underline">Start the first one →</Link>
+              <Link href="/matches/new" className="font-semibold text-felt hover:underline">{t("Start the first one →")}</Link>
             </>
           )}
         </Empty>
       )}
 
       {live.length > 0 && (
-        <Section title="Being played now">
+        <Section title={t("Being played now")}>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {live.map((m) => (
               <Link key={m.id} href={`/matches/${m.id}`} className="card block p-4 transition hover:border-felt">
                 <div className="mb-2 flex items-center justify-between text-xs text-muted">
                   <StatusBadge status="active" paused={!!m.pausedAt} />
-                  <span>Round {m.roundsPlayed + 1}{m.targetScore ? ` · to ${m.targetScore}` : ""}</span>
+                  <span>{t("Round {0}", m.roundsPlayed + 1)}{m.targetScore ? ` · ${t("to {0}", m.targetScore)}` : ""}</span>
                 </div>
                 <div className="flex items-center justify-between gap-2 font-semibold">
                   <span className="truncate">{m.player1Name}</span>
@@ -64,24 +65,24 @@ export default async function Home({ searchParams }: PageProps<"/">) {
       <>
       <div className="grid gap-x-8 lg:grid-cols-5">
         <div className="min-w-0 lg:col-span-3">
-          <Section title="Leaderboard" action={<Link href="/players" className="text-sm font-semibold text-felt hover:underline">All players →</Link>}>
+          <Section title={t("Leaderboard")} action={<Link href="/players" className="text-sm font-semibold text-felt hover:underline">{t("All players →")}</Link>}>
             <div className="mb-3">
               <RangeTabs path="/" value={range} />
             </div>
             {board.length === 0 ? (
-              <Empty>{range === "all" ? "Finish a match to start the leaderboard." : `No finished matches ${RANGE_LABEL[range].toLowerCase()}.`}</Empty>
+              <Empty>{range === "all" ? t("Finish a match to start the leaderboard.") : t("No finished matches: {0}.", t(RANGE_LABEL[range]).toLowerCase())}</Empty>
             ) : (
               <div className="card overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="whitespace-nowrap">
                       <th className="th w-8 px-2">#</th>
-                      <th className="th px-2">Player</th>
+                      <th className="th px-2">{t("Player")}</th>
                       <th className="th px-2 text-center">Elo</th>
-                      <th className="th px-2 text-center">W–L</th>
-                      <th className="th px-2 text-center">Points</th>
-                      <th className="th hidden px-2 text-center sm:table-cell">Gammons</th>
-                      <th className="th hidden sm:table-cell">Form</th>
+                      <th className="th px-2 text-center">{t("W–L")}</th>
+                      <th className="th px-2 text-center">{t("Points")}</th>
+                      <th className="th hidden px-2 text-center sm:table-cell">{t("Gammons")}</th>
+                      <th className="th hidden sm:table-cell">{t("Form")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -125,9 +126,9 @@ export default async function Home({ searchParams }: PageProps<"/">) {
           </Section>
         </div>
         <div className="min-w-0 lg:col-span-2">
-          <Section title="Top rivalries" action={<Link href="/opponents" className="text-sm font-semibold text-felt hover:underline">Head-to-head →</Link>}>
+          <Section title={t("Top rivalries")} action={<Link href="/opponents" className="text-sm font-semibold text-felt hover:underline">{t("Head-to-head →")}</Link>}>
             {rivalries.length === 0 ? (
-              <Empty>No rivalries yet.</Empty>
+              <Empty>{t("No rivalries yet.")}</Empty>
             ) : (
               <ul className="space-y-2">
                 {rivalries.map((r) => (
@@ -141,7 +142,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
                         </span>
                         <span className="truncate text-right">{r.playerBName}</span>
                       </div>
-                      <div className="mt-0.5 text-center text-xs text-muted">{plural(r.matchesPlayed, "match", "matches")} · {formatDuration(r.totalDurationSeconds)} played</div>
+                      <div className="mt-0.5 text-center text-xs text-muted">{t.plural(r.matchesPlayed, "match", "matches")} · {t("{0} played", formatDuration(r.totalDurationSeconds))}</div>
                     </Link>
                   </li>
                 ))}
@@ -151,10 +152,10 @@ export default async function Home({ searchParams }: PageProps<"/">) {
         </div>
       </div>
 
-      <Section title="Recent matches">
-        <MatchList matches={recent} empty="No finished matches yet." />
+      <Section title={t("Recent matches")}>
+        <MatchList matches={recent} empty={t("No finished matches yet.")} />
         <Link href="/matches?status=completed" className="btn-secondary mt-3 w-full">
-          Show more matches
+          {t("Show more matches")}
         </Link>
       </Section>
       </>

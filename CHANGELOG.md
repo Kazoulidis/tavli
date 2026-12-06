@@ -1,0 +1,44 @@
+# Changelog
+
+Versions follow `MAJOR.MINOR.PATCH`. The server image is tagged with the same number on
+`ghcr.io/kazoulidis/tavli` (`:1.3.0`, `:1.3`, `:latest`). The Android app's `versionName` matches the minor
+version (`1.3`).
+
+## 1.3.0 — 2026-12-06
+
+First release meant for people other than its author.
+
+### Server and website
+- **First-run setup.** A new database no longer starts with `admin` / `admin`: the first visit opens
+  `/setup`, where you choose the admin's username and password.
+- **Sign-up and invite links.** Admins can make invite links (and a QR code) for a new player, referee or
+  guest, or to give an existing player without a login their own account. Set `ALLOW_SIGNUPS=true` to let
+  anyone create a player account from the sign-in page.
+- **Wrong-password limit.** After 5 wrong passwords for one account (or 30 from one address) in
+  15 minutes, sign-in from that address waits. Applies to the website and the Android app.
+- **`AUTH_SECRET` is optional.** Without it the server makes a random one on first start and keeps it in
+  the data folder (`auth-secret`).
+- **English and Greek.** The website has a language switch (Account page and sign-in page). English and
+  the light theme are the defaults.
+- **Connect the Android app** card on the Account page: a QR code that fills in the server address and
+  username in the app.
+- **`/api/health`** returns `{"status":"ok","version":"…"}` for uptime checks; the Docker health check
+  uses it.
+- **Images for arm64 and amd64.** `ghcr.io/kazoulidis/tavli` is one multi-arch tag, so it runs on a
+  Raspberry Pi, an ARM VPS or a normal PC server.
+- **Licence:** PolyForm Noncommercial 1.0.0. Free to use, change and share for any noncommercial purpose.
+
+### Android app (1.3, versionCode 4)
+- **One app for everyone.** The separate "Tavli Self-hosted" app is gone. Tavli Score starts offline as
+  before; connecting to your own server is under **Settings → Advanced → Own server**.
+  If you used Tavli Self-hosted (`app.tavliscore.selfhost`), install Tavli Score and sign in again there
+  (export a backup first if you kept offline matches in it), then uninstall the old app.
+- **Scan QR code** on the Own server page, or open the website's QR code with the phone camera: the address
+  and username are filled in.
+- The app now asks for the internet permission (used only when you connect to a server).
+
+## 1.2 — Android (versionCode 3)
+- Greek translation of the Android app.
+
+## Earlier
+- Website, server image and Android app, used by one group of friends.

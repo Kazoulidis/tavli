@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { requirePage } from "@/lib/auth";
+import { getT, requirePage } from "@/lib/auth";
 import { getAllPlayerStats } from "@/lib/stats";
-import { formatDate, pct } from "@/lib/format";
+import { pct } from "@/lib/format";
 import { eloText } from "@/lib/elo";
 import { parseRange, rangeStart, RANGE_LABEL } from "@/lib/ranges";
 import { RangeTabs } from "@/components/range-tabs";
 import { Avatar, Empty, PageHeader, ResultPill } from "@/components/ui";
 
-export const metadata: Metadata = { title: "Players" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT())("Players") };
+}
 
 export default async function PlayersPage({ searchParams }: PageProps<"/players">) {
   await requirePage("guest");
@@ -16,16 +18,18 @@ export default async function PlayersPage({ searchParams }: PageProps<"/players"
   const players = [...getAllPlayerStats(rangeStart(range)).values()].sort(
     (a, b) => b.matchesPlayed - a.matchesPlayed || a.name.localeCompare(b.name),
   );
+  const t = await getT();
+  const period = t(RANGE_LABEL[range]).toLowerCase();
 
   return (
     <>
       <PageHeader
-        title="Players"
-        subtitle={`${players.length} players${range === "all" ? "" : ` · stats and Elo for ${RANGE_LABEL[range].toLowerCase()}`}`}
+        title={t("Players")}
+        subtitle={`${t.plural(players.length, "player")}${range === "all" ? "" : ` · ${t("stats and Elo for {0}", period)}`}`}
         actions={<RangeTabs path="/players" value={range} />}
       />
       {players.length === 0 ? (
-        <Empty>No players yet.</Empty>
+        <Empty>{t("No players yet.")}</Empty>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {players.map((p) => (
@@ -38,22 +42,22 @@ export default async function PlayersPage({ searchParams }: PageProps<"/players"
                     <div className="text-xs text-muted">
                       <span className="font-semibold text-ink tabular-nums">Elo {eloText(p.elo.rating)}</span>
                       {" · "}
-                      {p.matchesPlayed ? `Last played ${formatDate(p.lastPlayedAt)}` : range === "all" ? "No finished matches" : `No matches ${RANGE_LABEL[range].toLowerCase()}`}
+                      {p.matchesPlayed ? t("Last played {0}", t.date(p.lastPlayedAt)) : range === "all" ? t("No finished matches") : t("No matches: {0}", period)}
                     </div>
                   </div>
                 </div>
                 {p.activeMatches > 0 && (
-                  <span className="shrink-0 rounded-full bg-felt-soft px-2 py-0.5 text-xs font-semibold text-felt">Playing</span>
+                  <span className="shrink-0 rounded-full bg-felt-soft px-2 py-0.5 text-xs font-semibold text-felt">{t("Playing")}</span>
                 )}
               </div>
               {/* Each count with its percentage underneath in small grey, like the leaderboard. */}
               <div className="mt-4 grid grid-cols-3 gap-2 text-center">
-                <Mini label="Matches" value={p.matchesPlayed} sub={`${p.roundsPlayed} rounds`} />
-                <Mini label="W–L" value={`${p.matchesWon}–${p.matchesLost}`} sub={pct(p.matchesWon, p.matchesWon + p.matchesLost)} />
-                <Mini label="Points" value={`${p.pointsFor}–${p.pointsAgainst}`} sub={pct(p.pointsFor, p.pointsFor + p.pointsAgainst)} />
-                <Mini label="Rounds won" value={p.roundsWon} sub={pct(p.roundsWon, p.roundsPlayed)} />
-                <Mini label="Gammons" value={p.gammonsWon} sub={pct(p.gammonsWon, p.roundsWon)} />
-                <Mini label="Streak" value={p.bestPointStreak} sub="points in a row" />
+                <Mini label={t("Matches")} value={p.matchesPlayed} sub={t.plural(p.roundsPlayed, "round")} />
+                <Mini label={t("W–L")} value={`${p.matchesWon}–${p.matchesLost}`} sub={pct(p.matchesWon, p.matchesWon + p.matchesLost)} />
+                <Mini label={t("Points")} value={`${p.pointsFor}–${p.pointsAgainst}`} sub={pct(p.pointsFor, p.pointsFor + p.pointsAgainst)} />
+                <Mini label={t("Rounds won")} value={p.roundsWon} sub={pct(p.roundsWon, p.roundsPlayed)} />
+                <Mini label={t("Gammons")} value={p.gammonsWon} sub={pct(p.gammonsWon, p.roundsWon)} />
+                <Mini label={t("Streak")} value={p.bestPointStreak} sub={t("points in a row")} />
               </div>
               {p.form.length > 0 && (
                 // Ten equal slots across the card (the last 10 results, newest first), lined up from the left.

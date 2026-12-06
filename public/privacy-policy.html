@@ -19,9 +19,9 @@
 <body>
 <main>
   <h1>Tavli Score: Privacy Policy</h1>
-  <p class="muted">For the Tavli Score app on Google Play (app id <code>app.tavliscore</code>). Last updated: 5 December 2026.</p>
+  <p class="muted">For the Tavli Score app on Google Play (app id <code>app.tavliscore</code>). Last updated: 6 December 2026.</p>
 
-  <p><strong>In short: Tavli Score does not collect, send or share any data. Everything you enter stays on your phone.</strong></p>
+  <p><strong>In short: the developer does not collect, receive or share any data. Everything you enter stays on your phone, unless you choose to connect the app to a Tavli Score server run by you or your group.</strong></p>
 
   <h2>What the app stores</h2>
   <p>To keep score, the app stores on your phone:</p>
@@ -31,19 +31,26 @@
     <li>a photo for a player, if you choose one,</li>
     <li>your settings, such as dark mode and sounds.</li>
   </ul>
-  <p>This data is kept in the app's private storage on your phone. It is not sent to the developer or to anyone else.</p>
+  <p>This data is kept in the app's private storage on your phone. It is not sent to the developer.</p>
 
-  <h2>No internet access</h2>
-  <p>The app does not have Android's internet permission, so it cannot send data off your phone. It has no
-  accounts or sign-in, no advertising, no analytics and no crash reporting, and it contains no third-party
-  tracking code.</p>
+  <h2>Internet access: only for your own server</h2>
+  <p>By default the app works offline and sends nothing anywhere. Under <em>Settings &rarr; Advanced &rarr; Own
+  server</em> you can sign in to a Tavli Score server that you or your group run. Only then does the app use
+  the internet, and only to talk to that server, over an encrypted (HTTPS) connection. It sends your username
+  and password to sign in, and the players, photos, matches and rounds you record, so they are shared with the
+  other people on that server. That server is run by whoever set it up, not by the developer of this app; its
+  admin decides who can see the data and can delete it.</p>
+  <p>The app has no advertising, no analytics and no crash reporting, and it contains no third-party tracking
+  code. The optional QR code scanner (Google Play services) reads the code on your phone and gives the app only
+  the text in the code.</p>
 
   <h2>Permissions</h2>
   <ul>
     <li><strong>Vibration</strong>: a short buzz when a round is scored.</li>
+    <li><strong>Internet</strong>: used only when you connect to your own server (see above).</li>
     <li><strong>Network state, wake lock, run at startup and foreground service</strong>: requested by a
-      standard Android component the app is built with (WorkManager), which schedules background tasks. Without
-      internet access the app cannot use them to send anything.</li>
+      standard Android component the app is built with (WorkManager), which syncs with your own server when the
+      network returns. Offline they are not used to send anything.</li>
   </ul>
   <p>Player photos are chosen with Android's photo picker, which gives the app only the one photo you pick.
   The app cannot see the rest of your photos.</p>
@@ -56,11 +63,12 @@
   <h2>Deleting your data</h2>
   <p>Players and matches can be deleted inside the app. Uninstalling the app, or clearing its storage in
   Android's settings, deletes all of its data from your phone. The developer holds no copy, so there is nothing
-  to request deletion of.</p>
+  to request deletion of. Data on a Tavli Score server you connected to is deleted by that server's admin;
+  signing out in the app removes the phone's copy of it.</p>
 
   <h2>Children</h2>
   <p>The app is a score keeper for the board game tavli (backgammon) and is not directed at children. It
-  collects no data from anyone.</p>
+  sends no data to the developer.</p>
 
   <h2>Changes</h2>
   <p>If this policy changes, the new version will be published at this address with a new date.</p>
