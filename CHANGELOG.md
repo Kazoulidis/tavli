@@ -1,10 +1,12 @@
 # Changelog
 
 Versions follow `MAJOR.MINOR.PATCH`. The server image is tagged with the same number on
-`ghcr.io/kazoulidis/tavli` (`:1.3.0`, `:1.3`, `:latest`). The Android app's `versionName` matches the minor
-version (`1.3`).
+`ghcr.io/kazoulidis/tavli` (`:1.3.1`, `:1.3`, `:latest`), and the Android app's `versionName` matches it.
+The APK is attached to each GitHub release.
 
-## Unreleased
+## 1.3.1 — 2026-12-06
+
+Server and Android app (1.3.1, versionCode 5).
 
 - **Display names and usernames are separate.** Everyone has a display name, shown everywhere. People who sign
   in also have a username, lowercase and used only to sign in. You change your own display name under
