@@ -45,6 +45,7 @@ export async function logout() {
 }
 
 const newLogin = (formData: FormData) => ({
+  name: String(formData.get("name") ?? ""),
   username: String(formData.get("username") ?? ""),
   password: String(formData.get("password") ?? ""),
   confirm: String(formData.get("confirm") ?? ""),

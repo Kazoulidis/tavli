@@ -6,8 +6,7 @@ import { getDb, schema } from "@/db";
 import type { Role } from "@/db/schema";
 import { UserError } from "./action-result";
 import { authSecret } from "./auth-secret";
-import { assertUnique } from "./user-ops";
-import { displayName } from "./format";
+import { assertUnique, cleanName, cleanUsername, USERNAME_RULE } from "./user-ops";
 
 /**
  * Ways in besides an admin typing a password for someone:
@@ -66,13 +65,11 @@ export async function readInvite(token: string | null | undefined): Promise<Invi
   }
 }
 
-export type NewLogin = { username: string; password: string; confirm: string };
+export type NewLogin = { name: string; username: string; password: string; confirm: string };
 
 export function checkNewLogin(input: NewLogin) {
-  const username = input.username.trim().toLowerCase();
-  if (!/^[a-z0-9._-]{2,32}$/.test(username)) {
-    throw new UserError("Usernames are 2–32 characters: letters, digits, dot, dash, underscore.");
-  }
+  const username = cleanUsername(input.username);
+  if (!username) throw new UserError(USERNAME_RULE);
   if (input.password.length < 8) throw new UserError("Passwords need at least 8 characters.");
   if (input.password !== input.confirm) throw new UserError("The two passwords do not match.");
   return username;
@@ -80,12 +77,13 @@ export function checkNewLogin(input: NewLogin) {
 
 /**
  * Creates an account (or gives a claimed profile its login) and returns it,
- * ready for startSession. Like everyone with a login, the person is shown by
- * their username.
+ * ready for startSession. A claimed profile keeps its display name unless a
+ * new one is given.
  */
 export async function createLogin(input: NewLogin, role: Role, claimId: number | null = null) {
   const username = checkNewLogin(input);
-  const name = displayName(username);
+  const claimed = claimId !== null ? getDb().select({ name: users.name }).from(users).where(eq(users.id, claimId)).get() : undefined;
+  const name = cleanName(input.name || claimed?.name, username);
   assertUnique(name, username, claimId ?? undefined);
   const passwordHash = await bcrypt.hash(input.password, 10);
   const db = getDb();

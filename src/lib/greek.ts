@@ -435,7 +435,6 @@ export const GREEK: Record<string, string> = {
   "Duration": "Διάρκεια",
   "Switch to light mode": "Φωτεινό θέμα",
   "Switch to dark mode": "Σκοτεινό θέμα",
-  "Usernames are 2–32 characters: letters, digits, dot, dash, underscore.": "Το όνομα χρήστη έχει 2–32 χαρακτήρες: λατινικά γράμματα, ψηφία, τελεία, παύλα, κάτω παύλα.",
   "Others see it with a capital first letter, as your name.": "Οι άλλοι το βλέπουν ως όνομά σου, με κεφαλαίο το πρώτο γράμμα.",
   "Repeat password": "Ξανά ο κωδικός",
   "Elo of {0} and {1} over their {2} matches": "Elo των {0} και {1} στους {2} αγώνες τους",
@@ -459,7 +458,6 @@ export const GREEK: Record<string, string> = {
   "Use a JPEG, PNG or WebP picture.": "Χρησιμοποίησε εικόνα JPEG, PNG ή WebP.",
   "That picture is too large.": "Η εικόνα είναι πολύ μεγάλη.",
   "Unknown role.": "Άγνωστος ρόλος.",
-  "Give the player a name, or a username if they will sign in.": "Δώσε όνομα στον παίκτη, ή όνομα χρήστη αν θα συνδέεται.",
   "Set a password for the login.": "Βάλε κωδικό για τη σύνδεση.",
   "Admins and guests sign in, so they need a username and password.": "Οι διαχειριστές και οι επισκέπτες συνδέονται, άρα χρειάζονται όνομα χρήστη και κωδικό.",
   "User not found.": "Ο χρήστης δεν βρέθηκε.",
@@ -631,6 +629,17 @@ export const GREEK: Record<string, string> = {
   // Shown through t(variable): form confirmations and the language of the error list.
   "Rebuilt.": "Έγινε.",
   "Too many wrong passwords. Try again in 1 minute.": "Πολλοί λάθος κωδικοί. Δοκίμασε ξανά σε 1 λεπτό.",
+  // Display names and usernames.
+  "Usernames are 2–32 characters: lowercase letters, digits, dot, dash, underscore.": "Το όνομα χρήστη έχει 2–32 χαρακτήρες: πεζά λατινικά γράμματα, ψηφία, τελεία, παύλα, κάτω παύλα.",
+  "Give the person a display name.": "Δώσε εμφανιζόμενο όνομα.",
+  "Display names are at most 40 characters.": "Το εμφανιζόμενο όνομα έχει έως 40 χαρακτήρες.",
+  "Display name": "Εμφανιζόμενο όνομα",
+  "How everyone sees you. Empty: your username with a capital first letter.": "Έτσι σε βλέπουν όλοι. Αν μείνει κενό: το όνομα χρήστη με κεφαλαίο το πρώτο γράμμα.",
+  "Only for signing in. Lowercase; capitals are turned into lowercase.": "Μόνο για τη σύνδεση. Πεζά· τα κεφαλαία γίνονται πεζά.",
+  "Only for signing in. Lowercase; others see your display name.": "Μόνο για τη σύνδεση. Πεζά· οι άλλοι βλέπουν το εμφανιζόμενο όνομά σου.",
+  "How everyone sees you: leaderboard, matches, head-to-head.": "Έτσι σε βλέπουν όλοι: κατάταξη, αγώνες, αντίπαλοι.",
+  "Everyone is shown by their display name. A username and password let the person sign in; leave them empty for someone who only appears in matches. With a username, an empty display name becomes the username with a capital first letter. Players can also add opponents when starting a match.": "Όλοι εμφανίζονται με το εμφανιζόμενο όνομά τους. Με όνομα χρήστη και κωδικό ο καθένας συνδέεται· άφησέ τα κενά για κάποιον που μόνο παίζει σε αγώνες. Με όνομα χρήστη, ένα κενό εμφανιζόμενο όνομα γίνεται το όνομα χρήστη με κεφαλαίο το πρώτο γράμμα. Οι παίκτες μπορούν επίσης να προσθέτουν αντιπάλους όταν ξεκινούν αγώνα.",
+  "Your matches so far stay on your profile. Keep your display name or change it.": "Οι αγώνες σου μέχρι τώρα μένουν στο προφίλ σου. Κράτα το εμφανιζόμενο όνομά σου ή άλλαξέ το.",
 };
 
 /** Messages with values in them (rule and server errors); $1, $2 are the values. */

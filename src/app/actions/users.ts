@@ -4,10 +4,9 @@ import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import { getDb, schema } from "@/db";
-import { assertUnique, createUser, deleteUser, mergePlayers, updateUser, type UserInput } from "@/lib/user-ops";
+import { assertUnique, cleanName, cleanUsername, createUser, deleteUser, mergePlayers, updateUser, USERNAME_RULE, type UserInput } from "@/lib/user-ops";
 import { ADMIN_TOOLS_COOKIE, THEME_COOKIE, requireAction, setPreferenceCookie, startSession } from "@/lib/auth";
 import { attempt, int, str, UserError, type ActionResult } from "@/lib/action-result";
-import { displayName } from "@/lib/format";
 import { LANG_COOKIE, parseLang } from "@/lib/i18n";
 import { JOIN_ROLES, makeInvite, type JoinRole } from "@/lib/accounts";
 
@@ -52,12 +51,27 @@ export async function adminDeleteUser(id: number): Promise<ActionResult> {
   return result;
 }
 
+/** Signed-in users change the name everyone sees. */
+export async function updateDisplayName(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
+  const result = await attempt(async () => {
+    const viewer = await requireAction("guest");
+    const db = getDb();
+    const me = db.select().from(users).where(eq(users.id, viewer.id)).get();
+    if (!me) throw new UserError("User not found.");
+    const name = cleanName(str(formData.get("name")), me.username);
+    assertUnique(name, null, me.id);
+    db.update(users).set({ name }).where(eq(users.id, me.id)).run();
+  });
+  revalidatePath("/", "layout");
+  return result;
+}
+
 /** Signed-in users change their own username and/or password. */
 export async function updateAccount(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
   const result = await attempt(async () => {
     const viewer = await requireAction("guest");
     const currentPw = String(formData.get("current") ?? "");
-    const username = str(formData.get("username")).toLowerCase();
+    const username = cleanUsername(str(formData.get("username")));
     const next = String(formData.get("password") ?? "");
     const confirm = String(formData.get("confirm") ?? "");
 
@@ -66,11 +80,8 @@ export async function updateAccount(_prev: ActionResult | null, formData: FormDa
     if (!me?.passwordHash || !(await bcrypt.compare(currentPw, me.passwordHash))) {
       throw new UserError("Your current password is wrong.");
     }
-    if (!/^[a-z0-9._-]{2,32}$/.test(username)) {
-      throw new UserError("Usernames are 2–32 characters: letters, digits, dot, dash, underscore.");
-    }
-    const name = displayName(username);
-    assertUnique(name, username, me.id);
+    if (!username) throw new UserError(USERNAME_RULE);
+    assertUnique(me.name, username, me.id);
     if (next) {
       if (next.length < 8) throw new UserError("Passwords need at least 8 characters.");
       if (next !== confirm) throw new UserError("The two new passwords do not match.");
@@ -82,7 +93,6 @@ export async function updateAccount(_prev: ActionResult | null, formData: FormDa
     db.update(users)
       .set({
         username,
-        name,
         ...(next ? { passwordHash: await bcrypt.hash(next, 10), passwordIsDefault: false } : {}),
       })
       .where(eq(users.id, viewer.id))

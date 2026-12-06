@@ -1,6 +1,8 @@
 package app.tavliscore.ui
 
 import app.tavliscore.domain.t
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -294,7 +296,7 @@ private fun MergeCard(people: List<AdminPerson>, me: String?, busy: Boolean, onM
     }
 }
 
-/** Add or edit a person. People who sign in are shown by their username, so the name is only for players without one. */
+/** Add or edit a person: a display name everyone sees, and optionally a username + password to sign in. */
 @Composable
 private fun PersonDialog(
     person: AdminPerson?,
@@ -314,9 +316,10 @@ private fun PersonDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ErrorText(error)
-                OutlinedTextField(username, { username = it.trim() }, Modifier.fillMaxWidth(), label = { Text(t("Username (empty = no login)")) }, singleLine = true)
-                if (username.isBlank()) OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text(t("Name")) }, singleLine = true)
-                else OutlinedSecureTextField(passwordState, Modifier.fillMaxWidth(),
+                OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text(t("Display name")) }, singleLine = true)
+                OutlinedTextField(username, { username = it.trim().lowercase() }, Modifier.fillMaxWidth(), label = { Text(t("Username (empty = no login)")) }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, capitalization = KeyboardCapitalization.None))
+                if (username.isNotBlank()) OutlinedSecureTextField(passwordState, Modifier.fillMaxWidth(),
                     label = { Text(if (person?.hasLogin == true) t("New password (empty keeps it)") else t("Password")) })
                 Text(t("Role"), fontWeight = FontWeight.SemiBold, color = T.ink, fontSize = 14.sp)
                 for (row in Role.entries.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -325,6 +328,7 @@ private fun PersonDialog(
                     }
                 }
                 Muted(t(ROLE_HELP.getValue(role)) + if (isSelf) " " + t("You cannot change your own role.") else "")
+                if (username.isNotBlank() && name.isBlank()) Muted(t("An empty display name becomes the username with a capital first letter."))
                 if (username.isBlank() && role != Role.player) Muted(t("Admins, referees and guests sign in, so they need a username and password."))
             }
         },

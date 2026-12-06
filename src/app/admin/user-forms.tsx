@@ -8,11 +8,12 @@ import { ROLE_NAME, ROLES, type Role } from "@/lib/constants";
 import { useT } from "@/components/i18n";
 import { ClaimInvite } from "./invites";
 
+// The same texts as the Android app's (AdminScreen.kt), so both share their Greek.
 const ROLE_HELP: Record<Role, string> = {
-  admin: "Everything, including editing finished matches",
-  player: "Starts matches and logs rounds",
-  referee: "Starts and scores matches but does not play; hidden from player lists",
-  guest: "Read-only",
+  admin: "Everything, including this panel.",
+  player: "Plays, starts matches and logs rounds.",
+  referee: "Scores matches but never plays.",
+  guest: "Read-only.",
 };
 
 function Msg({ state, okText }: { state: ActionResult | null; okText: string }) {
@@ -30,8 +31,8 @@ function Fields({ defaults }: { defaults?: { name: string; username: string | nu
   return (
     <div className="grid gap-3 sm:grid-cols-4">
       <label>
-        <span className="label">{t("Name (only if no username)")}</span>
-        <input name="name" className="input" defaultValue={defaults?.username ? "" : defaults?.name} maxLength={40} />
+        <span className="label">{t("Display name")}</span>
+        <input name="name" className="input" defaultValue={defaults?.name} maxLength={40} />
       </label>
       <label>
         <span className="label">{t("Role")}</span>
@@ -42,7 +43,7 @@ function Fields({ defaults }: { defaults?: { name: string; username: string | nu
         </select>
       </label>
       <label>
-        <span className="label">{t("Username")}</span>
+        <span className="label">{t("Username (empty = no login)")}</span>
         <input name="username" className="input" defaultValue={defaults?.username ?? ""} autoCapitalize="none" />
       </label>
       <label>
@@ -69,7 +70,7 @@ export function CreateUserForm() {
     <form ref={ref} action={action} className="space-y-3">
       <Fields />
       <p className="text-xs text-muted">
-        {t("People with a username are shown by it (first letter capitalised). Leave the username empty for someone who only appears in matches; then the name is used. Players can also add opponents when starting a match.")}
+        {t("Everyone is shown by their display name. A username and password let the person sign in; leave them empty for someone who only appears in matches. With a username, an empty display name becomes the username with a capital first letter. Players can also add opponents when starting a match.")}
       </p>
       <Msg state={state} okText="Added." />
       <button className="btn-primary" disabled={pending}>{pending ? t("Adding…") : t("Add person")}</button>

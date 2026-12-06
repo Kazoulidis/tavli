@@ -96,8 +96,10 @@ sample data, so they always match the current code.
     not appear in the Players tab or the player pickers.
   - **Guest**: read-only.
 
-People who sign in are shown by their username with a capital first letter (`antonis` → Antonis). Players
-without a login are shown by the name they were given.
+Everyone has a **display name**, shown everywhere and unique (ignoring case). People who sign in also have a
+**username**: lowercase, used only to sign in, and never shown to others. Each person changes their own display
+name under **Account**; admins can change anyone's. A new account with no display name gets the username with a
+capital first letter (`antonis` → Antonis).
 
 Only finished matches count towards stats, so a match in progress never skews them.
 

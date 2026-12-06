@@ -5,7 +5,7 @@ import { getDb, schema } from "@/db";
 import { ROLES, type Role } from "@/db/schema";
 import { rebuildAllStats } from "@/lib/match-service";
 import { UserError } from "@/lib/action-result";
-import { displayName } from "@/lib/format";
+import { nameFromUsername } from "@/lib/format";
 import { describeUser, matchesTouching, recordAdminChange } from "@/lib/admin-history";
 
 /**
@@ -16,7 +16,29 @@ import { describeUser, matchesTouching, recordAdminChange } from "@/lib/admin-hi
 
 const { users, matches, rounds, avatars } = schema;
 
+/**
+ * Everyone has a display name (shown everywhere, unique ignoring case). People who
+ * sign in also have a username: lowercase, used only to sign in.
+ */
 export type UserInput = { name: string; username: string | null; password: string; role: unknown };
+
+const USERNAME = /^[a-z0-9._-]{2,32}$/;
+export const USERNAME_RULE = "Usernames are 2–32 characters: lowercase letters, digits, dot, dash, underscore.";
+
+/** Lowercases and checks a username; null when empty. */
+export function cleanUsername(value: string | null | undefined) {
+  const username = value?.trim().toLowerCase() || null;
+  if (username && !USERNAME.test(username)) throw new UserError(USERNAME_RULE);
+  return username;
+}
+
+/** Tidies a display name; an empty one becomes the capitalised username, if there is one. */
+export function cleanName(value: string | null | undefined, username: string | null) {
+  const name = (value ?? "").trim().replace(/\s+/g, " ") || (username ? nameFromUsername(username) : "");
+  if (!name) throw new UserError("Give the person a display name.");
+  if (name.length > 40) throw new UserError("Display names are at most 40 characters.");
+  return name;
+}
 
 export function parseRole(value: unknown): Role {
   if (typeof value === "string" && (ROLES as readonly string[]).includes(value)) return value as Role;
@@ -24,11 +46,8 @@ export function parseRole(value: unknown): Role {
 }
 
 function credentials(input: UserInput) {
-  const username = input.username?.trim().toLowerCase() || null;
+  const username = cleanUsername(input.username);
   const password = input.password ?? "";
-  if (username && !/^[a-z0-9._-]{2,32}$/.test(username)) {
-    throw new UserError("Usernames are 2–32 characters: letters, digits, dot, dash, underscore.");
-  }
   if (password && password.length < 8) throw new UserError("Passwords need at least 8 characters.");
   return { username, password };
 }
@@ -86,9 +105,7 @@ export function listPeople() {
 export async function createUser(actorId: number, input: UserInput) {
   const r = parseRole(input.role);
   const { username, password } = credentials(input);
-  // Anyone who signs in is shown by their username; the name field is for players without a login.
-  const name = username ? displayName(username) : input.name.trim();
-  if (!name) throw new UserError("Give the player a name, or a username if they will sign in.");
+  const name = cleanName(input.name, username);
   if (username && !password) throw new UserError("Set a password for the login.");
   if (!username && r !== "player") {
     throw new UserError("Admins and guests sign in, so they need a username and password.");
@@ -110,8 +127,7 @@ export async function createUser(actorId: number, input: UserInput) {
 export async function updateUser(viewerId: number, id: number, input: UserInput) {
   const r = parseRole(input.role);
   const { username, password } = credentials(input);
-  const name = username ? displayName(username) : input.name.trim();
-  if (!name) throw new UserError("Give the player a name, or a username if they will sign in.");
+  const name = cleanName(input.name, username);
 
   const db = getDb();
   const current = db.select().from(users).where(eq(users.id, id)).get();
@@ -161,18 +177,11 @@ export function deleteUser(viewerId: number, id: number) {
 
 const ROLE_RANK: Record<Role, number> = { guest: 0, referee: 1, player: 1, admin: 2 };
 
-function nameFree(tx: Pick<ReturnType<typeof getDb>, "select">, name: string, exceptId: number) {
-  return !tx
-    .select({ id: users.id })
-    .from(users)
-    .where(and(sql`lower(${users.name}) = lower(${name})`, ne(users.id, exceptId)))
-    .get();
-}
-
 /**
  * Folds a duplicate person into the one being kept: every match, round win and
  * match created moves over, then the duplicate is deleted and all stats are
- * rebuilt. If only the duplicate had a login, the kept person takes it over.
+ * rebuilt. If only the duplicate had a login, the kept person takes it over;
+ * the kept person's display name stays.
  */
 export function mergePlayers(viewerId: number, fromId: number, intoId: number) {
   if (fromId === intoId) throw new UserError("Pick two different people.");
@@ -218,14 +227,12 @@ export function mergePlayers(viewerId: number, fromId: number, intoId: number) {
     tx.delete(users).where(eq(users.id, fromId)).run();
 
     const takeLogin = !into.username && !!from.username;
-    const username = takeLogin ? from.username : into.username;
     tx.update(users)
       .set({
         role: ROLE_RANK[from.role] > ROLE_RANK[into.role] ? from.role : into.role,
         ...(takeLogin
           ? { username: from.username, passwordHash: from.passwordHash, passwordIsDefault: from.passwordIsDefault }
           : {}),
-        ...(username && nameFree(tx, displayName(username), intoId) ? { name: displayName(username) } : {}),
         ...(!into.avatarVersion && from.avatarVersion ? { avatarVersion: from.avatarVersion } : {}),
       })
       .where(eq(users.id, intoId))

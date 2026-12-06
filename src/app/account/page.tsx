@@ -9,7 +9,7 @@ import { LanguageSwitch } from "@/components/language-switch";
 import { ConnectApp } from "./connect-app";
 import { logout } from "@/app/actions/auth";
 import { PageHeader } from "@/components/ui";
-import { AccountForm, SoundPicker, ThemePicker } from "./account-forms";
+import { AccountForm, NameForm, SoundPicker, ThemePicker } from "./account-forms";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getT())("Account") };
@@ -33,6 +33,11 @@ export default async function AccountPage() {
           {t("View your player profile →")}
         </Link>
       )}
+      <div className="card p-5">
+        <h2 className="mb-1 font-bold">{t("Display name")}</h2>
+        <p className="mb-3 text-sm text-muted">{t("How everyone sees you: leaderboard, matches, head-to-head.")}</p>
+        <NameForm name={viewer.name} />
+      </div>
       <div className="card p-5">
         <h2 className="mb-1 font-bold">{t("Sign-in details")}</h2>
         {viewer.passwordIsDefault && (

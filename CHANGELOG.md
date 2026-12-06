@@ -4,6 +4,15 @@ Versions follow `MAJOR.MINOR.PATCH`. The server image is tagged with the same nu
 `ghcr.io/kazoulidis/tavli` (`:1.3.0`, `:1.3`, `:latest`). The Android app's `versionName` matches the minor
 version (`1.3`).
 
+## Unreleased
+
+- **Display names and usernames are separate.** Everyone has a display name, shown everywhere. People who sign
+  in also have a username, lowercase and used only to sign in. You change your own display name under
+  **Account** (no password needed); admins can change anyone's. Sign-up, setup and invite pages ask for both;
+  an empty display name becomes the username with a capital first letter. Merging people keeps the kept
+  person's display name. Existing accounts keep the names they have.
+- The role descriptions in the Admin Panel are translated into Greek.
+
 ## 1.3.0 — 2026-12-06
 
 First release meant for people other than its author.

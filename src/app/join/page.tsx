@@ -53,13 +53,14 @@ export default async function JoinPage({ searchParams }: PageProps<"/join">) {
     >
       <p className="mb-4 text-sm text-muted">
         {invite?.claim
-          ? t("Your matches so far stay on your profile. From now on you are shown by your username.")
+          ? t("Your matches so far stay on your profile. Keep your display name or change it.")
           : ROLE_TEXT[invite?.role ?? "player"]}
       </p>
       <NewLoginForm
         action={join}
         submit={t("Create account")}
         hidden={typeof token === "string" ? { invite: token } : undefined}
+        name={invite?.claim?.name}
         username={invite?.claim ? invite.claim.name.toLowerCase().replace(/[^a-z0-9._-]/g, "") : ""}
       />
     </AuthShell>

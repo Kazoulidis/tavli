@@ -64,8 +64,8 @@ export function plural(n: number, one: string, many = `${one}s`) {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-/** People with a login are shown by their username: "antonis" → "Antonis". */
-export function displayName(username: string) {
+/** The display name suggested when none is given: "antonis" → "Antonis". */
+export function nameFromUsername(username: string) {
   return username.charAt(0).toUpperCase() + username.slice(1);
 }
 

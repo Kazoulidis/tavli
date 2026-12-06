@@ -4,16 +4,18 @@ import { useActionState } from "react";
 import type { ActionResult } from "@/lib/action-result";
 import { useT } from "./i18n";
 
-/** Username, password and repeat: the first admin on /setup, and new people on /join. */
+/** Display name, username, password and repeat: the first admin on /setup, and new people on /join. */
 export function NewLoginForm({
   action,
   submit,
   hidden,
+  name = "",
   username = "",
 }: {
   action: (prev: ActionResult | null, formData: FormData) => Promise<ActionResult>;
   submit: string;
   hidden?: Record<string, string>;
+  name?: string;
   username?: string;
 }) {
   const t = useT();
@@ -24,6 +26,11 @@ export function NewLoginForm({
         <input key={k} type="hidden" name={k} value={v} />
       ))}
       <label className="block">
+        <span className="label">{t("Display name")}</span>
+        <input name="name" className="input" defaultValue={name} maxLength={40} autoComplete="nickname" autoFocus={!name} />
+        <span className="mt-1 block text-xs text-muted">{t("How everyone sees you. Empty: your username with a capital first letter.")}</span>
+      </label>
+      <label className="block">
         <span className="label">{t("Username")}</span>
         <input
           name="username"
@@ -32,11 +39,11 @@ export function NewLoginForm({
           autoComplete="username"
           autoCapitalize="none"
           pattern="[A-Za-z0-9._\-]{2,32}"
-          title={t("Usernames are 2–32 characters: letters, digits, dot, dash, underscore.")}
+          title={t("Usernames are 2–32 characters: lowercase letters, digits, dot, dash, underscore.")}
           required
-          autoFocus
+          autoFocus={!!name}
         />
-        <span className="mt-1 block text-xs text-muted">{t("Others see it with a capital first letter, as your name.")}</span>
+        <span className="mt-1 block text-xs text-muted">{t("Only for signing in. Lowercase; capitals are turned into lowercase.")}</span>
       </label>
       <label className="block">
         <span className="label">{t("Password")}</span>
