@@ -1,7 +1,7 @@
 services:
   tavli:
     # Built by GitHub Actions on every push to main (.github/workflows/release.yml).
-    # Roll back by pinning a dated tag, e.g. ghcr.io/kazoulidis/tavli:2026-12-06-cf63338
+    # Roll back by pinning a dated tag, e.g. ghcr.io/kazoulidis/tavli:2026-12-06-b65fe5f
     image: ghcr.io/kazoulidis/tavli:latest
     container_name: tavli
     restart: unless-stopped

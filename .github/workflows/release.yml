@@ -5,7 +5,7 @@
 # is published twice:
 #
 #   ghcr.io/kazoulidis/tavli:latest               what the server runs
-#   ghcr.io/kazoulidis/tavli:2026-12-06-cf63338   date (Athens) and commit,
+#   ghcr.io/kazoulidis/tavli:2026-12-06-b65fe5f   date (Athens) and commit,
 #                                                  kept for rolling back
 #
 # Pushes that only touch the Android app, the Play Store files or the README

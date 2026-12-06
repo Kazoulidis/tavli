@@ -125,10 +125,10 @@ editing `src/db/schema.ts`). Migrations in `drizzle/` run automatically when the
 
 ## Deploying (image built by GitHub)
 
-The code lives in the private repository `github.com/kazoulidis/tavli`. Every push to `main` runs
+The code lives in the public repository `github.com/kazoulidis/tavli`. Every push to `main` runs
 `.github/workflows/release.yml`: it runs `npm test`, builds the **linux/arm64** image with
 `scripts/build-image.mjs` and publishes it as `ghcr.io/kazoulidis/tavli:latest` plus a dated tag such as
-`:2026-12-06-cf63338` for rolling back. Pushes that only change `android/`, `play-store/` or the README
+`:2026-12-06-b65fe5f` for rolling back. Pushes that only change `android/`, `play-store/` or the README
 build nothing. Nothing is built on the VPS.
 
 **The stack:** `docker-compose.yml` holds the real `AUTH_SECRET`, so git ignores it; the committed copy is
@@ -142,14 +142,7 @@ First deployment:
    ```bash
    mkdir -p /home/debian/docker/appdata/tavli/data && sudo chown 1000:1000 /home/debian/docker/appdata/tavli/data
    ```
-2. The package is private like the repository, so the VPS signs in to ghcr.io once with a GitHub token
-   that has only the `read:packages` scope (GitHub → Settings → Developer settings → Personal access
-   tokens → Tokens (classic)):
-   ```bash
-   docker login ghcr.io -u kazoulidis
-   ```
-   (Or make just the package public under the package's settings on GitHub: the image holds no secrets,
-   and then no login is needed.)
+2. The package is public like the repository, so the VPS pulls it with no `docker login`.
 3. Put `docker-compose.yml` in `/home/debian/docker/tavli/` (or paste it as a Portainer stack named `tavli`)
    and start it: `docker compose up -d`.
 4. In NPM (port 81), add a proxy host for your domain: scheme `http`, forward to `10.0.0.11` port `8787`.
@@ -160,7 +153,7 @@ Updating: `git push`, wait for the Actions run to finish, then on the VPS:
 **Re-pull image** on). The data folder is untouched. To roll back, set `image:` to a dated tag.
 
 **Without GitHub:** `build-image.bat` runs the same script on this PC and writes
-**`dist	avli-image-arm64.tar`** (about 90 MB, `build-image.bat amd64` for Intel/AMD), tagged `tavli:latest`.
+**`dist\tavli-image-arm64.tar`** (about 90 MB, `build-image.bat amd64` for Intel/AMD), tagged `tavli:latest`.
 Import it in Portainer (**Images → Import**; if Portainer sits behind NPM, its proxy host needs
 `client_max_body_size 200m;`), set `image: tavli:latest` with `pull_policy: never` in the stack, and
 deploy. The `Dockerfile` is a third route, for a machine that has Docker.
