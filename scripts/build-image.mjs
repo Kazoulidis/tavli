@@ -31,6 +31,8 @@ const opt = (name, fallback) => {
   return i >= 0 ? args[i + 1] : fallback;
 };
 const arch = opt("arch", "arm64");
+// better-sqlite3 names its binaries with Node's arch names (x64), Docker uses amd64.
+const nodeArch = arch === "amd64" ? "x64" : arch;
 const tag = opt("tag", "tavli:latest");
 const skipBuild = args.includes("--skip-build");
 if (!["arm64", "amd64"].includes(arch)) throw new Error(`--arch must be arm64 or amd64, not ${arch}`);
@@ -177,7 +179,7 @@ function appSources() {
       to: SQLITE,
       skip: (rel) =>
         /^node_modules\/better-sqlite3\/(src|deps|binding\.gyp)/.test(rel) ||
-        (rel.startsWith(`${SQLITE}/prebuilds/`) && rel !== `${SQLITE}/prebuilds/linux-${arch}.node`),
+        (rel.startsWith(`${SQLITE}/prebuilds/`) && rel !== `${SQLITE}/prebuilds/linux-${nodeArch}.node`),
     },
     { from: path.join(root, DIST, "static"), to: `${DIST}/static` },
     { from: path.join(root, "public"), to: "public" },
@@ -240,8 +242,8 @@ async function buildAppLayer() {
     }
     await walk(src.from, src.to, src.skip);
   }
-  if (!fs.existsSync(path.join(root, SQLITE, "prebuilds", `linux-${arch}.node`))) {
-    throw new Error(`better-sqlite3 has no linux-${arch} binary; reinstall dependencies.`);
+  if (!fs.existsSync(path.join(root, SQLITE, "prebuilds", `linux-${nodeArch}.node`))) {
+    throw new Error(`better-sqlite3 has no linux-${nodeArch} binary; reinstall dependencies.`);
   }
   await tar.end();
   gz.end();
