@@ -1,3 +1,4 @@
+import { N_ } from "./n.ts";
 /**
  * Time ranges for the leaderboard and player stats: all time, this calendar
  * year or this calendar month (in the server's timezone). Within a range, stats
@@ -8,7 +9,7 @@
 export const RANGES = ["all", "year", "month"] as const;
 export type Range = (typeof RANGES)[number];
 
-export const RANGE_LABEL: Record<Range, string> = { all: "All time", year: "This year", month: "This month" };
+export const RANGE_LABEL: Record<Range, string> = { all: N_("All time"), year: N_("This year"), month: N_("This month") };
 
 export function parseRange(value: unknown): Range {
   return RANGES.includes(value as Range) ? (value as Range) : "all";

@@ -10,6 +10,7 @@ import { clientAddress, loginLocked, loginResult } from "@/lib/rate-limit";
 import { attempt, UserError, type ActionResult } from "@/lib/action-result";
 import { createLogin, readInvite, signupsOpen } from "@/lib/accounts";
 import { markSetUp, needsSetup } from "@/lib/setup";
+import { N_ } from "@/lib/n";
 
 export type LoginState = { error?: string };
 
@@ -31,7 +32,7 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
   const valid = await bcrypt.compare(password, hash);
   loginResult(address, username, !!user?.passwordHash && valid);
   if (!user || !user.passwordHash || !valid) {
-    return { error: "Wrong username or password." };
+    return { error: N_("Wrong username or password.") };
   }
 
   await startSession(user);

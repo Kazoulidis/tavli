@@ -140,6 +140,7 @@ val GREEK: Map<String, String> = mapOf(
     "Give the person a display name." to "Δώσε εμφανιζόμενο όνομα.",
     "Display names are at most 40 characters." to "Το εμφανιζόμενο όνομα έχει έως 40 χαρακτήρες.",
     "Display name" to "Εμφανιζόμενο όνομα",
+    "Wrong username or password." to "Λάθος όνομα χρήστη ή κωδικός.",
     "An empty display name becomes the username with a capital first letter." to "Ένα κενό εμφανιζόμενο όνομα γίνεται το όνομα χρήστη με κεφαλαίο το πρώτο γράμμα.",
     "Name" to "Όνομα",
     "New password (empty keeps it)" to "Νέος κωδικός (κενό = ίδιος)",

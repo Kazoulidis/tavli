@@ -56,7 +56,6 @@ export const FIELDS = {
     username: { column: "username", kind: "str?", def: () => null },
     passwordHash: { column: "password_hash", kind: "str?", def: () => null },
     role: { column: "role", kind: { oneOf: ROLES } },
-    passwordIsDefault: { column: "password_is_default", kind: "bool", def: () => false },
     avatarVersion: { column: "avatar_version", kind: "int?", def: () => null },
     createdAt: { column: "created_at", kind: "date", def: now },
   },

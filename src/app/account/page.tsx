@@ -40,10 +40,7 @@ export default async function AccountPage() {
       </div>
       <div className="card p-5">
         <h2 className="mb-1 font-bold">{t("Sign-in details")}</h2>
-        {viewer.passwordIsDefault && (
-          <p className="mb-3 text-sm text-danger">{t("This account still has the default password. Pick your own username and password.")}</p>
-        )}
-        <AccountForm username={me?.username ?? ""} mustChange={viewer.passwordIsDefault} />
+        <AccountForm username={me?.username ?? ""} />
       </div>
       <div className="card p-5">
         <h2 className="mb-3 font-bold">{t("Appearance")}</h2>

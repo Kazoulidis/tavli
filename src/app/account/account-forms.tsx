@@ -19,7 +19,7 @@ export function NameForm({ name }: { name: string }) {
   );
 }
 
-export function AccountForm({ username, mustChange }: { username: string; mustChange: boolean }) {
+export function AccountForm({ username }: { username: string }) {
   const t = useT();
   const [state, action, pending] = useActionState<ActionResult | null, FormData>(updateAccount, null);
   return (
@@ -30,8 +30,8 @@ export function AccountForm({ username, mustChange }: { username: string; mustCh
         <span className="mt-1 block text-xs text-muted">{t("Only for signing in. Lowercase; others see your display name.")}</span>
       </label>
       <label className="block">
-        <span className="label">{mustChange ? t("New password") : t("New password (leave empty to keep)")}</span>
-        <input name="password" type="password" className="input" autoComplete="new-password" minLength={8} required={mustChange} />
+        <span className="label">{t("New password (leave empty to keep)")}</span>
+        <input name="password" type="password" className="input" autoComplete="new-password" minLength={8} />
       </label>
       <label className="block">
         <span className="label">{t("Repeat new password")}</span>

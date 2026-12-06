@@ -106,14 +106,6 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
             </div>
           </header>
         )}
-        {viewer?.passwordIsDefault && (
-          <div className="border-b border-danger/30 bg-danger-soft px-4 py-2 text-center text-sm text-danger">
-            {t("You are still using the default admin login.")}{" "}
-            <Link href="/account" className="font-bold underline">
-              {t("Change the username and password")}
-            </Link>
-          </div>
-        )}
         <main
           className={`mx-auto w-full max-w-6xl flex-1 px-[max(1rem,env(safe-area-inset-left))] py-5 short:py-3 ${
             viewer ? "pb-28 lg:pb-10" : ""

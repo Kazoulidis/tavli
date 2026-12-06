@@ -90,7 +90,7 @@ export async function createLogin(input: NewLogin, role: Role, claimId: number |
   if (claimId !== null) {
     return db
       .update(users)
-      .set({ name, username, passwordHash, role, passwordIsDefault: false })
+      .set({ name, username, passwordHash, role })
       .where(eq(users.id, claimId))
       .returning()
       .get();

@@ -47,7 +47,6 @@ test("older files missing optional fields get defaults", () => {
       { id: 1, matchId: 1, roundNumber: 1, gameType: "portes", winnerId: 1, points: 1, startedAt: 1000, endedAt: 5000, durationSeconds: 4 },
     ],
   });
-  assert.equal(p.users[0].passwordIsDefault, false);
   assert.equal(p.users[0].avatarVersion, null);
   assert.equal(p.matches[0].pausedMs, 0);
   assert.equal(p.matches[0].nextGameType, "portes");

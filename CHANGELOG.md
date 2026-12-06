@@ -4,6 +4,14 @@ Versions follow `MAJOR.MINOR.PATCH`. The server image is tagged with the same nu
 `ghcr.io/kazoulidis/tavli` (`:1.3.2`, `:1.3`, `:latest`), and the Android app's `versionName` matches it.
 The APK is attached to each GitHub release.
 
+## Unreleased
+
+- The unused "default admin password" warning and its database column are gone (the admin/admin seed was
+  removed in 1.3.0). The column is dropped on start; backups no longer carry `passwordIsDefault`.
+- "Wrong username or password." is translated into Greek.
+- The privacy policy has a contact address.
+- Tests: texts that reach the translator through a variable are marked with `N_("…")` and checked for Greek.
+
 ## 1.3.2 — 2026-12-06
 
 Android app (1.3.2, versionCode 6); the server only changes its version number.

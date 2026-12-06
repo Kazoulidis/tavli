@@ -7,13 +7,14 @@ import type { ActionResult } from "@/lib/action-result";
 import { ROLE_NAME, ROLES, type Role } from "@/lib/constants";
 import { useT } from "@/components/i18n";
 import { ClaimInvite } from "./invites";
+import { N_ } from "@/lib/n";
 
 // The same texts as the Android app's (AdminScreen.kt), so both share their Greek.
 const ROLE_HELP: Record<Role, string> = {
-  admin: "Everything, including this panel.",
-  player: "Plays, starts matches and logs rounds.",
-  referee: "Scores matches but never plays.",
-  guest: "Read-only.",
+  admin: N_("Everything, including this panel."),
+  player: N_("Plays, starts matches and logs rounds."),
+  referee: N_("Scores matches but never plays."),
+  guest: N_("Read-only."),
 };
 
 function Msg({ state, okText }: { state: ActionResult | null; okText: string }) {
@@ -72,7 +73,7 @@ export function CreateUserForm() {
       <p className="text-xs text-muted">
         {t("Everyone is shown by their display name. A username and password let the person sign in; leave them empty for someone who only appears in matches. With a username, an empty display name becomes the username with a capital first letter. Players can also add opponents when starting a match.")}
       </p>
-      <Msg state={state} okText="Added." />
+      <Msg state={state} okText={N_("Added.")} />
       <button className="btn-primary" disabled={pending}>{pending ? t("Adding…") : t("Add person")}</button>
     </form>
   );
@@ -134,7 +135,7 @@ export function UserRow({
         <form action={action} className="mt-4 space-y-3 border-t border-line pt-4">
           <input type="hidden" name="id" value={user.id} />
           <Fields defaults={user} />
-          <Msg state={state} okText="Saved." />
+          <Msg state={state} okText={N_("Saved.")} />
           <button className="btn-primary" disabled={pending}>{pending ? t("Saving…") : t("Save")}</button>
         </form>
       )}
@@ -155,7 +156,7 @@ export function RebuildStatsButton() {
         onClick={() =>
           start(async () => {
             const res = await adminRebuildStats();
-            setDone(res.error ?? "Rebuilt.");
+            setDone(res.error ?? N_("Rebuilt."));
           })
         }
       >

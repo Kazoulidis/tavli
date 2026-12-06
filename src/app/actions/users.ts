@@ -85,15 +85,12 @@ export async function updateAccount(_prev: ActionResult | null, formData: FormDa
     if (next) {
       if (next.length < 8) throw new UserError("Passwords need at least 8 characters.");
       if (next !== confirm) throw new UserError("The two new passwords do not match.");
-      if (next === "admin") throw new UserError("Pick something other than the default password.");
-    } else if (me.passwordIsDefault) {
-      throw new UserError("Set a new password; the default one is not safe to keep.");
     }
 
     db.update(users)
       .set({
         username,
-        ...(next ? { passwordHash: await bcrypt.hash(next, 10), passwordIsDefault: false } : {}),
+        ...(next ? { passwordHash: await bcrypt.hash(next, 10) } : {}),
       })
       .where(eq(users.id, viewer.id))
       .run();

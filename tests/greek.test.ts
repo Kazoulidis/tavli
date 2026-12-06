@@ -19,8 +19,8 @@ const translated = (s: string) => s in GREEK || GREEK_PATTERNS.some(([re]) => re
 function keys() {
   const found = new Set<string>();
   for (const src of files) {
-    // t("…") and t.plural(n, "one", "many")
-    for (const m of src.matchAll(new RegExp(String.raw`\bt\(\s*${STR}`, "g"))) found.add(unescape(m[1]));
+    // t("…"), N_("…") (a text that reaches t() later through a variable) and t.plural(n, "one", "many")
+    for (const m of src.matchAll(new RegExp(String.raw`\b(?:t|N_)\(\s*${STR}`, "g"))) found.add(unescape(m[1]));
     for (const m of src.matchAll(new RegExp(String.raw`\bt\.plural\([^,]+,\s*${STR}(?:,\s*${STR})?`, "g"))) {
       found.add(unescape(m[1]));
       found.add(m[2] !== undefined ? unescape(m[2]) : unescape(m[1]) + "s");

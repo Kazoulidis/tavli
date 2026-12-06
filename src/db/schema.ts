@@ -33,8 +33,6 @@ export const users = sqliteTable("users", {
   username: text("username").unique(),
   passwordHash: text("password_hash"),
   role: text("role", { enum: ROLES }).notNull().default("player"),
-  /** True while the seeded admin still has the admin/admin password. */
-  passwordIsDefault: integer("password_is_default", { mode: "boolean" }).notNull().default(false),
   /** Bumped on every photo change; null = no photo. Used to cache-bust /avatars/:id. */
   avatarVersion: integer("avatar_version"),
   createdAt: integer("created_at", { mode: "timestamp_ms" })

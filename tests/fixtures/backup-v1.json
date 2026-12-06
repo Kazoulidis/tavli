@@ -10,7 +10,6 @@
    "username": "antonis",
    "passwordHash": "$2b$10$RyK0AC4H5NrlaSej/Y.89uX96D9iQ4DEqOcEUbnAHK3hmTG8Vqium",
    "role": "admin",
-   "passwordIsDefault": false,
    "avatarVersion": 1,
    "createdAt": 1791568800000
   },
@@ -20,7 +19,6 @@
    "username": null,
    "passwordHash": null,
    "role": "player",
-   "passwordIsDefault": false,
    "avatarVersion": null,
    "createdAt": 1791568800000
   }

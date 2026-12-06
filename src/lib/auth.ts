@@ -24,7 +24,6 @@ export type Viewer = {
   /** True for a not-signed-in visitor allowed in by PUBLIC_READ. */
   anonymous: boolean;
   /** Still signed in with the seeded admin/admin password. */
-  passwordIsDefault: boolean;
 };
 
 /**
@@ -60,18 +59,17 @@ export const getViewer = cache(async (): Promise<Viewer | null> => {
         id: schema.users.id,
         name: schema.users.name,
         role: schema.users.role,
-        passwordIsDefault: schema.users.passwordIsDefault,
         passwordHash: schema.users.passwordHash,
       })
       .from(schema.users)
       .where(eq(schema.users.id, Number(session.sub)))
       .get();
     if (user && session.pv && passwordStamp(user.passwordHash) === session.pv) {
-      return { id: user.id, name: user.name, role: user.role, passwordIsDefault: user.passwordIsDefault, anonymous: false };
+      return { id: user.id, name: user.name, role: user.role, anonymous: false };
     }
   }
   if (publicReadEnabled()) {
-    return { id: null, name: "Guest", role: "guest", anonymous: true, passwordIsDefault: false };
+    return { id: null, name: "Guest", role: "guest", anonymous: true };
   }
   return null;
 });

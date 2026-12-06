@@ -7,6 +7,7 @@ import { rebuildAllStats } from "@/lib/match-service";
 import { UserError } from "@/lib/action-result";
 import { nameFromUsername } from "@/lib/format";
 import { describeUser, matchesTouching, recordAdminChange } from "@/lib/admin-history";
+import { N_ } from "./n.ts";
 
 /**
  * Admin user management, shared by the website's Admin Panel (server actions)
@@ -23,7 +24,7 @@ const { users, matches, rounds, avatars } = schema;
 export type UserInput = { name: string; username: string | null; password: string; role: unknown };
 
 const USERNAME = /^[a-z0-9._-]{2,32}$/;
-export const USERNAME_RULE = "Usernames are 2–32 characters: lowercase letters, digits, dot, dash, underscore.";
+export const USERNAME_RULE = N_("Usernames are 2–32 characters: lowercase letters, digits, dot, dash, underscore.");
 
 /** Lowercases and checks a username; null when empty. */
 export function cleanUsername(value: string | null | undefined) {
@@ -148,7 +149,7 @@ export async function updateUser(viewerId: number, id: number, input: UserInput)
   db.transaction((tx) =>
     recordAdminChange(tx, viewerId, `Edited ${current.name}`, { users: [id] }, () =>
       tx.update(users)
-        .set({ name, role: r, username, passwordHash, ...(password ? { passwordIsDefault: false } : {}) })
+        .set({ name, role: r, username, passwordHash })
         .where(eq(users.id, id))
         .run(),
     ),
@@ -231,7 +232,7 @@ export function mergePlayers(viewerId: number, fromId: number, intoId: number) {
       .set({
         role: ROLE_RANK[from.role] > ROLE_RANK[into.role] ? from.role : into.role,
         ...(takeLogin
-          ? { username: from.username, passwordHash: from.passwordHash, passwordIsDefault: from.passwordIsDefault }
+          ? { username: from.username, passwordHash: from.passwordHash }
           : {}),
         ...(!into.avatarVersion && from.avatarVersion ? { avatarVersion: from.avatarVersion } : {}),
       })

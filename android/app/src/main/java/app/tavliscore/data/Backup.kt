@@ -30,7 +30,7 @@ object Backup {
                 for (p in d.players.values) addJsonObject {
                     put("id", userIds.getValue(p.uid)); put("uid", p.uid); put("name", p.name)
                     put("username", null as String?); put("passwordHash", null as String?)
-                    put("role", p.role.name); put("passwordIsDefault", false)
+                    put("role", p.role.name)
                     put("avatarVersion", if (photos.containsKey(p.uid)) (p.avatarVersion ?: 1) else null)
                     put("createdAt", now)
                 }

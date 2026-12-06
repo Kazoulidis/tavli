@@ -28,6 +28,6 @@ export async function POST(req: Request) {
   if (!user?.passwordHash || !ok) return json({ error: "Wrong username or password." }, 401);
   return json({
     token: await signApiToken(user.id, user.passwordHash),
-    user: { uid: user.uid, name: user.name, role: user.role, passwordIsDefault: user.passwordIsDefault },
+    user: { uid: user.uid, name: user.name, role: user.role },
   });
 }

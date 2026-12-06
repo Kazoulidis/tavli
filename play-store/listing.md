@@ -13,8 +13,8 @@ URL: `https://<your Tavli server>/privacy-policy.html`
 
 The Tavli server serves `public/privacy-policy.html` without a login (it is left out of the sign-in
 check in `src/proxy.ts`). `play-store/privacy-policy.html` is the master copy; after you change it,
-copy it to `public/` and rebuild the image. Replace both `CONTACT_EMAIL` placeholders with the address
-you want on the listing before you publish.
+copy it to `public/` and rebuild the image. Contact address: antonis@kazoulidis.com (also the Play
+Console's developer email).
 
 ## Data safety
 
