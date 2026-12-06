@@ -1,8 +1,16 @@
 # Changelog
 
 Versions follow `MAJOR.MINOR.PATCH`. The server image is tagged with the same number on
-`ghcr.io/kazoulidis/tavli` (`:1.3.1`, `:1.3`, `:latest`), and the Android app's `versionName` matches it.
+`ghcr.io/kazoulidis/tavli` (`:1.3.2`, `:1.3`, `:latest`), and the Android app's `versionName` matches it.
 The APK is attached to each GitHub release.
+
+## 1.3.2 — 2026-12-06
+
+Android app (1.3.2, versionCode 6); the server only changes its version number.
+
+- **Fixed:** the app crashed when you pressed **Scan QR code**. Code shrinking removed parts of the scanner
+  that it creates at run time; they are kept now. If the scanner cannot start at all, the app says so instead
+  of closing.
 
 ## 1.3.1 — 2026-12-06
 

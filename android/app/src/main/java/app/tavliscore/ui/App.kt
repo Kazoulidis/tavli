@@ -110,11 +110,15 @@ private fun ConnectScreen(repo: Repository, done: () -> Unit) {
         TCard(Modifier.fillMaxWidth()) {
             SecondaryButton(t("Scan QR code"), Modifier.fillMaxWidth()) {
                 error = null
-                GmsBarcodeScanning.getClient(context).startScan()
-                    .addOnSuccessListener { code ->
-                        if (!repo.offerConnectLink(code.rawValue)) error = t("That is not a Tavli Score server code.")
-                    }
-                    .addOnFailureListener { error = t("The QR scanner is not available on this phone. Type the address instead.") }
+                val unavailable = t("The QR scanner is not available on this phone. Type the address instead.")
+                // A scanner that cannot start (no Play services, a broken module) shows a message, never a crash.
+                runCatching {
+                    GmsBarcodeScanning.getClient(context).startScan()
+                        .addOnSuccessListener { code ->
+                            if (!repo.offerConnectLink(code.rawValue)) error = t("That is not a Tavli Score server code.")
+                        }
+                        .addOnFailureListener { error = unavailable }
+                }.onFailure { error = unavailable }
             }
             Muted(t("The code is on the website: Account → Connect the Android app."), Modifier.padding(top = 4.dp))
             Spacer(Modifier.height(8.dp))
