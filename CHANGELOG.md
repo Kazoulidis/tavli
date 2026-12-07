@@ -1,10 +1,14 @@
 # Changelog
 
 Versions follow `MAJOR.MINOR.PATCH`. The server image is tagged with the same number on
-`ghcr.io/kazoulidis/tavli` (`:1.3.2`, `:1.3`, `:latest`), and the Android app's `versionName` matches it.
+`ghcr.io/kazoulidis/tavli` (`:1.3.3`, `:1.3`, `:latest`), and the Android app's `versionName` matches it.
 The APK is attached to each GitHub release.
 
-## Unreleased
+## 1.3.3 — 2026-12-07
+
+Server and Android app (1.3.3, versionCode 7). The server adds the `expired_matches` table on start; no other
+action needed. Update the app too: the app-side fixes (per-account data, uploaded rounds staying on
+screen, Greek-aware names) are in the new APK.
 
 - The unused "default admin password" warning and its database column are gone (the admin/admin seed was
   removed in 1.3.0). The column is dropped on start; backups no longer carry `passwordIsDefault`.
