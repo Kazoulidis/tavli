@@ -5,6 +5,7 @@ import { GAME_TYPES, type GameType, type Match, type Round } from "@/db/schema";
 import { EXTEND_WINDOW_MS, UNDO_WINDOW_MS, isPlayerRole, type Role } from "@/lib/constants";
 import { UserError } from "@/lib/action-result";
 import { recomputeMatch, recomputePair } from "@/lib/match-service";
+import { NAME_MAX, tidyName } from "@/lib/names";
 import { matchElapsedMs, roundElapsedMs, settlePause, type TimerState } from "@/lib/timer";
 
 /**
@@ -141,8 +142,10 @@ function reopen(tx: Tx, m: Match, now: number): Match {
 // ---------------------------------------------------------------- players
 
 /** Finds a player by name (case-insensitive) or creates one. */
-export function findOrCreatePlayer(tx: Tx, name: string, uid?: string) {
+export function findOrCreatePlayer(tx: Tx, typed: string, uid?: string) {
+  const name = tidyName(typed);
   if (!name) throw new UserError("Type a name for the new player.");
+  if (name.length > NAME_MAX) throw new UserError("Display names are at most 40 characters.");
   const clash = tx
     .select({ id: users.id, role: users.role })
     .from(users)

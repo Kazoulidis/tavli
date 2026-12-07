@@ -144,4 +144,16 @@ class OpsTest {
         assertEquals(a, d.matches.getValue(m).player1Uid)
         assertTrue(d.rounds.values.all { it.winnerUid != dup })
     }
+
+    @Test
+    fun `new and renamed players get the server's display-name rules`() {
+        val a = id()
+        var d = Ops.apply(TavliData(), me, CreatePlayer(id(), a, "  Kyra   Maria \t"))
+        assertEquals("Kyra Maria", d.players.getValue(a).name)
+        val long = "x".repeat(NAME_MAX + 1)
+        assertThrows(DomainException::class.java) { Ops.apply(d, me, CreatePlayer(id(), id(), long)) }
+        assertThrows(DomainException::class.java) { Ops.apply(d, me, RenamePlayer(id(), a, long)) }
+        d = Ops.apply(d, me, RenamePlayer(id(), a, "x".repeat(NAME_MAX)))
+        assertEquals(NAME_MAX, d.players.getValue(a).name.length)
+    }
 }

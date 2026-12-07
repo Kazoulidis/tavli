@@ -8,6 +8,9 @@ The APK is attached to each GitHub release.
 
 - The unused "default admin password" warning and its database column are gone (the admin/admin seed was
   removed in 1.3.0). The column is dropped on start; backups no longer carry `passwordIsDefault`.
+- Players added on **New match** (and from the app's sync) follow the same name rules as the Admin Panel:
+  extra spaces are collapsed and names are at most 40 characters. The Android app applies the same rules
+  to new and renamed players.
 - "Wrong username or password." is translated into Greek.
 - The privacy policy has a contact address.
 - Tests: texts that reach the translator through a variable are marked with `N_("…")` and checked for Greek.

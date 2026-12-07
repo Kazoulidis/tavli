@@ -8,6 +8,7 @@ import { UserError } from "@/lib/action-result";
 import { nameFromUsername } from "@/lib/format";
 import { describeUser, matchesTouching, recordAdminChange } from "@/lib/admin-history";
 import { N_ } from "./n.ts";
+import { NAME_MAX, tidyName } from "./names.ts";
 
 /**
  * Admin user management, shared by the website's Admin Panel (server actions)
@@ -35,9 +36,9 @@ export function cleanUsername(value: string | null | undefined) {
 
 /** Tidies a display name; an empty one becomes the capitalised username, if there is one. */
 export function cleanName(value: string | null | undefined, username: string | null) {
-  const name = (value ?? "").trim().replace(/\s+/g, " ") || (username ? nameFromUsername(username) : "");
+  const name = tidyName(value) || (username ? nameFromUsername(username) : "");
   if (!name) throw new UserError("Give the person a display name.");
-  if (name.length > 40) throw new UserError("Display names are at most 40 characters.");
+  if (name.length > NAME_MAX) throw new UserError("Display names are at most 40 characters.");
   return name;
 }
 

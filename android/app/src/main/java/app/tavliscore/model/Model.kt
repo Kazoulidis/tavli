@@ -18,6 +18,8 @@ enum class MatchStatus { active, completed }
 
 /** Roles that play. Referees and guests never appear in player lists. */
 val PLAYER_ROLES = setOf(Role.admin, Role.player)
+/** Longest display name; the server's NAME_MAX in src/lib/names.ts. */
+const val NAME_MAX = 40
 
 @Serializable
 data class Player(

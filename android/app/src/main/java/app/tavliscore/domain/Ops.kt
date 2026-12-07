@@ -142,9 +142,17 @@ object Ops {
 
     // ------------------------------------------------------------ players
 
+    /** Same as the server's tidyName and NAME_MAX (src/lib/names.ts): trimmed, single spaces, at most 40. */
+    fun tidyName(raw: String) = raw.trim().replace(Regex("\\s+"), " ")
+
+    private fun checkLength(name: String) {
+        if (name.length > NAME_MAX) fail("Display names are at most 40 characters.")
+    }
+
     private fun createPlayer(d: TavliData, c: CreatePlayer): TavliData {
-        val name = c.name.trim()
+        val name = tidyName(c.name)
         if (name.isEmpty()) fail("Type a name for the new player.")
+        checkLength(name)
         val clash = d.players.values.firstOrNull { it.name.equals(name, ignoreCase = true) }
         if (clash != null) {
             if (clash.role !in PLAYER_ROLES) fail("\"$name\" is a ${clash.role}, not a player.")
@@ -154,8 +162,9 @@ object Ops {
     }
 
     private fun renamePlayer(d: TavliData, c: RenamePlayer): TavliData {
-        val name = c.name.trim()
+        val name = tidyName(c.name)
         if (name.isEmpty()) fail("Name is required.")
+        checkLength(name)
         if (d.players.values.any { it.uid != c.playerUid && it.name.equals(name, ignoreCase = true) }) {
             fail("There is already someone called \"$name\".")
         }

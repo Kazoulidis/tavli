@@ -14,6 +14,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.tavliscore.data.Repository
 import app.tavliscore.domain.GAME_GREEK
 import app.tavliscore.domain.GAME_LABEL
+import app.tavliscore.domain.Ops
 import app.tavliscore.domain.Stats
 import app.tavliscore.model.CreateMatch
 import app.tavliscore.model.CreatePlayer
@@ -56,7 +57,7 @@ fun PlayerChooser(
 fun resolveChosen(repo: Repository, value: String?, newName: String): Result<String> {
     if (value == null) return Result.failure(IllegalStateException(t("Pick both players.")))
     if (value != NEW) return Result.success(value)
-    val name = newName.trim()
+    val name = Ops.tidyName(newName)
     if (name.isEmpty()) return Result.failure(IllegalStateException(t("Type a name for the new player.")))
     repo.data.value.players.values.firstOrNull { it.name.equals(name, ignoreCase = true) }?.let { return Result.success(it.uid) }
     val uid = repo.newId()
