@@ -1,10 +1,12 @@
 # Changelog
 
 Versions follow `MAJOR.MINOR.PATCH`. The server image is tagged with the same number on
-`ghcr.io/kazoulidis/tavli` (`:1.3.3`, `:1.3`, `:latest`), and the Android app's `versionName` matches it.
+`ghcr.io/kazoulidis/tavli` (`:1.3.4`, `:1.3`, `:latest`), and the Android app's `versionName` matches it.
 The APK is attached to each GitHub release.
 
-## Unreleased
+## 1.3.4 — 2026-12-07
+
+Website fixes; the Android app (1.3.4, versionCode 8) only changes its version number.
 
 - The Elo charts (player profile and Head-to-Head) fill their card from the first paint. Before, they were
   drawn 600 pixels wide until the page's script had measured the card, so a slow phone, or a page still
