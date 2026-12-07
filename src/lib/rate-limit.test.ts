@@ -28,7 +28,12 @@ test("a success clears the key", () => {
 });
 
 test("the client address comes from the reverse proxy's headers", () => {
-  assert.equal(clientAddress(new Headers({ "x-forwarded-for": "203.0.113.7, 10.0.0.2" })), "203.0.113.7");
+  // The visitor can send any X-Forwarded-For; the proxy appends the real address last.
+  assert.equal(clientAddress(new Headers({ "x-forwarded-for": "1.2.3.4, 203.0.113.7" })), "203.0.113.7");
   assert.equal(clientAddress(new Headers({ "x-real-ip": "198.51.100.4" })), "198.51.100.4");
+  assert.equal(
+    clientAddress(new Headers({ "x-real-ip": "198.51.100.4", "x-forwarded-for": "1.2.3.4, 198.51.100.4" })),
+    "198.51.100.4",
+  );
   assert.equal(clientAddress(new Headers()), "unknown");
 });

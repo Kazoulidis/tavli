@@ -23,7 +23,6 @@ export type Viewer = {
   role: Role;
   /** True for a not-signed-in visitor allowed in by PUBLIC_READ. */
   anonymous: boolean;
-  /** Still signed in with the seeded admin/admin password. */
 };
 
 /**

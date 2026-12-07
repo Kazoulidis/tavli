@@ -106,7 +106,7 @@ export const FIELDS = {
 } satisfies Record<string, Record<string, Field>>;
 
 /** Tables left out on purpose: derived data rebuilt after a restore, sync bookkeeping and the admin undo history. */
-export const DERIVED_TABLES = ["opponent_stats", "change_log", "applied_commands", "sync_aliases", "admin_changes"];
+export const DERIVED_TABLES = ["opponent_stats", "change_log", "applied_commands", "sync_aliases", "admin_changes", "expired_matches"];
 
 type Table = keyof typeof FIELDS;
 

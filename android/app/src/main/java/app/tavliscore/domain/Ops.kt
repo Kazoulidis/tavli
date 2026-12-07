@@ -145,6 +145,12 @@ object Ops {
     /** Same as the server's tidyName and NAME_MAX (src/lib/names.ts): trimmed, single spaces, at most 40. */
     fun tidyName(raw: String) = raw.trim().replace(Regex("\\s+"), " ")
 
+    /** Same as the server's foldName: names compare without case or accents, so "ΜΑΡΙΑ" is Μαρία. */
+    fun foldName(name: String) =
+        java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase()
+
+    fun sameName(a: String, b: String) = foldName(a) == foldName(b)
+
     private fun checkLength(name: String) {
         if (name.length > NAME_MAX) fail("Display names are at most 40 characters.")
     }
@@ -153,7 +159,7 @@ object Ops {
         val name = tidyName(c.name)
         if (name.isEmpty()) fail("Type a name for the new player.")
         checkLength(name)
-        val clash = d.players.values.firstOrNull { it.name.equals(name, ignoreCase = true) }
+        val clash = d.players.values.firstOrNull { sameName(it.name, name) }
         if (clash != null) {
             if (clash.role !in PLAYER_ROLES) fail("\"$name\" is a ${clash.role}, not a player.")
             return d
@@ -165,7 +171,7 @@ object Ops {
         val name = tidyName(c.name)
         if (name.isEmpty()) fail("Name is required.")
         checkLength(name)
-        if (d.players.values.any { it.uid != c.playerUid && it.name.equals(name, ignoreCase = true) }) {
+        if (d.players.values.any { it.uid != c.playerUid && sameName(it.name, name) }) {
             fail("There is already someone called \"$name\".")
         }
         return d.updatePlayer(c.playerUid) { it.copy(name = name) }

@@ -61,7 +61,7 @@ export function assertUnique(name: string, username: string | null, exceptId?: n
     .from(users)
     .where(
       and(
-        sql`lower(${users.name}) = lower(${name})`,
+        sql`fold_name(${users.name}) = fold_name(${name})`,
         exceptId ? ne(users.id, exceptId) : undefined,
       ),
     )

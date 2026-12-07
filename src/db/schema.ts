@@ -207,6 +207,21 @@ export const syncAliases = sqliteTable("sync_aliases", {
   uid: text("uid").notNull(),
 });
 
+/**
+ * Live matches the server finished or deleted as abandoned (see expireStaleMatches),
+ * with their state from just before. A phone that kept playing without signal may
+ * upload rounds for one later; the server then puts the match back as it was.
+ * Kept for 30 days.
+ */
+export const expiredMatches = sqliteTable("expired_matches", {
+  uid: text("uid").primaryKey(),
+  /** The match row before it expired, as JSON (times in epoch ms). */
+  row: text("row").notNull(),
+  /** The end time the expiry gave it; null when the match was deleted (it had no rounds). */
+  endedAt: integer("ended_at"),
+  at: integer("at").notNull(),
+});
+
 /** Phone commands already applied, so a retried upload is never applied twice. */
 export const appliedCommands = sqliteTable("applied_commands", {
   id: text("id").primaryKey(),

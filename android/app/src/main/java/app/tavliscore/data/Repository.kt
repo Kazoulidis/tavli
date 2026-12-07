@@ -84,6 +84,7 @@ class Repository(private val context: Context) {
     init {
         // The app starts offline; connecting to a server is an option under Settings → Advanced.
         if (_settings.value.mode == null) updateSettings { it.copy(mode = Mode.offline) }
+        _settings.value.server?.let { adoptLegacyServerFiles(it) }
         openStore()
         scope.launch(Dispatchers.IO) { for (request in saveRequests) flush() }
     }
@@ -98,8 +99,35 @@ class Repository(private val context: Context) {
 
     // ------------------------------------------------------------ setup
 
-    private fun storeFor(mode: Mode?) = mode?.let {
-        JsonFile(File(dir, "data-${it.name}.json"), { s -> AppJson.decodeFromString(LocalStore.serializer(), s) }, { v -> AppJson.encodeToString(LocalStore.serializer(), v) })
+    /**
+     * Each server account has its own data file and photo folder, so signing in to another
+     * server (or as someone else) never mixes their data or sends one account's queued
+     * actions to another. Switching back later picks up where that account left off.
+     */
+    private fun accountKey(account: ServerAccount): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest("${account.url}|${account.me.uid}".toByteArray())
+        return digest.take(8).joinToString("") { "%02x".format(it) }
+    }
+
+    private fun suffix(mode: Mode?): String? = when (mode) {
+        null -> null
+        Mode.offline -> "offline"
+        Mode.server -> _settings.value.server?.let { "server-" + accountKey(it) }
+    }
+
+    private fun storeFor(mode: Mode?) = suffix(mode)?.let {
+        JsonFile(File(dir, "data-$it.json"), { s -> AppJson.decodeFromString(LocalStore.serializer(), s) }, { v -> AppJson.encodeToString(LocalStore.serializer(), v) })
+    }
+
+    /** Before 1.3.3 there was one server file for whoever signed in; it belongs to the account saved then. */
+    private fun adoptLegacyServerFiles(account: ServerAccount) {
+        val key = "server-" + accountKey(account)
+        val legacy = File(dir, "data-server.json")
+        val keyed = File(dir, "data-$key.json")
+        if (legacy.exists() && !keyed.exists()) legacy.renameTo(keyed)
+        val legacyPhotos = File(dir, "avatars/server")
+        val keyedPhotos = File(dir, "avatars/$key")
+        if (legacyPhotos.exists() && !keyedPhotos.exists()) legacyPhotos.renameTo(keyedPhotos)
     }
 
     private fun openStore() {
@@ -132,12 +160,14 @@ class Repository(private val context: Context) {
     suspend fun signIn(url: String, username: String, password: String) = withContext(Dispatchers.IO) {
         val api = Api(url)
         val (token, me) = api.signIn(username, password)
+        // The account signed in until now keeps its own files; take over the old shared file only if it is ours.
+        _settings.value.server?.let { adoptLegacyServerFiles(it) }
         updateSettings { it.copy(mode = Mode.server, server = ServerAccount(api.base, token, me)) }
         openStore()
         sync()
     }
 
-    /** From the server back to offline mode. Offline data is where it was; unsent server actions stay queued for the next sign-in. */
+    /** From the server back to offline mode. Offline data is where it was; unsent actions stay queued for this account's next sign-in. */
     fun leaveMode() {
         updateSettings { it.copy(mode = Mode.offline) }
         openStore()
@@ -166,7 +196,7 @@ class Repository(private val context: Context) {
     fun signOutAndForget() {
         flush() // so no queued write recreates the file deleted next
         storeFor(Mode.server)?.delete()
-        File(dir, "avatars/server").deleteRecursively()
+        suffix(Mode.server)?.let { File(dir, "avatars/$it").deleteRecursively() }
         madeAvatarDir = null
         updateSettings { it.copy(mode = Mode.offline, server = null) }
         openStore()
@@ -182,7 +212,7 @@ class Repository(private val context: Context) {
     }
 
     private fun publish() {
-        val base = if (mode == Mode.server) replay(store.server, store.pending) else store.data
+        val base = if (mode == Mode.server) replay(store.server, store.sent + store.pending) else store.data
         _data.value = base
         _history.value = if (mode == Mode.offline) store.history else emptyList()
         _status.value = if (mode == Mode.server && store.pending.isNotEmpty() && _status.value !is SyncStatus.Syncing) {
@@ -282,7 +312,7 @@ class Repository(private val context: Context) {
     // Photo views ask for their file on every redraw, so the folder is made once per mode, not each time.
     @Volatile private var madeAvatarDir: File? = null
     private fun avatarDir(): File {
-        val d = File(dir, "avatars/${mode?.name ?: "none"}")
+        val d = File(dir, "avatars/${suffix(mode) ?: "none"}")
         if (madeAvatarDir != d) { d.mkdirs(); madeAvatarDir = d }
         return d
     }
@@ -344,15 +374,20 @@ class Repository(private val context: Context) {
                         _notice.value = "The server did not accept ${refused.size} change(s): ${refused.first().error}"
                     }
                     val done = results.map { it.id }.toSet()
+                    val accepted = results.filter { it.ok }.map { it.id }.toSet()
                     synchronized(writeLock) {
-                        store = store.copy(pending = store.pending.filter { it.id !in done })
+                        // Accepted actions stay on screen until the download below brings them back from the server.
+                        store = store.copy(
+                            pending = store.pending.filter { it.id !in done },
+                            sent = store.sent + store.pending.filter { it.id in accepted },
+                        )
                         save()
                     }
                 }
                 val since = synchronized(writeLock) { store.cursor }
                 val pull = api.pull(since)
                 synchronized(writeLock) {
-                    store = store.copy(server = merge(store.server, pull), cursor = pull.cursor, lastSyncAt = System.currentTimeMillis())
+                    store = store.copy(server = merge(store.server, pull), sent = emptyList(), cursor = pull.cursor, lastSyncAt = System.currentTimeMillis())
                     save()
                     // Role changes on the server take effect here too.
                     if (pull.me != account.me) updateSettings { it.copy(server = account.copy(me = pull.me)) }

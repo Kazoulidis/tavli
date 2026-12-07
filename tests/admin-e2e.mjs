@@ -107,7 +107,7 @@ assert.ok(s.users.some((u) => u.uid === c && u.name === `Undo C ${tag}`), "the m
 assert.equal(s.matches.find((x) => x.uid === m2).player1Uid, c, "and owns their match again");
 step("merging players can be undone: the duplicate and its matches come back");
 
-// --- a merge where the kept player takes over the duplicate's login and name, then undo
+// --- a merge where the kept player takes over the duplicate's login (keeping their own name), then undo
 // The login is created first, so it has the lower id and is put back before the kept player.
 const login2 = `undo${tag}`;
 assert.equal((await admin("createUser", { name: "", username: login2, password: "undo-pass-1", role: "player" })).status, 200);
@@ -117,7 +117,7 @@ const f = (await panel()).people.find((p) => p.name === `Undo F ${tag}`);
 assert.equal((await admin("mergePlayers", { fromUid: withLogin.uid, intoUid: f.uid })).status, 200);
 const merged = (await panel()).people.find((p) => p.uid === f.uid);
 assert.equal(merged.username, login2, "the kept player took the login");
-assert.equal(merged.name, withLogin.name, "and the name that goes with it");
+assert.equal(merged.name, `Undo F ${tag}`, "and keeps their own display name");
 change = await latestChange();
 const undoMerge = await admin("revertChange", { id: change.id });
 assert.equal(undoMerge.status, 200, JSON.stringify(undoMerge.body ?? undoMerge.text.slice(0, 200)));
@@ -125,7 +125,7 @@ const people = (await panel()).people;
 assert.equal(people.find((p) => p.uid === f.uid).name, `Undo F ${tag}`);
 assert.equal(people.find((p) => p.uid === withLogin.uid)?.username, login2, "the login is back on its own account");
 for (const uid of [withLogin.uid, f.uid]) assert.equal((await admin("deleteUser", { uid })).status, 200);
-step("undoing a merge that moved a login (and its name) puts both people back");
+step("undoing a merge that moved a login puts both people back");
 
 // --- undo is refused, not an error, when the data moved on in ways it cannot reverse
 assert.equal((await admin("createUser", { name: `Undo E ${tag}`, role: "player" })).status, 200);

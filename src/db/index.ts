@@ -5,6 +5,7 @@ import Database from "better-sqlite3";
 import { drizzle, type BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import * as schema from "./schema";
+import { foldName } from "../lib/names";
 
 export type DB = BetterSQLite3Database<typeof schema>;
 
@@ -18,6 +19,8 @@ function init(): DB {
   sqlite.pragma("journal_mode = WAL");
   sqlite.pragma("foreign_keys = ON");
   sqlite.pragma("busy_timeout = 5000");
+  // Name comparisons that understand Greek; see foldName.
+  sqlite.function("fold_name", { deterministic: true }, (v: unknown) => (typeof v === "string" ? foldName(v) : v));
 
   const db = drizzle(sqlite, { schema });
   migrate(db, { migrationsFolder: path.resolve(/*turbopackIgnore: true*/ process.cwd(), "drizzle") });

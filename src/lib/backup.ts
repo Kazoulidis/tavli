@@ -127,7 +127,7 @@ export function mergeBackup(doc: unknown) {
         const name = String(u.name);
         const existing =
           tx.select({ id: users.id }).from(users).where(eq(users.uid, uid)).get() ??
-          tx.select({ id: users.id }).from(users).where(sql`lower(${users.name}) = lower(${name})`).get();
+          tx.select({ id: users.id }).from(users).where(sql`fold_name(${users.name}) = fold_name(${name})`).get();
         if (existing) {
           userId.set(fileId, existing.id);
           counts.playersMatched++;

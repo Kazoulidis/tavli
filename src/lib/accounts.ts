@@ -1,6 +1,6 @@
 import "server-only";
 import { SignJWT, jwtVerify } from "jose";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import { getDb, schema } from "@/db";
 import type { Role } from "@/db/schema";
@@ -78,22 +78,37 @@ export function checkNewLogin(input: NewLogin) {
 /**
  * Creates an account (or gives a claimed profile its login) and returns it,
  * ready for startSession. A claimed profile keeps its display name unless a
- * new one is given.
+ * new one is given. `guard` runs just before the write, for a last check such
+ * as "no admin yet" on /setup.
+ *
+ * Hashing the password is the only await. Every check runs after it, together
+ * with the write in one transaction, so two sign-ups sent at the same moment
+ * cannot both pass: the second sees the first one's account (a used claim, a
+ * taken name or username, an admin that now exists).
  */
-export async function createLogin(input: NewLogin, role: Role, claimId: number | null = null) {
+export async function createLogin(input: NewLogin, role: Role, claimId: number | null = null, guard?: () => void) {
   const username = checkNewLogin(input);
-  const claimed = claimId !== null ? getDb().select({ name: users.name }).from(users).where(eq(users.id, claimId)).get() : undefined;
-  const name = cleanName(input.name || claimed?.name, username);
-  assertUnique(name, username, claimId ?? undefined);
   const passwordHash = await bcrypt.hash(input.password, 10);
   const db = getDb();
-  if (claimId !== null) {
-    return db
-      .update(users)
-      .set({ name, username, passwordHash, role })
-      .where(eq(users.id, claimId))
-      .returning()
-      .get();
-  }
-  return db.insert(users).values({ name, username, passwordHash, role }).returning().get();
+  return db.transaction((tx) => {
+    guard?.();
+    let name: string;
+    if (claimId !== null) {
+      const claimed = tx.select({ name: users.name, passwordHash: users.passwordHash }).from(users).where(eq(users.id, claimId)).get();
+      if (!claimed || claimed.passwordHash) {
+        throw new UserError("This invite link has expired or was already used. Ask for a new one.");
+      }
+      name = cleanName(input.name || claimed.name, username);
+      assertUnique(name, username, claimId);
+      return tx
+        .update(users)
+        .set({ name, username, passwordHash, role })
+        .where(and(eq(users.id, claimId), isNull(users.passwordHash)))
+        .returning()
+        .get()!;
+    }
+    name = cleanName(input.name, username);
+    assertUnique(name, username);
+    return tx.insert(users).values({ name, username, passwordHash, role }).returning().get();
+  });
 }

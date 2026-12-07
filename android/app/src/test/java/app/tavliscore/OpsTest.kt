@@ -156,4 +156,18 @@ class OpsTest {
         d = Ops.apply(d, me, RenamePlayer(id(), a, "x".repeat(NAME_MAX)))
         assertEquals(NAME_MAX, d.players.getValue(a).name.length)
     }
+
+    @Test
+    fun `names match without case or accents, like the server`() {
+        val maria = id()
+        var d = Ops.apply(TavliData(), me, CreatePlayer(id(), maria, "Μαρία"))
+        // Greek capitals are usually typed without accents: still the same person.
+        d = Ops.apply(d, me, CreatePlayer(id(), id(), "ΜΑΡΙΑ"))
+        assertEquals(1, d.players.size)
+        assertTrue(Ops.sameName("ΓΙΩΡΓΟΣ", "Γιώργος"))
+        assertFalse(Ops.sameName("Μαρία", "Μαρίνα"))
+        val other = id()
+        d = Ops.apply(d, me, CreatePlayer(id(), other, "Eleni"))
+        assertThrows(DomainException::class.java) { Ops.apply(d, me, RenamePlayer(id(), other, "μαρια")) }
+    }
 }

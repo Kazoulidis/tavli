@@ -72,6 +72,7 @@ export const GREEK: Record<string, string> = {
   "Only a finished match with a target can be extended.": "Παράταση γίνεται μόνο σε τελειωμένο αγώνα με στόχο.",
   "Too late to extend this match; start a new one.": "Είναι αργά για παράταση· ξεκίνα νέο αγώνα.",
   "Check the round duration.": "Έλεγξε τη διάρκεια της παρτίδας.",
+  "Check the playing time.": "Έλεγξε τον χρόνο παιχνιδιού.",
   "End time is before the start time.": "Η λήξη είναι πριν από την έναρξη.",
   "A finished match needs an end time.": "Ένας τελειωμένος αγώνας χρειάζεται ώρα λήξης.",
   "Match is not finished.": "Ο αγώνας δεν έχει τελειώσει.",

@@ -48,6 +48,11 @@ data class LocalStore(
     val data: TavliData = TavliData(),
     val server: TavliData = TavliData(),
     val pending: List<Command> = emptyList(),
+    /**
+     * Actions the server accepted that the phone has not downloaded back yet. They stay on
+     * screen (replayed like pending ones) until the next successful download includes them.
+     */
+    val sent: List<Command> = emptyList(),
     val cursor: Long = 0,
     val lastSyncAt: Long? = null,
     /** Photo versions already downloaded, by player uid. */

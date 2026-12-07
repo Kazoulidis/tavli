@@ -43,11 +43,16 @@ export class FailureLimiter {
   }
 }
 
-/** The first address in X-Forwarded-For (set by the reverse proxy), else X-Real-IP. */
+/**
+ * The visitor's address as the reverse proxy saw it. X-Real-IP first: proxies such as
+ * Nginx Proxy Manager set it to the connecting address, replacing whatever the visitor
+ * sent. Otherwise the LAST X-Forwarded-For entry, the one the proxy appended: earlier
+ * entries come from the visitor and could be made up to dodge the sign-in limits.
+ */
 export function clientAddress(headers: Headers) {
   return (
-    headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
     headers.get("x-real-ip")?.trim() ||
+    headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() ||
     "unknown"
   );
 }

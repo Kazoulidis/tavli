@@ -1,10 +1,10 @@
 import "server-only";
-import { and, asc, eq, inArray, or } from "drizzle-orm";
+import { and, asc, eq, inArray, lt, or } from "drizzle-orm";
 import { getDb, schema, type DB } from "@/db";
 import type { Match } from "@/db/schema";
 import { roundElapsedMs } from "./timer";
 
-const { matches, rounds, opponentStats } = schema;
+const { matches, rounds, opponentStats, expiredMatches } = schema;
 
 type Tx = Parameters<Parameters<DB["transaction"]>[0]>[0] | DB;
 
@@ -184,6 +184,7 @@ export const MAX_PAUSE_MS = 12 * 60 * 60_000;
  */
 export function expireStaleMatches(now = Date.now()) {
   const db = getDb();
+  db.delete(expiredMatches).where(lt(expiredMatches.at, now - EXPIRED_KEEP_MS)).run();
   const live = db.select().from(matches).where(eq(matches.status, "active")).all();
   for (const m of live) {
     const t = {
@@ -198,6 +199,11 @@ export function expireStaleMatches(now = Date.now()) {
     if (roundElapsedMs(t, now) <= MAX_ROUND_MS && !pausedTooLong) continue;
 
     db.transaction((tx) => {
+      // Remember how it was, in case a phone that lost signal is still playing it.
+      if (m.uid) {
+        const saved = { row: JSON.stringify(m), endedAt: m.roundsPlayed === 0 ? null : t.roundStartedAt, at: now };
+        tx.insert(expiredMatches).values({ uid: m.uid, ...saved }).onConflictDoUpdate({ target: expiredMatches.uid, set: saved }).run();
+      }
       if (m.roundsPlayed === 0) {
         tx.delete(matches).where(eq(matches.id, m.id)).run();
         return;
@@ -219,4 +225,68 @@ export function expireStaleMatches(now = Date.now()) {
       recomputePair(tx, m.player1Id, m.player2Id);
     });
   }
+}
+
+const EXPIRED_KEEP_MS = 30 * 24 * 60 * 60_000;
+
+/**
+ * Undoes the abandoned-match rule for a match a phone kept playing offline. Called before a
+ * phone's live-match action is applied, with the time the action happened (`at`). If the server
+ * expired this match, nobody has changed it since, and by the phone's clock the match was still
+ * going at `at`, the match is put back as it was just before it expired (re-created, if it had
+ * no rounds and was deleted). Otherwise nothing changes and the action is judged as usual.
+ */
+export function reviveExpiredMatch(tx: Tx, uid: string, at: number) {
+  const saved = tx.select().from(expiredMatches).where(eq(expiredMatches.uid, uid)).get();
+  if (!saved) return;
+  const before = JSON.parse(saved.row) as Record<string, unknown>;
+  const ms = (v: unknown) => (v === null || v === undefined ? null : typeof v === "number" ? v : new Date(String(v)).getTime());
+  const timer = {
+    startedAt: ms(before.startedAt)!,
+    endedAt: null,
+    pausedAt: ms(before.pausedAt),
+    pausedMs: Number(before.pausedMs),
+    roundStartedAt: ms(before.roundStartedAt)!,
+    roundPausedMs: Number(before.roundPausedMs),
+  };
+  const stillGoing =
+    at >= timer.roundStartedAt &&
+    roundElapsedMs(timer, at) <= MAX_ROUND_MS &&
+    !(timer.pausedAt !== null && at - timer.pausedAt > MAX_PAUSE_MS);
+  if (!stillGoing) return;
+
+  const live = {
+    status: "active" as const,
+    endedAt: null,
+    durationSeconds: null,
+    winnerId: null,
+    pausedAt: timer.pausedAt === null ? null : new Date(timer.pausedAt),
+    pausedMs: timer.pausedMs,
+    roundStartedAt: new Date(timer.roundStartedAt),
+    roundPausedMs: timer.roundPausedMs,
+  };
+  const current = tx.select().from(matches).where(eq(matches.uid, uid)).get();
+  if (saved.endedAt === null) {
+    if (current) return; // already back
+    tx.insert(matches)
+      .values({
+        ...live,
+        uid,
+        player1Id: Number(before.player1Id),
+        player2Id: Number(before.player2Id),
+        targetScore: before.targetScore === null ? null : Number(before.targetScore),
+        startedAt: new Date(timer.startedAt),
+        nextGameType: before.nextGameType as Match["nextGameType"],
+        createdById: before.createdById === null ? null : Number(before.createdById),
+        createdAt: new Date(ms(before.createdAt) ?? timer.startedAt),
+      })
+      .run();
+  } else {
+    // Only while it is exactly as the expiry left it: an admin's later fix wins.
+    if (!current || current.status !== "completed" || current.endedAt?.getTime() !== saved.endedAt) return;
+    tx.update(matches).set(live).where(eq(matches.id, current.id)).run();
+    recomputeMatch(tx, current.id);
+    recomputePair(tx, current.player1Id, current.player2Id);
+  }
+  tx.delete(expiredMatches).where(eq(expiredMatches.uid, uid)).run();
 }

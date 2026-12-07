@@ -149,7 +149,7 @@ export function findOrCreatePlayer(tx: Tx, typed: string, uid?: string) {
   const clash = tx
     .select({ id: users.id, role: users.role })
     .from(users)
-    .where(sql`lower(${users.name}) = lower(${name})`)
+    .where(sql`fold_name(${users.name}) = fold_name(${name})`)
     .get();
   if (clash && !isPlayerRole(clash.role)) throw new UserError(`"${name}" is a ${clash.role}, not a player.`);
   if (clash) return clash.id;
@@ -448,6 +448,16 @@ export function opUpdateMatch(
   },
 ) {
   if (input.endedAt && input.endedAt < input.startedAt) throw new UserError("End time is before the start time.");
+  const target = input.targetScore;
+  if (target !== null && (!Number.isInteger(target) || target < 1 || target > 99)) {
+    throw new UserError("Target score must be between 1 and 99.");
+  }
+  if (!Number.isInteger(input.durationSeconds) || input.durationSeconds < 0) {
+    throw new UserError("Check the playing time.");
+  }
+  if (Number.isNaN(input.startedAt.getTime()) || (input.endedAt && Number.isNaN(input.endedAt.getTime()))) {
+    throw new UserError("Start time is not a valid date.");
+  }
   const m = loadMatch(tx, input.matchId);
   const completed = m.status === "completed";
   if (completed && !input.endedAt) throw new UserError("A finished match needs an end time.");

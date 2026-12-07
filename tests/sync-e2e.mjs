@@ -88,13 +88,69 @@ const conflict = await call("/api/sync", { token, method: "POST", body: { versio
 assert.equal(conflict.body.results[0].ok, false);
 step(`a stale action is rejected: "${conflict.body.results[0].error}"`);
 
-// --- deletes travel too (admin deletes the test match, then tidies up)
+// --- deletes travel too (admin deletes the test match)
 const del = await call("/api/sync", { token, method: "POST", body: { version: 1, clientNow: Date.now(), commands: [cmd("deleteMatch", { matchUid: m })] } });
 assert.ok(del.body.results[0].ok, JSON.stringify(del.body.results));
 const gone = await call(`/api/sync?since=${cursor}`, { token });
 assert.ok(gone.body.deleted.some((d) => d.tbl === "matches" && d.uid === m));
 assert.ok([r1, r2, r3].every((uid) => gone.body.deleted.some((d) => d.tbl === "rounds" && d.uid === uid)), "rounds deleted with their match");
 step("deleting a match reaches other phones as deletions, rounds included");
+
+// --- long names from older app versions are shortened, not refused (and the match after them still lands)
+const send = (commands) => call("/api/sync", { token, method: "POST", body: { version: 1, clientNow: Date.now(), commands } });
+const longUid = randomUUID(), shortUid = randomUUID(), lm = randomUUID();
+const longName = `Long ${tag} ` + "x".repeat(60);
+const longPush = await send([
+  cmd("createPlayer", { playerUid: longUid, name: longName }),
+  cmd("createPlayer", { playerUid: shortUid, name: `Short ${tag}` }),
+  cmd("createMatch", { matchUid: lm, player1Uid: longUid, player2Uid: shortUid, targetScore: null, gameType: "portes" }),
+  cmd("finishMatch", { matchUid: lm }),
+]);
+assert.ok(longPush.body.results.every((r) => r.ok), JSON.stringify(longPush.body.results));
+const longPull = await call("/api/sync?since=0", { token });
+const longPlayer = longPull.body.users.find((u) => u.uid === longUid);
+assert.equal(longPlayer.name, longName.slice(0, 40).trim());
+step(`a ${longName.length}-character name from an older app is shortened to 40, and its match still arrives`);
+
+// --- one action the server cannot apply is refused, and the ones after it still go through
+const okAfter = randomUUID();
+const poison = await send([
+  cmd("addPastMatch", { matchUid: randomUUID(), player1Uid: p1, player2Uid: p2, startedAt: "not a time", rounds: [{ winner: 1, points: 1, gameType: "portes", durationSeconds: 60 }] }),
+  cmd("createPlayer", { playerUid: okAfter, name: `After ${tag}` }),
+]);
+assert.equal(poison.status, 200, JSON.stringify(poison.body));
+assert.equal(poison.body.results[0].ok, false);
+assert.equal(poison.body.results[1].ok, true, JSON.stringify(poison.body.results));
+step(`a broken action is refused ("${poison.body.results[0].error}") without blocking the rest`);
+
+// --- a match the server gave up on comes back when a phone that kept playing offline uploads its rounds
+async function playedOffline(withFirstRound) {
+  const em = randomUUID(), start = Date.now() - 3 * 60 * 60_000;
+  const first = [cmd("createMatch", { matchUid: em, player1Uid: p1, player2Uid: p2, targetScore: null, gameType: "portes", at: start })];
+  if (withFirstRound) {
+    first.push(cmd("logRound", { matchUid: em, roundUid: randomUUID(), winnerUid: p1, points: 1, gameType: "portes", expectedRounds: 0, at: start + 10 * 60_000 }));
+  }
+  assert.ok((await send(first)).body.results.every((r) => r.ok));
+  // The server's abandoned-match rule has run by now (it runs after every upload and download).
+  const expired = await call("/api/sync?since=0", { token });
+  const was = expired.body.matches.find((x) => x.uid === em);
+  if (withFirstRound) assert.equal(was?.status, "completed", "finished as abandoned");
+  else assert.equal(was, undefined, "deleted as abandoned");
+  // The phone, offline all along, logged another round 40 minutes after the last one.
+  const n = withFirstRound ? 1 : 0;
+  const late = await send([
+    cmd("logRound", { matchUid: em, roundUid: randomUUID(), winnerUid: p2, points: 2, gameType: "plakoto", expectedRounds: n, at: start + (n ? 50 : 40) * 60_000 }),
+  ]);
+  assert.ok(late.body.results[0].ok, JSON.stringify(late.body.results));
+  const back = (await call("/api/sync?since=0", { token })).body.matches.find((x) => x.uid === em);
+  assert.equal(back.roundsPlayed, n + 1, "the offline round counts");
+  // Hours later it is still abandoned, so it ends again, now with every round.
+  assert.equal(back.status, "completed");
+  await send([cmd("deleteMatch", { matchUid: em })]);
+}
+await playedOffline(true);
+await playedOffline(false);
+step("a match the server expired while a phone played offline takes the phone's rounds (with and without earlier rounds)");
 
 // --- old app versions are told to update
 const old = await call("/api/sync", { token, method: "POST", body: { version: 0, clientNow: Date.now(), commands: [] } });

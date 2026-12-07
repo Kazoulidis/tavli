@@ -10,7 +10,23 @@ The APK is attached to each GitHub release.
   removed in 1.3.0). The column is dropped on start; backups no longer carry `passwordIsDefault`.
 - Players added on **New match** (and from the app's sync) follow the same name rules as the Admin Panel:
   extra spaces are collapsed and names are at most 40 characters. The Android app applies the same rules
-  to new and renamed players.
+  to new and renamed players. A longer name sent by an older app is shortened to 40 characters instead
+  of being refused, so the match recorded with it still arrives.
+- Names are compared without case or accents, Greek included: "ΜΑΡΙΑ" is the same person as Μαρία
+  (before, only A–Z were matched ignoring case).
+- Offline play: when the server ends a live match as abandoned while a phone is still playing it
+  without signal, the phone's rounds now bring the match back instead of being refused. (New table
+  `expired_matches`, created on start.)
+- Sync: an action the server cannot apply is refused on its own instead of failing the whole upload,
+  which kept the phone from ever syncing again.
+- Android app: each server account has its own data, so signing in to another server no longer mixes
+  the two or sends one account's waiting actions to the other. Rounds just uploaded stay on screen when
+  the connection drops before the download that follows.
+- Sign-in safety: the wrong-password limit uses the address the reverse proxy saw (`X-Real-IP`, else the
+  last `X-Forwarded-For` entry), so a made-up header no longer gets around it. Two people using the
+  same claim invite (or the setup page) at the same moment can no longer both succeed. The page to
+  return to after signing in must be on this site, whatever characters the link hides.
+- Changing a match's details checks the target (1–99) and the playing time.
 - "Wrong username or password." is translated into Greek.
 - The privacy policy has a contact address.
 - Tests: texts that reach the translator through a variable are marked with `N_("…")` and checked for Greek.

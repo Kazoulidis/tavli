@@ -4,7 +4,8 @@ import { alias } from "drizzle-orm/sqlite-core";
 import { getDb, schema } from "@/db";
 import type { Role } from "@/db/schema";
 import { UserError } from "@/lib/action-result";
-import { expireStaleMatches } from "@/lib/match-service";
+import { expireStaleMatches, reviveExpiredMatch } from "@/lib/match-service";
+import { NAME_MAX, tidyName } from "@/lib/names";
 import {
   findOrCreatePlayer,
   opAddPastMatch,
@@ -184,12 +185,19 @@ const numOrNull = (v: unknown) => (v === null || v === undefined || v === "" ? n
 
 const MAX_PHOTO_BYTES = 600 * 1024;
 
+/** Live-match actions a phone may have recorded offline after the server gave up on the match. */
+const PLAY_ACTIONS = new Set(["logRound", "setPaused", "setNextGame", "finishMatch", "undoLastRound"]);
+
 function apply(tx: Tx, actor: ApiActor, c: Command, now: number) {
+  if (PLAY_ACTIONS.has(c.type) && typeof c.matchUid === "string" && RANK[actor.role] >= RANK.player) {
+    reviveExpiredMatch(tx, c.matchUid, now);
+  }
   switch (c.type) {
     case "createPlayer": {
       need(actor, "player");
       const uid = uidOrUndefined(c.playerUid);
-      const id = findOrCreatePlayer(tx, String(c.name ?? "").trim(), uid);
+      // Older app versions allowed longer names; shorten them rather than lose the matches that follow.
+      const id = findOrCreatePlayer(tx, tidyName(String(c.name ?? "")).slice(0, NAME_MAX).trim(), uid);
       // Same name already on the server: keep that player and remember the phone's id for them.
       const actual = tx.select({ uid: users.uid }).from(users).where(eq(users.id, id)).get()?.uid;
       if (uid && actual && actual !== uid) {
@@ -392,7 +400,8 @@ export function push(actor: ApiActor, clientNow: number, commands: Command[]) {
       continue;
     }
     // When it happened, on the server's clock; never in the future.
-    const at = Math.min(serverNow, (typeof c.at === "number" ? c.at : clientNow) + skew);
+    const recorded = (typeof c.at === "number" ? c.at : clientNow) + skew;
+    const at = Number.isFinite(recorded) ? Math.min(serverNow, recorded) : serverNow;
     let result: Result;
     try {
       db.transaction((tx) => {
@@ -401,8 +410,9 @@ export function push(actor: ApiActor, clientNow: number, commands: Command[]) {
       });
       result = { id: c.id, ok: true };
     } catch (e) {
-      if (!(e instanceof UserError)) throw e;
-      result = { id: c.id, ok: false, error: e.message };
+      // Anything unexpected is refused too, never thrown: one bad action must not block the phone's queue.
+      if (!(e instanceof UserError)) console.error(`sync: ${c.type} ${c.id} failed`, e);
+      result = { id: c.id, ok: false, error: e instanceof UserError ? e.message : "The server could not apply this action." };
       // Rejections are remembered too, so a retry gets the same answer.
       db.insert(appliedCommands).values({ id: c.id, appliedAt: serverNow, result: JSON.stringify(result) }).run();
     }

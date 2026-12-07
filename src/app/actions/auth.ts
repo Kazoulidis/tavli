@@ -11,6 +11,7 @@ import { attempt, UserError, type ActionResult } from "@/lib/action-result";
 import { createLogin, readInvite, signupsOpen } from "@/lib/accounts";
 import { markSetUp, needsSetup } from "@/lib/setup";
 import { N_ } from "@/lib/n";
+import { sameSitePath } from "@/lib/safe-path";
 
 export type LoginState = { error?: string };
 
@@ -36,8 +37,7 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
   }
 
   await startSession(user);
-  // Only paths on this site: "//host" and "/\host" would leave it.
-  redirect(/^\/(?![/\\])/.test(next) ? next : "/");
+  redirect(sameSitePath(next));
 }
 
 export async function logout() {
@@ -55,8 +55,12 @@ const newLogin = (formData: FormData) => ({
 /** /setup: the first admin of a new server. Only works while there is none. */
 export async function setupAdmin(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
   const result = await attempt(async () => {
-    if (!needsSetup()) throw new UserError("This server is already set up. Sign in instead.");
-    const user = await createLogin(newLogin(formData), "admin");
+    const notSetUp = () => {
+      if (!needsSetup()) throw new UserError("This server is already set up. Sign in instead.");
+    };
+    notSetUp();
+    // Checked again right before the admin is written, in case two people sent the form at once.
+    const user = await createLogin(newLogin(formData), "admin", null, notSetUp);
     markSetUp();
     await startSession(user);
   });

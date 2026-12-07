@@ -59,7 +59,7 @@ fun resolveChosen(repo: Repository, value: String?, newName: String): Result<Str
     if (value != NEW) return Result.success(value)
     val name = Ops.tidyName(newName)
     if (name.isEmpty()) return Result.failure(IllegalStateException(t("Type a name for the new player.")))
-    repo.data.value.players.values.firstOrNull { it.name.equals(name, ignoreCase = true) }?.let { return Result.success(it.uid) }
+    repo.data.value.players.values.firstOrNull { Ops.sameName(it.name, name) }?.let { return Result.success(it.uid) }
     val uid = repo.newId()
     repo.run(CreatePlayer(repo.newId(), uid, name))?.let { return Result.failure(IllegalStateException(it)) }
     return Result.success(uid)
