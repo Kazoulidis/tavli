@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useT } from "./i18n";
+import { chartX, hoverAt, segments } from "./chart-x";
 
 export type PairRatingPoint = {
   /** Both players' overall Elo right after this match. */
@@ -14,13 +15,14 @@ export type PairRatingPoint = {
 
 const H = 200;
 const PAD = { top: 12, right: 12, bottom: 22, left: 40 };
+const TIP = 190;
 
 /**
  * Two players' overall Elo across the matches they played against each other:
  * where both stood before their first meeting, then after each one. Blue is
  * the player on the left of the page, orange the one on the right; the legend
  * names them, so colour never carries identity alone. Hover or tap a match
- * for both ratings.
+ * for both ratings. Like RatingChart, it fills its box from the first paint (chart-x.ts).
  */
 export function PairRatingChart({
   nameA,
@@ -37,16 +39,8 @@ export function PairRatingChart({
 }) {
   const t = useT();
   const box = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(600);
-  const [hover, setHover] = useState<number | null>(null);
-
-  useEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    const ro = new ResizeObserver(([e]) => setWidth(Math.max(240, e.contentRect.width)));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
+  const plot = useRef<SVGSVGElement>(null);
+  const [tip, setTip] = useState<{ i: number; left: number } | null>(null);
 
   const seriesA = [startA, ...points.map((p) => p.a)];
   const seriesB = [startB, ...points.map((p) => p.b)];
@@ -54,24 +48,24 @@ export function PairRatingChart({
   const lo = Math.floor((Math.min(...all) - 10) / 50) * 50;
   const hi = Math.ceil((Math.max(...all) + 10) / 50) * 50;
   const n = seriesA.length;
-  const plotW = width - PAD.left - PAD.right;
   const plotH = H - PAD.top - PAD.bottom;
-  const x = (i: number) => PAD.left + (n > 1 ? (i / (n - 1)) * plotW : plotW / 2);
+  const x = (i: number) => chartX(i, n);
   const y = (v: number) => PAD.top + (1 - (v - lo) / (hi - lo)) * plotH;
   const step = hi - lo > 300 ? 100 : 50;
   const ticks: number[] = [];
   for (let v = lo; v <= hi; v += step) ticks.push(v);
-  const path = (s: number[]) => s.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  const line = (s: number[], color: string) =>
+    segments(s).map(([a, b]) => (
+      <line key={a} x1={x(a)} y1={y(s[a])} x2={x(b)} y2={y(s[b])} stroke={color} strokeWidth={2} strokeLinecap="round" />
+    ));
 
   function pick(clientX: number) {
-    const rect = box.current!.getBoundingClientRect();
-    const i = Math.round(((clientX - rect.left - PAD.left) / plotW) * (n - 1));
-    setHover(i >= 1 && i < n ? i : null);
+    setTip(hoverAt(clientX, box.current!, plot.current!, n, TIP));
   }
 
+  const hover = tip?.i ?? null;
   const shown = hover ?? n - 1;
   const h = hover !== null ? points[hover - 1] : null;
-  const tipLeft = hover !== null ? Math.min(Math.max(x(hover) - 95, 0), width - 190) : 0;
 
   return (
     <div>
@@ -91,34 +85,35 @@ export function PairRatingChart({
       <div
         ref={box}
         className="relative select-none"
+        style={{ paddingLeft: PAD.left, paddingRight: PAD.right }}
         onPointerMove={(e) => pick(e.clientX)}
         onPointerDown={(e) => pick(e.clientX)}
-        onPointerLeave={() => setHover(null)}
+        onPointerLeave={() => setTip(null)}
       >
-        <svg width={width} height={H} role="img" aria-label={t("Elo of {0} and {1} over their {2} matches", nameA, nameB, points.length)} className="block">
+        <svg ref={plot} width="100%" height={H} role="img" aria-label={t("Elo of {0} and {1} over their {2} matches", nameA, nameB, points.length)} className="block overflow-visible">
           {ticks.map((t) => (
             <g key={t}>
-              <line x1={PAD.left} x2={width - PAD.right} y1={y(t)} y2={y(t)} stroke="var(--line)" strokeWidth={1} />
-              <text x={PAD.left - 6} y={y(t)} dy="0.32em" textAnchor="end" fontSize={11} fill="var(--muted)" className="tabular-nums">
+              <line x1={0} x2="100%" y1={y(t)} y2={y(t)} stroke="var(--line)" strokeWidth={1} />
+              <text x={-6} y={y(t)} dy="0.32em" textAnchor="end" fontSize={11} fill="var(--muted)" className="tabular-nums">
                 {t}
               </text>
             </g>
           ))}
-          <text x={PAD.left} y={H - 6} fontSize={11} fill="var(--muted)">{t("Before")}</text>
-          <text x={width - PAD.right} y={H - 6} fontSize={11} fill="var(--muted)" textAnchor="end">
+          <text x={0} y={H - 6} fontSize={11} fill="var(--muted)">{t("Before")}</text>
+          <text x="100%" y={H - 6} fontSize={11} fill="var(--muted)" textAnchor="end">
             {points.length} {points.length === 1 ? "match" : "matches"}
           </text>
           {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={PAD.top} y2={H - PAD.bottom} stroke="var(--muted)" strokeWidth={1} />}
-          <path d={path(seriesB)} fill="none" stroke="var(--series-b)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-          <path d={path(seriesA)} fill="none" stroke="var(--series-a)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+          {line(seriesB, "var(--series-b)")}
+          {line(seriesA, "var(--series-a)")}
           {/* A ring in the surface colour keeps the two dots apart where the lines meet. */}
           <circle cx={x(shown)} cy={y(seriesB[shown])} r={hover !== null ? 5 : 4} fill="var(--series-b)" stroke="var(--surface)" strokeWidth={2} />
           <circle cx={x(shown)} cy={y(seriesA[shown])} r={hover !== null ? 5 : 4} fill="var(--series-a)" stroke="var(--surface)" strokeWidth={2} />
         </svg>
-        {h && hover !== null && (
+        {h && tip && (
           <div
-            className="pointer-events-none absolute top-0 w-[190px] rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs shadow-sm"
-            style={{ left: tipLeft }}
+            className="pointer-events-none absolute top-0 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs shadow-sm"
+            style={{ left: tip.left, width: TIP }}
           >
             <div className="text-muted">
               {t("Match {0}", hover)} · {h.score} · {h.date}

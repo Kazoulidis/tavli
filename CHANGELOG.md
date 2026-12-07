@@ -4,6 +4,12 @@ Versions follow `MAJOR.MINOR.PATCH`. The server image is tagged with the same nu
 `ghcr.io/kazoulidis/tavli` (`:1.3.3`, `:1.3`, `:latest`), and the Android app's `versionName` matches it.
 The APK is attached to each GitHub release.
 
+## Unreleased
+
+- The Elo charts (player profile and Head-to-Head) fill their card from the first paint. Before, they were
+  drawn 600 pixels wide until the page's script had measured the card, so a slow phone, or a page still
+  loading, showed a half-width chart.
+
 ## 1.3.3 — 2026-12-07
 
 Server and Android app (1.3.3, versionCode 7). The server adds the `expired_matches` table on start; no other
