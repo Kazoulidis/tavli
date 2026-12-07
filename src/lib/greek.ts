@@ -620,7 +620,9 @@ export const GREEK: Record<string, string> = {
   "Remove this photo?": "Αφαίρεση της φωτογραφίας;",
   "← Head-to-Head": "← Αντίπαλοι",
   "Expected score by Elo:": "Αναμενόμενο σκορ με το Elo:",
-  "{0} is on a {1}-match winning run in this matchup": "Ο {0} έχει {1} συνεχόμενες νίκες σε αυτή τη μονομαχία",
+  // No article before the name: "Ο"/"Η" would need to know whether the player is a man or a woman.
+  "{0} is on a {1}-match winning run in this matchup": "{0}: {1} συνεχόμενες νίκες σε αυτή τη μονομαχία",
+  "{0} won the last match in this matchup": "{0}: νίκη στον τελευταίο αγώνα αυτής της μονομαχίας",
   // Shown through t(variable): form confirmations and the language of the error list.
   "Rebuilt.": "Έγινε.",
   "Too many wrong passwords. Try again in 1 minute.": "Πολλοί λάθος κωδικοί. Δοκίμασε ξανά σε 1 λεπτό.",

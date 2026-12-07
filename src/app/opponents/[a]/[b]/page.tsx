@@ -72,7 +72,7 @@ export default async function PairPage({ params }: PageProps<"/opponents/[a]/[b]
           b: s.playerBGammons,
           aSub: pct(s.playerAGammons, s.playerARoundsWon),
           bSub: pct(s.playerBGammons, s.playerBRoundsWon),
-          note: "share of round wins",
+          note: t("share of round wins"),
         },
         {
           label: t("Backgammons"),
@@ -80,7 +80,7 @@ export default async function PairPage({ params }: PageProps<"/opponents/[a]/[b]
           b: s.playerBBackgammons,
           aSub: pct(s.playerABackgammons, s.playerARoundsWon),
           bSub: pct(s.playerBBackgammons, s.playerBRoundsWon),
-          note: "share of round wins",
+          note: t("share of round wins"),
         },
         {
           label: t("Best streak"),
@@ -137,7 +137,9 @@ export default async function PairPage({ params }: PageProps<"/opponents/[a]/[b]
         </p>
         {holder && s && (
           <p className="mt-1 text-center text-sm font-semibold text-felt">
-            {t("{0} is on a {1}-match winning run in this matchup", holder, s.currentStreak)}
+            {s.currentStreak === 1
+              ? t("{0} won the last match in this matchup", holder)
+              : t("{0} is on a {1}-match winning run in this matchup", holder, s.currentStreak)}
           </p>
         )}
       </div>

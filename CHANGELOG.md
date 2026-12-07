@@ -9,6 +9,9 @@ The APK is attached to each GitHub release.
 - The Elo charts (player profile and Head-to-Head) fill their card from the first paint. Before, they were
   drawn 600 pixels wide until the page's script had measured the card, so a slow phone, or a page still
   loading, showed a half-width chart.
+- Greek: the charts' "N matches" label, the Head-to-Head "share of round wins" notes and the winning-run
+  line are translated. The winning-run line no longer puts "Ο" before every name, and a one-match run
+  reads as "won the last match".
 
 ## 1.3.3 — 2026-12-07
 

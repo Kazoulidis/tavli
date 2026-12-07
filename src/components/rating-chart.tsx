@@ -74,7 +74,7 @@ export function RatingChart({ points, start }: { points: RatingPoint[]; start: n
         )}
         <text x={0} y={H - 6} fontSize={11} fill="var(--muted)">{t("Start")}</text>
         <text x="100%" y={H - 6} fontSize={11} fill="var(--muted)" textAnchor="end">
-          {plural(points.length)}
+          {t.plural(points.length, "match", "matches")}
         </text>
         {segments(values).map(([a, b]) => (
           <line key={a} x1={x(a)} y1={y(values[a])} x2={x(b)} y2={y(values[b])} stroke="var(--felt)" strokeWidth={2} strokeLinecap="round" />
@@ -106,5 +106,3 @@ export function RatingChart({ points, start }: { points: RatingPoint[]; start: n
     </div>
   );
 }
-
-const plural = (n: number) => `${n} ${n === 1 ? "match" : "matches"}`;

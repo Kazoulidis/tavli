@@ -101,7 +101,7 @@ export function PairRatingChart({
           ))}
           <text x={0} y={H - 6} fontSize={11} fill="var(--muted)">{t("Before")}</text>
           <text x="100%" y={H - 6} fontSize={11} fill="var(--muted)" textAnchor="end">
-            {points.length} {points.length === 1 ? "match" : "matches"}
+            {t.plural(points.length, "match", "matches")}
           </text>
           {hover !== null && <line x1={x(hover)} x2={x(hover)} y1={PAD.top} y2={H - PAD.bottom} stroke="var(--muted)" strokeWidth={1} />}
           {line(seriesB, "var(--series-b)")}
