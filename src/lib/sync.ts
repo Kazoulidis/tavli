@@ -126,10 +126,15 @@ function roundRows(where?: ReturnType<typeof inArray>) {
     }));
 }
 
+/** The newest change's number: what a phone that has everything holds as its cursor. */
+export function changeCursor() {
+  return getDb().select({ n: max(changeLog.seq) }).from(changeLog).get()?.n ?? 0;
+}
+
 export function pull(since: number) {
   expireStaleMatches();
   const db = getDb();
-  const cursor = db.select({ n: max(changeLog.seq) }).from(changeLog).get()?.n ?? 0;
+  const cursor = changeCursor();
   // A cursor ahead of the server means the server's data was replaced (restored
   // or rebuilt): start over with a full copy.
   const full = since <= 0 || since > cursor;

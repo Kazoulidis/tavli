@@ -210,6 +210,10 @@ private fun MainShell(repo: Repository) {
     LaunchedEffect(link) {
         if (link != null && route != "server") nav.navigate("server") { launchSingleTop = true }
     }
+    val matchLink by repo.matchLink.collectAsStateWithLifecycle()
+    LaunchedEffect(matchLink) {
+        matchLink?.let { nav.navigate("match/$it") { popUpTo("home"); launchSingleTop = true }; repo.clearMatchLink() }
+    }
     LaunchedEffect(notice) {
         notice?.let { snackbar.showSnackbar(t(it), withDismissAction = true); repo.clearNotice() }
     }
@@ -288,7 +292,7 @@ private fun RowScope.TabButton(tab: Tab, selected: Boolean, onPick: (String) -> 
         // Shrinks to fit on a narrow phone with large text ("Head-to-Head", "Αντίπαλοι").
         BasicText(
             t(tab.label),
-            style = LocalTextStyle.current.merge(TextStyle(color = color, fontSize = 11.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)),
+            style = LocalTextStyle.current.merge(TextStyle(color = color, fontSize = 11.sp, lineHeight = 16.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)),
             maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
             autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 11.sp, stepSize = 0.5.sp),
         )
@@ -317,6 +321,7 @@ private fun Routes(nav: NavHostController, repo: Repository, isAdmin: Boolean) {
         composable("h2h") { HeadToHeadScreen(repo, open) }
         composable("calendar") { CalendarScreen(repo, open) }
         composable("settings") { SettingsScreen(repo, open) }
+        composable("alerts") { AlertsScreen(repo) }
         composable("server") { ConnectScreen(repo) { nav.popBackStack("home", inclusive = false) } }
         composable("admin") {
             if (isAdmin) AdminScreen(repo) { repo.setAdminTab(false); nav.navigate("home") { popUpTo("home"); launchSingleTop = true } }

@@ -7,11 +7,14 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import app.tavliscore.TavliApp
 import app.tavliscore.domain.DomainException
 import app.tavliscore.domain.History
+import app.tavliscore.domain.LiveAlerts
 import app.tavliscore.domain.LocalChange
 import app.tavliscore.domain.TimeRange
 import app.tavliscore.domain.Ops
+import app.tavliscore.live.LiveWatchService
 import app.tavliscore.model.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
@@ -33,6 +36,12 @@ sealed interface SyncStatus {
     /** The server no longer accepts this phone's sign-in (password changed, login removed). */
     data object SignedOut : SyncStatus
 }
+
+/** Links to a match, used by notifications. */
+const val MATCH_LINK = "tavliscore://match/"
+
+private const val POLL_MS = 30_000L
+private const val RETRY_MS = 20_000L
 
 /**
  * The single place screens read data from and send actions to. Works the same
@@ -149,6 +158,13 @@ class Repository(private val context: Context) {
     fun setTools(on: Boolean) = updateSettings { it.copy(tools = on) }
     fun setDark(on: Boolean?) = updateSettings { it.copy(dark = on) }
     fun setLanguage(code: String?) = updateSettings { it.copy(language = code) }
+    fun setAlerts(f: (LiveAlerts) -> LiveAlerts) = updateSettings { it.copy(alerts = f(it.alerts)) }
+    /** Looks again at what to notify about, after the user allowed notifications. */
+    fun refreshAlerts() {
+        val tavli = context.applicationContext as? TavliApp ?: return
+        scope.launch { tavli.notifier.update(_data.value, _settings.value) }
+        LiveWatchService.update(tavli)
+    }
     fun setAdminTab(on: Boolean) = updateSettings { it.copy(adminTab = on) }
 
     fun useOffline() {
@@ -192,6 +208,20 @@ class Repository(private val context: Context) {
     }
 
     fun clearConnectLink() { _connectLink.value = null }
+
+    /** A match to show, from a tapped notification. */
+    private val _matchLink = MutableStateFlow<String?>(null)
+    val matchLink: StateFlow<String?> = _matchLink.asStateFlow()
+
+    /** Reads tavliscore://match/<uid>; returns false for anything else. */
+    fun offerMatchLink(link: String?): Boolean {
+        val uid = link?.takeIf { it.startsWith(MATCH_LINK) }?.removePrefix(MATCH_LINK) ?: return false
+        if (!uid.matches(Regex("[A-Za-z0-9-]+"))) return false
+        _matchLink.value = uid
+        return true
+    }
+
+    fun clearMatchLink() { _matchLink.value = null }
 
     fun signOutAndForget() {
         flush() // so no queued write recreates the file deleted next
@@ -358,6 +388,33 @@ class Repository(private val context: Context) {
         WorkManager.getInstance(context).enqueueUniqueWork("tavli-sync", ExistingWorkPolicy.KEEP, work)
     }
 
+    /**
+     * Waits until the server has something new, then downloads it. Returns how long to wait before the next
+     * call (0 = straight away), or null when there is no point in going on (offline mode, signed out).
+     */
+    suspend fun followServer(): Long? = withContext(Dispatchers.IO) {
+        val account = _settings.value.server?.takeIf { mode == Mode.server } ?: return@withContext null
+        val cursor = synchronized(writeLock) { store.cursor }
+        try {
+            val latest = runInterruptible { Api(account.url, account.token).waitForChange(cursor) }
+            if (latest == cursor || sync()) 0 else RETRY_MS
+        } catch (e: ApiException) {
+            when (e.status) {
+                // Signed out, unless the user signed in again meanwhile and this was the old sign-in's answer.
+                401 -> if (stillUsing(account)) { _status.value = SyncStatus.SignedOut; null } else 0
+                // An older server cannot say when something changes, so look every half minute.
+                404 -> { sync(); POLL_MS }
+                else -> RETRY_MS
+            }
+        } catch (e: IOException) {
+            RETRY_MS
+        }
+    }
+
+    /** False once the user has signed out, in again, or switched mode: answers meant for [account] no longer apply. */
+    private fun stillUsing(account: ServerAccount) =
+        mode == Mode.server && _settings.value.server.let { it?.token == account.token && it.url == account.url }
+
     /** Upload queued actions, then download changes. Returns true if fully synced. */
     suspend fun sync(): Boolean = withContext(Dispatchers.IO) {
         val account = _settings.value.server ?: return@withContext false
@@ -376,6 +433,7 @@ class Repository(private val context: Context) {
                     val done = results.map { it.id }.toSet()
                     val accepted = results.filter { it.ok }.map { it.id }.toSet()
                     synchronized(writeLock) {
+                        if (!stillUsing(account)) return@withContext false
                         // Accepted actions stay on screen until the download below brings them back from the server.
                         store = store.copy(
                             pending = store.pending.filter { it.id !in done },
@@ -387,6 +445,7 @@ class Repository(private val context: Context) {
                 val since = synchronized(writeLock) { store.cursor }
                 val pull = api.pull(since)
                 synchronized(writeLock) {
+                    if (!stillUsing(account)) return@withContext false
                     store = store.copy(server = merge(store.server, pull), sent = emptyList(), cursor = pull.cursor, lastSyncAt = System.currentTimeMillis())
                     save()
                     // Role changes on the server take effect here too.
@@ -397,7 +456,7 @@ class Repository(private val context: Context) {
                 _status.value = if (store.pending.isEmpty()) SyncStatus.Idle else SyncStatus.Offline(store.pending.size)
                 true
             } catch (e: ApiException) {
-                _status.value = if (e.status == 401) SyncStatus.SignedOut else SyncStatus.Failed(e.message ?: "Sync failed.")
+                if (stillUsing(account)) _status.value = if (e.status == 401) SyncStatus.SignedOut else SyncStatus.Failed(e.message ?: "Sync failed.")
                 false
             } catch (e: IOException) {
                 _status.value = SyncStatus.Offline(store.pending.size)

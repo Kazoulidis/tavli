@@ -93,6 +93,8 @@ fun PlayerPicker(players: List<app.tavliscore.model.Player>, value: String?, exc
 fun PairScreen(repo: Repository, x: String, y: String, open: (String) -> Unit) {
     val data by repo.data.collectAsStateWithLifecycle()
     val s = rememberComputed(data, x, y) { Stats.pair(data, x, y) }
+    val settings by repo.settings.collectAsStateWithLifecycle()
+    val alerts = settings.alerts
     val px = data.players[x]; val py = data.players[y]
     if (px == null || py == null) {
         Page { EmptyCard(t("These players no longer exist.")) }
@@ -127,7 +129,10 @@ fun PairScreen(repo: Repository, x: String, y: String, open: (String) -> Unit) {
                     Avatar(repo, a, 56.dp); Text(a.name, fontWeight = FontWeight.Bold, color = T.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Muted("Elo ${Elo.text(eloA)}")
                 }
-                Text("${s?.aMatchWins ?: 0} – ${s?.bMatchWins ?: 0}", fontSize = 36.sp, fontWeight = FontWeight.Black, color = T.ink)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("${s?.aMatchWins ?: 0} – ${s?.bMatchWins ?: 0}", fontSize = 36.sp, fontWeight = FontWeight.Black, color = T.ink)
+                    AlertBell(repo, alerts.follows(x, y), alerts.everyMatch, open) { it, on -> it.withPair(x, y, on) }
+                }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Avatar(repo, b, 56.dp); Text(b.name, fontWeight = FontWeight.Bold, color = T.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Muted("Elo ${Elo.text(eloB)}")
@@ -198,7 +203,7 @@ private fun TapeRow(label: String, a: String, aSub: String?, b: String, bSub: St
             Text(a, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = T.ink)
             if (aSub != null) Muted(aSub)
         }
-        Column(Modifier.width(140.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.width(140.dp).padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(label.caps(), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = T.muted, textAlign = TextAlign.Center)
             Muted(note, size = 11, align = TextAlign.Center)
         }

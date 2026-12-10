@@ -11,6 +11,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.tavliscore.domain.LiveAlerts
 import app.tavliscore.domain.t
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -52,6 +53,7 @@ class ScreenshotTest {
         repo.setDark(dark)
         repo.setLanguage(if (greek) "el" else "en")
         repo.setSound(false)
+        repo.setAlerts { LiveAlerts() }
         RuntimeEnvironment.setFontScale(fontScale)
         scenario = ActivityScenario.launch(MainActivity::class.java)
         // Robolectric starts outside touch mode, so Compose acts as on a keyboard: tapped items keep a
@@ -94,7 +96,15 @@ class ScreenshotTest {
         tap(t("Matches")); shot("5-history")
         compose.onNodeWithContentDescription(t("Settings")).performClick()
         shot("6-settings")
+        app.repository.setAlerts { LiveAlerts(on = true, all = false).withPair(uid("Nikos"), uid("Maria"), true) }
+        tap(t("Choose matches")); shot("7-notifications")
+        compose.onNode(hasText(t("Add rivalry")) and hasClickAction()).performScrollTo()
+        shot("8-notifications-rivalries")
+        app.repository.setAlerts { LiveAlerts() }
     }
+
+    private val app get() = ApplicationProvider.getApplicationContext<TavliApp>()
+    private fun uid(name: String) = app.repository.data.value.players.values.first { it.name == name }.uid
 
     @Test fun light() { open("light"); tour() }
 

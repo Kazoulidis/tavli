@@ -1,8 +1,27 @@
 # Changelog
 
 Versions follow `MAJOR.MINOR.PATCH`. The server image is tagged with the same number on
-`ghcr.io/kazoulidis/tavli` (`:1.3.4`, `:1.3`, `:latest`), and the Android app's `versionName` matches it.
+`ghcr.io/kazoulidis/tavli` (`:1.4.0`, `:1.4`, `:latest`), and the Android app's `versionName` matches it.
 The APK is attached to each GitHub release.
+
+## 1.4.0 — 2026-12-10
+
+Server and Android app (1.4.0, versionCode 9). Update both: with an older server, the app's notifications are up to half a minute
+behind while the app is closed.
+
+- **Live match notifications** in the Android app, off until switched on under **Settings → Notifications**.
+  While a match is on, a notification shows the score, a running match clock (stopped while paused), the
+  round and game, the target, the last round and the head-to-head record. It follows every change and ends
+  with the result; tapping it opens the match. On Android 16 it asks to be shown as a Live Update.
+- Choose **every match**, or any mix of **your own matches**, **people** and **rivalries**. The bell on a
+  player's or a Head-to-Head page does the same.
+- Connected to a server, a small background service hears about matches other people score, also with the
+  app closed. Android requires a "Waiting for matches" notification for it; a button leads to the switch
+  that hides it. The server adds `GET /api/sync/wait`, which answers as soon as something changes.
+- Text in the app sits closer together: small text had the line spacing of large text, and with large text
+  the W/L boxes cut their letters off.
+- A sync still running while you sign in to another account no longer mixes the two accounts' data.
+- Greek: the rename dialog's title is translated.
 
 ## 1.3.4 — 2026-12-07
 

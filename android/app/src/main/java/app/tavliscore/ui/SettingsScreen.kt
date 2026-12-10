@@ -137,6 +137,8 @@ fun SettingsScreen(repo: Repository, open: (String) -> Unit) {
             }
         }
 
+        AlertsCard(repo, open)
+
         SectionTitle(t("Backup"))
         TCard(Modifier.fillMaxWidth()) {
             Muted(
@@ -196,7 +198,7 @@ fun SettingsScreen(repo: Repository, open: (String) -> Unit) {
 }
 
 @Composable
-private fun Toggle(label: String, value: Boolean, onChange: (Boolean) -> Unit) {
+fun Toggle(label: String, value: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), color = T.ink, fontSize = 15.sp)
         Switch(value, onChange, colors = tavliSwitchColors())
@@ -257,7 +259,7 @@ private fun PlayerManagement(repo: Repository, data: app.tavliscore.model.TavliD
         var name by remember(p.uid) { mutableStateOf(p.name) }
         AlertDialog(
             onDismissRequest = { renaming = null },
-            title = { Text("Rename ${p.name}") },
+            title = { Text(t("Rename {0}", p.name)) },
             text = { OutlinedTextField(name, { name = it }, singleLine = true) },
             confirmButton = { TextButton({ error = repo.run(RenamePlayer(repo.newId(), p.uid, name)); renaming = null }) { Text(t("Save")) } },
             dismissButton = { TextButton({ renaming = null }) { Text(t("Cancel")) } },

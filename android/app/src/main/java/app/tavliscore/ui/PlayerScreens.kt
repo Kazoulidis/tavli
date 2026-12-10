@@ -92,6 +92,8 @@ fun TileGrid(items: List<Triple<String, String, String?>>, columns: Int = 3) {
 fun PlayerScreen(repo: Repository, uid: String, open: (String) -> Unit) {
     val data by repo.data.collectAsStateWithLifecycle()
     val range by repo.range.collectAsStateWithLifecycle()
+    val settings by repo.settings.collectAsStateWithLifecycle()
+    val alerts = settings.alerts
     val since = range.start()
     val s = rememberComputed(data, uid, range) { Stats.player(data, uid, since) }
     if (s == null) {
@@ -124,6 +126,7 @@ fun PlayerScreen(repo: Repository, uid: String, open: (String) -> Unit) {
                 Muted(if (s.matchesPlayed > 0) plural(s.matchesPlayed, "match", "matches") + " · " + t("last played {0}", formatDate(s.lastPlayedAt)) else t("No finished matches yet"))
                 if (repo.actor.canPlay) PhotoButtons(repo, uid, s.player.avatarVersion != null)
             }
+            AlertBell(repo, alerts.follows(uid), alerts.everyMatch, open) { it, on -> it.withPlayer(uid, on) }
         }
         // The last 10 results in ten equal slots across the page, like the Players cards.
         if (s.form.isNotEmpty()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {

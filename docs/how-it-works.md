@@ -3,6 +3,7 @@
 The details behind the short feature list in the [README](../README.md).
 
 - [Live match tracker](#live-match-tracker)
+- [Live match notifications](#live-match-notifications)
 - [Match history and calendar](#match-history-and-calendar)
 - [Player stats](#player-stats)
 - [Elo rating](#elo-rating)
@@ -31,6 +32,21 @@ The details behind the short feature list in the [README](../README.md).
   - The same happens to a match left paused for over 12 hours.
   - A match abandoned before its first round is deleted.
 - Only finished matches count in stats, so a match in progress never skews them.
+
+## Live match notifications
+
+The Android app can show a notification for each live match: score, match clock, round, target and
+head-to-head record. Switch it on under **Settings → Notifications**, for every match or for chosen people
+and rivalries.
+
+- The clock is Android's own, so it ticks without the app. The rest changes with the data.
+- Offline, the notifications follow matches scored on that phone.
+- Connected, a foreground service keeps one request to `GET /api/sync/wait` open. The server answers as soon
+  as something changes, or after 45 seconds, and the phone then syncs and asks again. There is no push
+  service in between. Android shows a "Waiting for matches" notification while it runs; a button
+  in the app's notification settings leads to the switch that hides it.
+- If Android stops the service, a check every 15 minutes looks for matches and tries to start it again.
+- A sleeping phone may hear late unless the app is allowed unrestricted battery use.
 
 ## Match history and calendar
 

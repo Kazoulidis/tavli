@@ -1,5 +1,6 @@
 package app.tavliscore.data
 
+import app.tavliscore.domain.LiveAlerts
 import app.tavliscore.domain.LocalChange
 import app.tavliscore.model.Command
 import app.tavliscore.model.Player
@@ -35,6 +36,8 @@ data class Settings(
     val language: String? = null,
     /** The Admin tab, for admins only, unlocked by tapping Home 7 times. */
     val adminTab: Boolean = false,
+    /** Which live matches get a notification. */
+    val alerts: LiveAlerts = LiveAlerts(),
 )
 
 /**

@@ -140,7 +140,7 @@ fun ResultPill(r: MatchResult, modifier: Modifier = Modifier.width(22.dp)) {
         MatchResult.D -> T.surface2 to T.muted
     }
     Box(modifier.height(22.dp).clip(RoundedCornerShape(6.dp)).background(bg), contentAlignment = Alignment.Center) {
-        Text(r.name, color = fg, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Text(r.name, color = fg, fontSize = 11.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -179,7 +179,7 @@ fun ChoiceChip(text: String, selected: Boolean, modifier: Modifier = Modifier, s
         // Shrinks rather than cuts off when the chip is narrow: large text, a 360 dp phone, longer Greek words.
         BasicText(
             text,
-            style = LocalTextStyle.current.merge(TextStyle(fontWeight = FontWeight.Bold, fontSize = 14.sp, color = if (selected) T.felt else T.ink)),
+            style = LocalTextStyle.current.merge(TextStyle(fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 20.sp, color = if (selected) T.felt else T.ink)),
             maxLines = 1, overflow = TextOverflow.Ellipsis,
             autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 14.sp, stepSize = 0.5.sp),
         )

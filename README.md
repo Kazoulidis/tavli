@@ -121,6 +121,9 @@ and open it on the phone. It has the same pages and live scoring as the website,
   app** and scan the QR code. The app keeps a copy of the data, saves every action at once, and uploads it
   when there is a connection.
 
+**Live match notifications** (Settings → Notifications) show the score and a running clock while a match is
+on: every match, or only the people and rivalries you choose.
+
 To move offline matches to a server, connect and use **Admin Panel → Copy offline matches to this server**.
 Or export a backup and use **Merge a backup** on the website.
 

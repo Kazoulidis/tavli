@@ -152,6 +152,18 @@ await playedOffline(true);
 await playedOffline(false);
 step("a match the server expired while a phone played offline takes the phone's rounds (with and without earlier rounds)");
 
+// --- waiting for changes
+assert.equal((await call("/api/sync/wait?since=0")).status, 401);
+const here = (await call("/api/sync?since=0", { token })).body.cursor;
+assert.equal((await call(`/api/sync/wait?since=${here - 1}`, { token })).body.cursor, here, "answers at once when there is news");
+const started = Date.now();
+const waiting = call(`/api/sync/wait?since=${here}`, { token });
+await new Promise((r) => setTimeout(r, 1500));
+await call("/api/sync", { token, method: "POST", body: { version: 1, clientNow: Date.now(), commands: [cmd("createPlayer", { playerUid: randomUUID(), name: `Wait ${tag}` })] } });
+assert.ok((await waiting).body.cursor > here);
+assert.ok(Date.now() - started < 10_000, "answers soon after a change");
+step("a waiting phone hears of a change at once");
+
 // --- old app versions are told to update
 const old = await call("/api/sync", { token, method: "POST", body: { version: 0, clientNow: Date.now(), commands: [] } });
 assert.equal(old.status, 409);

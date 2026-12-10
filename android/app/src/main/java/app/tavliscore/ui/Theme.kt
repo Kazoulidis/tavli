@@ -1,7 +1,9 @@
 package app.tavliscore.ui
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Typography
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -53,7 +55,11 @@ fun TavliTheme(dark: Boolean, content: @Composable () -> Unit) {
         secondaryContainer = c.feltSoft, onSecondaryContainer = c.felt,
     )
     androidx.compose.runtime.CompositionLocalProvider(LocalTavli provides c) {
-        MaterialTheme(colorScheme = scheme, typography = TavliType, content = content)
+        MaterialTheme(colorScheme = scheme, typography = TavliType) {
+            // Lines as tall as their own text needs; Material's fixed 24sp left gaps in small text. Set here and
+            // not in TavliType, because text field labels animate between styles and cannot mix em with sp.
+            ProvideTextStyle(TavliType.bodyLarge.copy(lineHeight = 1.4.em), content)
+        }
     }
 }
 

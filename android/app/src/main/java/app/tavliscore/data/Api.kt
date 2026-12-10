@@ -99,6 +99,17 @@ class Api(baseUrl: String, private val token: String? = null) {
     fun pull(since: Long): PullResponse =
         call(request("/api/sync?since=$since").get().build()) { AppJson.decodeFromString(PullResponse.serializer(), it) }
 
+    /**
+     * Waits on the server until something has changed since [since], or about 45 seconds. Returns the server's
+     * cursor, the same one when nothing has. Servers before 1.4 do not have it (404).
+     */
+    fun waitForChange(since: Long): Long {
+        waitClient.newCall(request("/api/sync/wait?since=$since").get().build()).execute().use { res ->
+            if (!res.isSuccessful) throw ApiException("Server error ${res.code}.", res.code)
+            return AppJson.parseToJsonElement(res.body.string()).jsonObject.getValue("cursor").jsonPrimitive.long
+        }
+    }
+
     fun push(commands: List<Command>, clientNow: Long): List<SyncResult> {
         val payload = buildJsonObject {
             put("version", SYNC_VERSION)
@@ -158,6 +169,9 @@ class Api(baseUrl: String, private val token: String? = null) {
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
             .build()
+
+        /** The server holds a wait for 45 seconds, so reading may take longer than usual. */
+        private val waitClient = client.newBuilder().readTimeout(75, TimeUnit.SECONDS).build()
 
         /** "tavli.example.com" → "https://tavli.example.com"; trailing slashes dropped. */
         fun normalizeUrl(input: String): String {
