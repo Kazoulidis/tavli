@@ -1,10 +1,10 @@
 package app.tavliscore.ui
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import android.os.PowerManager
 import android.provider.Settings as PhoneSettings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -27,10 +28,8 @@ import app.tavliscore.data.Repository
 import app.tavliscore.domain.LiveAlerts
 import app.tavliscore.domain.Stats
 import app.tavliscore.domain.t
-import app.tavliscore.live.WAIT_CHANNEL
 import app.tavliscore.live.canNotify
-import app.tavliscore.live.createWaitChannel
-import app.tavliscore.live.waitHidden
+import app.tavliscore.live.mayRunInBackground
 import app.tavliscore.model.PLAYER_ROLES
 
 /** Changes the choices; when that switches notifications on, asks Android for permission first if it has to. */
@@ -39,13 +38,17 @@ private fun rememberAlertsEditor(repo: Repository, onRefused: () -> Unit = {}): 
     val context = LocalContext.current
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         // The choice is already saved; a match may be on right now.
-        if (granted) repo.refreshAlerts() else onRefused()
+        if (granted) {
+            repo.refreshAlerts()
+            askToRunInBackground(context, repo)
+        } else onRefused()
     }
     return { change ->
         val wasOn = repo.settings.value.alerts.on
         repo.setAlerts(change)
         val turnedOn = !wasOn && repo.settings.value.alerts.on
         if (turnedOn && Build.VERSION.SDK_INT >= 33 && !canNotify(context)) ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+        else if (turnedOn) askToRunInBackground(context, repo)
     }
 }
 
@@ -58,11 +61,15 @@ private fun rememberOnResume(check: (Context) -> Boolean): Boolean {
     return value
 }
 
-private fun openPhoneSettings(context: Context, action: String, forApp: Boolean, channel: String? = null) {
-    val intent = Intent(action)
-    if (forApp) intent.putExtra(PhoneSettings.EXTRA_APP_PACKAGE, context.packageName)
-    if (channel != null) intent.putExtra(PhoneSettings.EXTRA_CHANNEL_ID, channel)
-    runCatching { context.startActivity(intent) }
+private fun open(context: Context, intent: Intent) = runCatching { context.startActivity(intent) }
+
+/** Android's own question, answered with one tap. Offline nothing has to run while the app is closed. */
+@SuppressLint("BatteryLife") // Google Play's rule; the app is not on it, and has no push service to use instead
+private fun askToRunInBackground(context: Context, repo: Repository) {
+    if (repo.settings.value.mode != Mode.server || mayRunInBackground(context)) return
+    open(context, Intent(PhoneSettings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, "package:${context.packageName}".toUri()))
+        // A phone without that question has the list.
+        .onFailure { open(context, Intent(PhoneSettings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
 }
 
 /** The bell on a player's or a pair's page. */
@@ -83,8 +90,16 @@ private fun NotAllowed() {
     Spacer(Modifier.height(8.dp))
     ErrorText(t("The phone is not letting the app show notifications."))
     SecondaryButton(t("Open the phone's settings"), Modifier.fillMaxWidth().padding(top = 6.dp)) {
-        openPhoneSettings(context, PhoneSettings.ACTION_APP_NOTIFICATION_SETTINGS, true)
+        open(context, Intent(PhoneSettings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(PhoneSettings.EXTRA_APP_PACKAGE, context.packageName))
     }
+}
+
+/** Without unrestricted battery use, the app only looks for matches now and then while it is closed. */
+@Composable
+private fun RunInBackground(repo: Repository) {
+    val context = LocalContext.current
+    Muted(t("To tell you about a match as soon as it starts, the app needs unrestricted battery use. Without it, the news can be 15 minutes late or more."), Modifier.padding(top = 6.dp), size = 13)
+    SecondaryButton(t("Allow"), Modifier.fillMaxWidth().padding(top = 6.dp)) { askToRunInBackground(context, repo) }
 }
 
 /** The way in from Settings. */
@@ -94,12 +109,14 @@ fun AlertsCard(repo: Repository, open: (String) -> Unit) {
     val alerts = settings.alerts
     val edit = rememberAlertsEditor(repo)
     val allowed = rememberOnResume(::canNotify)
+    val background = rememberOnResume(::mayRunInBackground)
     SectionTitle(t("Notifications"))
     TCard(Modifier.fillMaxWidth()) {
         Toggle(t("Live matches"), alerts.on) { on -> edit { it.copy(on = on) } }
         if (!alerts.on) Muted(t("Shows the score and the match clock in a notification while a match is on."))
         else SecondaryButton(t("Choose matches"), Modifier.fillMaxWidth().padding(top = 4.dp)) { open("alerts") }
         if (alerts.on && !allowed) NotAllowed()
+        if (alerts.on && settings.mode == Mode.server && !background) RunInBackground(repo)
     }
 }
 
@@ -109,13 +126,10 @@ fun AlertsScreen(repo: Repository) {
     val data by repo.data.collectAsStateWithLifecycle()
     val alerts = settings.alerts
     val edit = rememberAlertsEditor(repo)
-    val context = LocalContext.current
     val players = remember(data) { Stats.players(data) }
     val server = settings.mode == Mode.server
     val allowed = rememberOnResume(::canNotify)
-    val unrestricted = rememberOnResume { it.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(it.packageName) }
-    val hidden = rememberOnResume(::waitHidden)
-    LaunchedEffect(allowed) { if (allowed) repo.refreshAlerts() }
+    val background = rememberOnResume(::mayRunInBackground)
 
     Page {
         PageTitle(t("Notifications"))
@@ -147,24 +161,9 @@ fun AlertsScreen(repo: Repository) {
             SectionTitle(t("When a match ends"))
             TCard(Modifier.fillMaxWidth()) { Toggle(t("Show the result"), alerts.results) { on -> edit { it.copy(results = on) } } }
 
-            if (server) {
+            if (server && !background) {
                 SectionTitle(t("While the app is closed"))
-                TCard(Modifier.fillMaxWidth()) {
-                    if (hidden) Muted(t("The “Waiting for matches” notification is hidden. Live matches still get theirs."), size = 13)
-                    else {
-                        Muted(t("The app stays in touch with your server, so Android shows a “Waiting for matches” notification. To hide it, switch it off in the phone's settings; live matches still get theirs."), size = 13)
-                        SecondaryButton(t("Hide “Waiting for matches”"), Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                            createWaitChannel(context) // so there is something to switch off, even if the service has not run yet
-                            openPhoneSettings(context, PhoneSettings.ACTION_CHANNEL_NOTIFICATION_SETTINGS, true, WAIT_CHANNEL)
-                        }
-                    }
-                    if (!unrestricted) {
-                        Muted(t("To save battery, the phone may delay news while it is asleep. Allow unrestricted battery use for Tavli Score to get it sooner."), Modifier.padding(top = 6.dp), size = 13)
-                        SecondaryButton(t("Battery settings"), Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                            openPhoneSettings(context, PhoneSettings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS, false)
-                        }
-                    }
-                }
+                TCard(Modifier.fillMaxWidth()) { RunInBackground(repo) }
             }
         }
     }

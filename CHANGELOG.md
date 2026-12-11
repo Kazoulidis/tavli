@@ -1,8 +1,16 @@
 # Changelog
 
 Versions follow `MAJOR.MINOR.PATCH`. The server image is tagged with the same number on
-`ghcr.io/kazoulidis/tavli` (`:1.4.0`, `:1.4`, `:latest`), and the Android app's `versionName` matches it.
+`ghcr.io/kazoulidis/tavli` (`:1.4.1`, `:1.4`, `:latest`), and the Android app's `versionName` matches it.
 The APK is attached to each GitHub release.
+
+## 1.4.1 — 2026-12-11
+
+Android app (1.4.1, versionCode 10); on the server only the privacy policy changes.
+
+- The "Waiting for matches" notification is gone. To hear about a match as soon as it starts while the app is
+  closed, the app now asks for unrestricted battery use instead. Without it, the app looks about every 15
+  minutes.
 
 ## 1.4.0 — 2026-12-10
 

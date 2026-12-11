@@ -30,9 +30,9 @@ class MainActivity : ComponentActivity() {
         if (!repo.offerMatchLink(intent?.dataString)) repo.offerConnectLink(intent?.dataString)
     }
 
-    override fun onStart() {
-        super.onStart()
-        // Notifications may have been allowed meanwhile, or the service stopped; it can start now that the app is open.
+    override fun onResume() {
+        super.onResume()
+        // Notifications or battery use may have been allowed meanwhile, also in a dialog over the app.
         (application as TavliApp).repository.refreshAlerts()
     }
 

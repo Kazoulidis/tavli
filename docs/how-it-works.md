@@ -41,12 +41,11 @@ and rivalries.
 
 - The clock is Android's own, so it ticks without the app. The rest changes with the data.
 - Offline, the notifications follow matches scored on that phone.
-- Connected, a foreground service keeps one request to `GET /api/sync/wait` open. The server answers as soon
+- Connected, a background service keeps one request to `GET /api/sync/wait` open. The server answers as soon
   as something changes, or after 45 seconds, and the phone then syncs and asks again. There is no push
-  service in between. Android shows a "Waiting for matches" notification while it runs; a button
-  in the app's notification settings leads to the switch that hides it.
-- If Android stops the service, a check every 15 minutes looks for matches and tries to start it again.
-- A sleeping phone may hear late unless the app is allowed unrestricted battery use.
+  service in between. It needs no notification of its own, but the app must be allowed unrestricted battery
+  use; it asks when notifications are switched on.
+- Without that, or if Android stops the service, a check about every 15 minutes looks for matches.
 
 ## Match history and calendar
 

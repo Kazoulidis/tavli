@@ -8,8 +8,7 @@
          user's own server; it starts again after a restart of the phone. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
@@ -39,14 +38,7 @@
             </intent-filter>
         </activity>
 
-        <service
-            android:name=".live.LiveWatchService"
-            android:exported="false"
-            android:foregroundServiceType="specialUse">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Keeps live match notifications up to date from the user's own server" />
-        </service>
+        <service android:name=".live.LiveWatchService" android:exported="false" />
         <receiver android:name=".live.DismissReceiver" android:exported="false" />
         <receiver android:name=".live.RestartReceiver" android:exported="false">
             <intent-filter>

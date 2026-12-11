@@ -112,8 +112,10 @@ class LiveNotifier(private val context: Context) {
     }
 
     private fun createChannels() {
+        val system = context.getSystemService(NotificationManager::class.java)
+        system.deleteNotificationChannel("watch") // "Waiting for matches", which 1.4.0 showed
         // Created again each time: Android then only updates the name, in case the language changed.
-        context.getSystemService(NotificationManager::class.java).createNotificationChannels(
+        system.createNotificationChannels(
             listOf(
                 NotificationChannel(CHANNEL, t("Live matches"), NotificationManager.IMPORTANCE_DEFAULT),
                 NotificationChannel(RESULTS, t("Results"), NotificationManager.IMPORTANCE_LOW),

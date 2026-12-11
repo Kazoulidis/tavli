@@ -1,18 +1,11 @@
 package app.tavliscore.live
 
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ServiceInfo
 import android.os.IBinder
-import androidx.core.app.NotificationCompat
-import androidx.core.app.ServiceCompat
-import androidx.core.content.ContextCompat
+import android.os.PowerManager
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -20,12 +13,9 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import app.tavliscore.MainActivity
-import app.tavliscore.R
 import app.tavliscore.TavliApp
 import app.tavliscore.data.Mode
 import app.tavliscore.data.Settings
-import app.tavliscore.domain.t
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -37,26 +27,19 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 
-/** The service's own notification category, which the user may switch off. */
-const val WAIT_CHANNEL = "watch"
-private const val NOTE_ID = 2
 private const val BACKUP_WORK = "tavli-live"
 
-fun createWaitChannel(context: Context) {
-    val channel = NotificationChannel(WAIT_CHANNEL, t("Waiting for matches"), NotificationManager.IMPORTANCE_MIN)
-    channel.setShowBadge(false)
-    context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
-}
-
-/** Has the user switched the service's notification off in the phone's settings? */
-fun waitHidden(context: Context): Boolean =
-    context.getSystemService(NotificationManager::class.java).getNotificationChannel(WAIT_CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE
+/** Has the user let the app use the battery freely? Only then does Android allow the service without a notification of its own. */
+fun mayRunInBackground(context: Context): Boolean =
+    context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
 
 /**
  * Hears about other people's matches while the app is closed. The server belongs to the user, so there is no
  * push service to rely on; instead this keeps one request open that the server answers when something changes.
- * Runs only while notifications are on and the app is connected to a server. Android shows a small
- * notification for it, kept as quiet as possible.
+ * Runs only while notifications are on and the app is connected to a server.
+ *
+ * Not a foreground service, as those must show a notification all the time. An ordinary one may run in the
+ * background once the user allows the app unrestricted battery use ([mayRunInBackground]).
  */
 class LiveWatchService : Service() {
     // On the main thread, like onStartCommand, so starting and stopping never overlap.
@@ -69,13 +52,6 @@ class LiveWatchService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val app = application as TavliApp
         lastStart = startId
-        try {
-            ServiceCompat.startForeground(this, NOTE_ID, notification(app), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        } catch (e: Exception) {
-            // Android restarted the service at a moment it does not allow one; the 15-minute check carries on.
-            stopSelf()
-            return START_NOT_STICKY
-        }
         if (!watching) {
             watching = true
             scope.launch {
@@ -105,6 +81,8 @@ class LiveWatchService : Service() {
                 60_000L // an answer that makes no sense, such as a Wi-Fi sign-in page
             }
             delay(maxOf(wait, 1_000))
+            // Android freezes an app whose service has not been started for half an hour, so start it again.
+            if (wanted(this, app.repository.settings.value)) start(this)
         }
     }
 
@@ -113,25 +91,13 @@ class LiveWatchService : Service() {
         super.onDestroy()
     }
 
-    private fun notification(app: TavliApp): Notification {
-        applyLanguage(this, app.repository.settings.value)
-        createWaitChannel(this)
-        return NotificationCompat.Builder(this, WAIT_CHANNEL)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(t("Waiting for matches"))
-            .setPriority(NotificationCompat.PRIORITY_MIN)
-            .setOngoing(true)
-            .setSilent(true)
-            .setShowWhen(false)
-            .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
-            .build()
-    }
-
     companion object {
         /** Offline mode needs no service: the matches are on this phone. */
         fun wanted(context: Context, s: Settings) = s.alerts.on && s.mode == Mode.server && s.server != null && canNotify(context)
 
-        /** Starts the service if it should be running; it stops itself. Android may refuse while the app is in the background. */
+        private fun start(context: Context) { runCatching { context.startService(Intent(context, LiveWatchService::class.java)) } }
+
+        /** Starts the service if it should be running; it stops itself. */
         fun update(context: Context) {
             val app = context.applicationContext as TavliApp
             if (!wanted(app, app.repository.settings.value)) return
@@ -141,7 +107,7 @@ class LiveWatchService : Service() {
                     .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                     .build(),
             )
-            runCatching { ContextCompat.startForegroundService(app, Intent(app, LiveWatchService::class.java)) }
+            if (mayRunInBackground(app)) start(app)
         }
 
         fun cancelBackup(context: Context) { WorkManager.getInstance(context).cancelUniqueWork(BACKUP_WORK) }

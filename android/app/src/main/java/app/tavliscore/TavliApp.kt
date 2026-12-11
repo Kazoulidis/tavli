@@ -25,9 +25,8 @@ class TavliApp : Application() {
             combine(repository.data, repository.settings) { d, s -> d to s }.conflate().collect { (d, s) -> notifier.update(d, s) }
         }
         // Switched on, signed in, or another mode: the service may have to start (it stops by itself).
-        // Another language: its notification is written again.
         scope.launch {
-            repository.settings.map { listOf(it.alerts.on, it.mode, it.server?.token, it.language) }.distinctUntilChanged()
+            repository.settings.map { listOf(it.alerts.on, it.mode, it.server?.token) }.distinctUntilChanged()
                 .collect { LiveWatchService.update(this@TavliApp) }
         }
     }
