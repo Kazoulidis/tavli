@@ -13,6 +13,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.LocalActivity
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -32,6 +36,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.Color
@@ -43,11 +50,14 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigationevent.NavigationEvent
 import app.tavliscore.data.ApiException
 import androidx.compose.ui.platform.LocalContext
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
@@ -231,20 +241,17 @@ private fun MainShell(repo: Repository) {
             }
         },
     ) { pad ->
-        val titleActions: (@Composable () -> Unit)? = if (TABS.any { it.route == route } || route == "admin") {
-            {
-                if (settings.mode == Mode.server) SyncBadge(status) { nav.navigate("settings") }
-                if (showAdmin) {
-                    IconButton({ nav.navigate("admin") { popUpTo("home"); launchSingleTop = true } }) {
-                        Icon(TavliIcons.Shield, t("Admin Panel"), tint = if (route == "admin") T.felt else T.muted)
-                    }
+        // On the pages that have them, also while a back swipe shows two pages at once.
+        val titleActions: @Composable () -> Unit = {
+            if (settings.mode == Mode.server) SyncBadge(status) { nav.navigate("settings") }
+            if (showAdmin) {
+                IconButton({ nav.navigate("admin") { popUpTo("home"); launchSingleTop = true } }) {
+                    Icon(TavliIcons.Shield, t("Admin Panel"), tint = if (route == "admin") T.felt else T.muted)
                 }
-                IconButton({ nav.navigate("settings") }) { Icon(Icons.Filled.Settings, t("Settings"), tint = T.muted) }
             }
-        } else null
-        CompositionLocalProvider(LocalTitleActions provides titleActions) {
-            Box(Modifier.padding(pad)) { Routes(nav, repo, isAdmin) }
+            IconButton({ nav.navigate("settings") }) { Icon(Icons.Filled.Settings, t("Settings"), tint = T.muted) }
         }
+        Box(Modifier.padding(pad)) { Routes(nav, repo, isAdmin, titleActions) }
     }
 }
 
@@ -312,25 +319,46 @@ private fun SyncBadge(status: SyncStatus, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Routes(nav: NavHostController, repo: Repository, isAdmin: Boolean) {
+private fun Routes(nav: NavHostController, repo: Repository, isAdmin: Boolean, titleActions: @Composable () -> Unit) {
     val open: (String) -> Unit = { nav.navigate(it) }
-    NavHost(nav, startDestination = "home") {
-        composable("home") { HomeScreen(repo, open) }
-        composable("history") { HistoryScreen(repo, open) }
-        composable("players") { PlayersScreen(repo, open) }
-        composable("h2h") { HeadToHeadScreen(repo, open) }
-        composable("calendar") { CalendarScreen(repo, open) }
-        composable("settings") { SettingsScreen(repo, open) }
-        composable("alerts") { AlertsScreen(repo) }
-        composable("server") { ConnectScreen(repo) { nav.popBackStack("home", inclusive = false) } }
-        composable("admin") {
+    // A page on the stack of pages: opaque, or a back swipe shows the text of two pages mixed. The thin line
+    // around it lies off screen until the page slides.
+    fun NavGraphBuilder.page(route: String, content: @Composable (NavBackStackEntry) -> Unit) = composable(route) { entry ->
+        val background = T.bg
+        val edge = T.line
+        val actions = titleActions.takeIf { TABS.any { it.route == route } || route == "admin" }
+        CompositionLocalProvider(LocalTitleActions provides actions) {
+            Box(
+                Modifier.fillMaxSize().drawBehind {
+                    val w = 1.dp.toPx()
+                    drawRect(edge, Offset(-w, 0f), Size(size.width + 2 * w, size.height))
+                    drawRect(background)
+                },
+            ) { content(entry) }
+        }
+    }
+    NavHost(
+        nav, startDestination = "home",
+        // The back swipe: the page follows the finger off the screen, and the one below stays still.
+        predictivePopEnterTransition = { EnterTransition.None },
+        predictivePopExitTransition = { edge -> slideOutHorizontally(tween(300, easing = LinearEasing)) { if (edge == NavigationEvent.EDGE_RIGHT) -it else it } },
+    ) {
+        page("home") { HomeScreen(repo, open) }
+        page("history") { HistoryScreen(repo, open) }
+        page("players") { PlayersScreen(repo, open) }
+        page("h2h") { HeadToHeadScreen(repo, open) }
+        page("calendar") { CalendarScreen(repo, open) }
+        page("settings") { SettingsScreen(repo, open) }
+        page("alerts") { AlertsScreen(repo) }
+        page("server") { ConnectScreen(repo) { nav.popBackStack("home", inclusive = false) } }
+        page("admin") {
             if (isAdmin) AdminScreen(repo) { repo.setAdminTab(false); nav.navigate("home") { popUpTo("home"); launchSingleTop = true } }
         }
-        composable("new") { NewMatchScreen(repo) { uid -> nav.popBackStack(); open("match/$uid") } }
-        composable("past") { PastMatchScreen(repo) { uid -> nav.popBackStack(); open("match/$uid") } }
-        composable("match/{uid}") { MatchScreen(repo, it.arguments?.getString("uid") ?: "", open) { nav.popBackStack() } }
-        composable("player/{uid}") { PlayerScreen(repo, it.arguments?.getString("uid") ?: "", open) }
-        composable("pair/{a}/{b}") { PairScreen(repo, it.arguments?.getString("a") ?: "", it.arguments?.getString("b") ?: "", open) }
+        page("new") { NewMatchScreen(repo) { uid -> nav.popBackStack(); open("match/$uid") } }
+        page("past") { PastMatchScreen(repo) { uid -> nav.popBackStack(); open("match/$uid") } }
+        page("match/{uid}") { MatchScreen(repo, it.arguments?.getString("uid") ?: "", open) { nav.popBackStack() } }
+        page("player/{uid}") { PlayerScreen(repo, it.arguments?.getString("uid") ?: "", open) }
+        page("pair/{a}/{b}") { PairScreen(repo, it.arguments?.getString("a") ?: "", it.arguments?.getString("b") ?: "", open) }
     }
 }
 

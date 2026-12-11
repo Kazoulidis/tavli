@@ -1,8 +1,15 @@
 # Changelog
 
 Versions follow `MAJOR.MINOR.PATCH`. The server image is tagged with the same number on
-`ghcr.io/kazoulidis/tavli` (`:1.4.1`, `:1.4`, `:latest`), and the Android app's `versionName` matches it.
+`ghcr.io/kazoulidis/tavli` (`:1.4.2`, `:1.4`, `:latest`), and the Android app's `versionName` matches it.
 The APK is attached to each GitHub release.
+
+## 1.4.2 — 2026-12-11
+
+Android app (1.4.2, versionCode 11); the server only changes its version number.
+
+- The back swipe: the page follows the finger off the screen. Before, it shrank over the previous page and the
+  text of the two mixed.
 
 ## 1.4.1 — 2026-12-11
 
