@@ -205,6 +205,13 @@ English (the default) and Greek. Switch under **Account → Language** or on the
 - Terms: match = αγώνας, round = παρτίδα, gammon = διπλό, backgammon = τριπλό.
 - Tests fail when a text has no Greek.
 
+## API
+
+Other programs read and score through `/api/v1` with a key an admin makes on the Account page; see
+[API](api.md). A key is view-only or also able to run live matches, never more, and works only while its
+owner is an admin. Without a key, only reading, and only where `PUBLIC_READ` opens the website to all. Only a
+SHA-256 of each key is stored, and keys are left out of backups.
+
 ## Stack and data model
 
 Next.js 16 (App Router, server actions) · React 19 · Tailwind CSS 4 · SQLite via better-sqlite3 and Drizzle

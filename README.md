@@ -7,7 +7,7 @@ Keep score of backgammon (τάβλι) matches: Portes, Plakoto and Fevga, in Eng
   website or in the app, which keeps working with no signal and syncs later.
 
 [Screenshots](#screenshots) · [Features](#features) · [Run a server](#run-a-server) ·
-[Android app](#android-app) · [Development](#development) · [How it works](docs/how-it-works.md)
+[Android app](#android-app) · [Development](#development) · [How it works](docs/how-it-works.md) · [API](docs/api.md)
 
 ## Screenshots
 
@@ -59,6 +59,8 @@ All screenshots show made-up players.
 - **Corrections.** Admins can fix or add past matches, and undo any correction.
 - **Backups.** Automatic daily backups, plus one-file download, restore and merge.
 - **Light and dark themes, table sounds, English and Greek.**
+- **API for your own devices.** A scoreboard or another app can read and score matches with a key made on
+  the Account page. See the [API](docs/api.md).
 
 The details, including the Elo maths, are in [How it works](docs/how-it-works.md).
 

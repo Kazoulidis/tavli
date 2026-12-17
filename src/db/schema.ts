@@ -248,6 +248,33 @@ export const adminChanges = sqliteTable("admin_changes", {
   revertedBy: text("reverted_by"),
 });
 
+/**
+ * Keys for other programs (a scoreboard, an app for another phone): each acts as its owner, with
+ * "read" (view only) or "score" (also run live matches) rights. Only a SHA-256 of the key is kept;
+ * the key itself is shown once, when it is made. See src/lib/api-keys.ts and docs/api.md.
+ */
+export const API_KEY_SCOPES = ["read", "score"] as const;
+export type ApiKeyScope = (typeof API_KEY_SCOPES)[number];
+
+export const apiKeys = sqliteTable(
+  "api_keys",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    scope: text("scope", { enum: API_KEY_SCOPES }).notNull(),
+    /** Hex SHA-256 of the whole key. */
+    hash: text("hash").notNull().unique(),
+    /** The first characters of the key, so its owner can tell keys apart. */
+    prefix: text("prefix").notNull(),
+    createdAt: integer("created_at").notNull(),
+    lastUsedAt: integer("last_used_at"),
+  },
+  (t) => [index("api_keys_user_idx").on(t.userId)],
+);
+
 export type User = typeof users.$inferSelect;
 export type Match = typeof matches.$inferSelect;
 export type Round = typeof rounds.$inferSelect;

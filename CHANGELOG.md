@@ -1,8 +1,19 @@
 # Changelog
 
 Versions follow `MAJOR.MINOR.PATCH`. The server image is tagged with the same number on
-`ghcr.io/kazoulidis/tavli` (`:1.4.2`, `:1.4`, `:latest`), and the Android app's `versionName` matches it.
+`ghcr.io/kazoulidis/tavli` (`:1.5.0`, `:1.5`, `:latest`), and the Android app's `versionName` matches it.
 The APK is attached to each GitHub release.
+
+## 1.5.0 — 2026-12-17
+
+Server. The Android app (1.5.0, versionCode 12) only changes its version number.
+
+- **API for your own programs and devices**, such as a scoreboard or an app for another phone: players,
+  matches, live scores, and starting and scoring matches, under `/api/v1`. Admins make keys on the Account
+  page, view-only or also able to score; a key works only while its admin stays one. Without a key the API
+  answers only where `PUBLIC_READ` already opens the website to everyone, and only for reading. `/api/v1/wait` answers as soon
+  as anything changes, so a device need not ask over and over. See [docs/api.md](docs/api.md).
+- API keys are not in backups; a restore removes them.
 
 ## 1.4.2 — 2026-12-11
 

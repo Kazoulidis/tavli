@@ -79,6 +79,8 @@ export function restoreAll(doc: unknown) {
       tx.delete(opponentStats).run();
       // Undo history describes the data being replaced, so it cannot apply to the restored data.
       tx.delete(schema.adminChanges).run();
+      // API keys are not in backups; they belong to the accounts being replaced.
+      tx.delete(schema.apiKeys).run();
       tx.delete(rounds).run();
       tx.delete(matches).run();
       tx.delete(avatars).run();

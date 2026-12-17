@@ -7,6 +7,8 @@ import { getLang, getT, getTheme, requirePage } from "@/lib/auth";
 import { isPlayerRole, ROLE_NAME } from "@/lib/constants";
 import { LanguageSwitch } from "@/components/language-switch";
 import { ConnectApp } from "./connect-app";
+import { ApiKeys } from "./api-keys";
+import { listApiKeys } from "@/lib/api-keys";
 import { logout } from "@/app/actions/auth";
 import { PageHeader } from "@/components/ui";
 import { AccountForm, NameForm, SoundPicker, ThemePicker } from "./account-forms";
@@ -55,6 +57,12 @@ export default async function AccountPage() {
         <div className="card p-5">
           <h2 className="mb-3 font-bold">{t("Connect the Android app")}</h2>
           <ConnectApp username={me.username} />
+        </div>
+      )}
+      {viewer.role === "admin" && (
+        <div className="card p-5">
+          <h2 className="mb-2 font-bold">{t("API keys")}</h2>
+          <ApiKeys keys={listApiKeys(viewer.id)} />
         </div>
       )}
       <form action={logout}>

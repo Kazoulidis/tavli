@@ -105,8 +105,11 @@ export const FIELDS = {
   },
 } satisfies Record<string, Record<string, Field>>;
 
-/** Tables left out on purpose: derived data rebuilt after a restore, sync bookkeeping and the admin undo history. */
-export const DERIVED_TABLES = ["opponent_stats", "change_log", "applied_commands", "sync_aliases", "admin_changes", "expired_matches"];
+/**
+ * Tables left out on purpose: derived data rebuilt after a restore, sync bookkeeping, the admin undo history,
+ * and API keys (secrets: a restore removes them, and their owners make new ones).
+ */
+export const DERIVED_TABLES = ["opponent_stats", "change_log", "applied_commands", "sync_aliases", "admin_changes", "expired_matches", "api_keys"];
 
 type Table = keyof typeof FIELDS;
 

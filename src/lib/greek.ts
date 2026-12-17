@@ -638,6 +638,27 @@ export const GREEK: Record<string, string> = {
   "How everyone sees you: leaderboard, matches, head-to-head.": "Έτσι σε βλέπουν όλοι: κατάταξη, αγώνες, αντίπαλοι.",
   "Everyone is shown by their display name. A username and password let the person sign in; leave them empty for someone who only appears in matches. With a username, an empty display name becomes the username with a capital first letter. Players can also add opponents when starting a match.": "Όλοι εμφανίζονται με το εμφανιζόμενο όνομά τους. Με όνομα χρήστη και κωδικό ο καθένας συνδέεται· άφησέ τα κενά για κάποιον που μόνο παίζει σε αγώνες. Με όνομα χρήστη, ένα κενό εμφανιζόμενο όνομα γίνεται το όνομα χρήστη με κεφαλαίο το πρώτο γράμμα. Οι παίκτες μπορούν επίσης να προσθέτουν αντιπάλους όταν ξεκινούν αγώνα.",
   "Your matches so far stay on your profile. Keep your display name or change it.": "Οι αγώνες σου μέχρι τώρα μένουν στο προφίλ σου. Κράτα το εμφανιζόμενο όνομά σου ή άλλαξέ το.",
+  // ---- API keys (Account page)
+  "API keys": "Κλειδιά API",
+  "For your own programs and devices, such as a scoreboard. Only admins can make keys. A key acts as you; treat it like a password.": "Για δικά σου προγράμματα και συσκευές, όπως έναν πίνακα σκορ. Κλειδιά φτιάχνουν μόνο οι διαχειριστές. Ένα κλειδί ενεργεί ως εσύ· φύλαξέ το σαν κωδικό.",
+  "How to use the API": "Πώς χρησιμοποιείται το API",
+  "Reads and scores": "Προβολή και σκορ",
+  "Reads only": "Μόνο προβολή",
+  "last used {0}": "τελευταία χρήση {0}",
+  "never used": "δεν έχει χρησιμοποιηθεί",
+  "Your new key. Copy it now: it will not be shown again.": "Το νέο σου κλειδί. Αντίγραψέ το τώρα: δεν θα ξαναεμφανιστεί.",
+  "Copy": "Αντιγραφή",
+  "Name, e.g. Living room scoreboard": "Όνομα, π.χ. Πίνακας σκορ σαλονιού",
+  "Key name": "Όνομα κλειδιού",
+  "What the key may do": "Τι επιτρέπεται στο κλειδί",
+  "Read scores and players": "Προβολή σκορ και παικτών",
+  "Also start and score matches": "Επίσης έναρξη αγώνων και σκορ",
+  "Making…": "Δημιουργία…",
+  "Make a key": "Νέο κλειδί",
+  "Choose what the key may do.": "Διάλεξε τι επιτρέπεται στο κλειδί.",
+  "Give the key a name, such as the device it is for.": "Δώσε όνομα στο κλειδί, π.χ. τη συσκευή για την οποία είναι.",
+  "Key names are at most 40 characters.": "Το όνομα κλειδιού έχει έως 40 χαρακτήρες.",
+  "You can have at most 20 keys. Delete one you no longer use.": "Μπορείς να έχεις έως 20 κλειδιά. Σβήσε ένα που δεν χρησιμοποιείς.",
 };
 
 /** Messages with values in them (rule and server errors); $1, $2 are the values. */
