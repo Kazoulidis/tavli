@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { asc, count, eq, or } from "drizzle-orm";
+import { count, eq, or } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { adminToolsOn, getT, requirePage } from "@/lib/auth";
 import { signupsOpen } from "@/lib/accounts";
@@ -9,6 +9,7 @@ import { BackupPanel } from "./backup-panel";
 import { ChangeHistory, SavedBackups } from "./history-panel";
 import { listAdminChanges } from "@/lib/admin-history";
 import { keepCount, listBackupFiles } from "@/lib/auto-backup";
+import { byName } from "@/lib/stats";
 import { AdminToolsToggle, CreateUserForm, MergePlayersForm, RebuildStatsButton, UserRow } from "./user-forms";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -20,7 +21,7 @@ export default async function AdminPage() {
   const t = await getT();
   const db = getDb();
   const { users, matches } = schema;
-  const list = db.select().from(users).orderBy(asc(users.name)).all();
+  const list = db.select().from(users).orderBy(byName).all();
   const played = new Map(
     list.map((u) => [
       u.id,

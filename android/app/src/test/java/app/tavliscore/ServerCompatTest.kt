@@ -100,7 +100,7 @@ class ServerCompatTest {
         val (token, me) = Api(url).signIn(user!!, pass!!)
         val api = Api(url, token)
         val tag = id().take(5)
-        fun person(name: String) = api.adminPeople().singleOrNull { it.name == name }
+        fun person(name: String) = api.adminPanel().people.singleOrNull { it.name == name }
 
         // A login is created, can sign in, and shows its username only in the Admin Panel.
         api.admin("createUser") { put("name", ""); put("username", "kt$tag"); put("password", "pass-$tag-1"); put("role", "referee") }

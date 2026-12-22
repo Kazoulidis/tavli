@@ -34,7 +34,7 @@ import java.io.ByteArrayOutputStream
 fun PlayersScreen(repo: Repository, open: (String) -> Unit) {
     val data by repo.data.collectAsStateWithLifecycle()
     val range by repo.range.collectAsStateWithLifecycle()
-    val players = rememberComputed(data, range) { Stats.allPlayers(data, range.start()).sortedWith(compareByDescending<PlayerStats> { it.matchesPlayed }.thenBy { it.player.name.lowercase() }) }
+    val players = rememberComputed(data, range) { Stats.allPlayers(data, range.start()).sortedWith(compareByDescending<PlayerStats> { it.matchesPlayed }.thenBy { Ops.foldName(it.player.name) }) }
     Page {
         PageTitle(t("Players"), plural(players.size, "player") + if (range == TimeRange.all) "" else " · " + t("stats and Elo for {0}", range.label.lowercase()))
         RangeChips(range, Modifier.fillMaxWidth().padding(bottom = 10.dp)) { repo.range.value = it }

@@ -81,16 +81,18 @@ export async function updateAccount(_prev: ActionResult | null, formData: FormDa
       throw new UserError("Your current password is wrong.");
     }
     if (!username) throw new UserError(USERNAME_RULE);
-    assertUnique(me.name, username, me.id);
     if (next) {
       if (next.length < 8) throw new UserError("Passwords need at least 8 characters.");
       if (next !== confirm) throw new UserError("The two new passwords do not match.");
     }
+    // Hashed before the check, so nobody can take the username between the check and the write.
+    const passwordHash = next ? await bcrypt.hash(next, 10) : null;
+    assertUnique(me.name, username, me.id);
 
     db.update(users)
       .set({
         username,
-        ...(next ? { passwordHash: await bcrypt.hash(next, 10) } : {}),
+        ...(passwordHash ? { passwordHash } : {}),
       })
       .where(eq(users.id, viewer.id))
       .run();

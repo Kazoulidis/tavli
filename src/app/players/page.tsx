@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getT, requirePage } from "@/lib/auth";
-import { getAllPlayerStats } from "@/lib/stats";
+import { getAllPlayerStats, nameOrder } from "@/lib/stats";
 import { pct } from "@/lib/format";
 import { eloText } from "@/lib/elo";
 import { parseRange, rangeStart, RANGE_LABEL } from "@/lib/ranges";
@@ -16,7 +16,7 @@ export default async function PlayersPage({ searchParams }: PageProps<"/players"
   await requirePage("guest");
   const range = parseRange((await searchParams).range);
   const players = [...getAllPlayerStats(rangeStart(range)).values()].sort(
-    (a, b) => b.matchesPlayed - a.matchesPlayed || a.name.localeCompare(b.name),
+    (a, b) => b.matchesPlayed - a.matchesPlayed || nameOrder(a.name, b.name),
   );
   const t = await getT();
   const period = t(RANGE_LABEL[range]).toLowerCase();

@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import { getDb, schema } from "@/db";
 import { endSession, startSession } from "@/lib/auth";
-import { clientAddress, loginLocked, loginResult } from "@/lib/rate-limit";
+import { clientAddress, loginAttempt, loginSucceeded } from "@/lib/rate-limit";
 import { attempt, UserError, type ActionResult } from "@/lib/action-result";
 import { createLogin, readInvite, signupsOpen } from "@/lib/accounts";
 import { markSetUp, needsSetup } from "@/lib/setup";
@@ -22,7 +22,7 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
   const password = String(formData.get("password") ?? "");
   const next = String(formData.get("next") ?? "/");
   const address = clientAddress(await headers());
-  const locked = loginLocked(address, username);
+  const locked = loginAttempt(address, username);
   if (locked) return { error: locked };
 
   const user = username
@@ -31,11 +31,11 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
   // Compare against a dummy hash for unknown users so timing does not leak which names exist.
   const hash = user?.passwordHash ?? (DUMMY_HASH ??= bcrypt.hashSync("no-such-user", 10));
   const valid = await bcrypt.compare(password, hash);
-  loginResult(address, username, !!user?.passwordHash && valid);
   if (!user || !user.passwordHash || !valid) {
     return { error: N_("Wrong username or password.") };
   }
 
+  loginSucceeded(address, username);
   await startSession(user);
   redirect(sameSitePath(next));
 }

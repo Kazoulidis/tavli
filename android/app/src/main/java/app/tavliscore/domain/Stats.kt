@@ -95,7 +95,7 @@ object Stats {
             .sortedWith(compareBy<Match>({ it.endedAt ?: 0 }, { it.startedAt }))
 
     fun players(d: TavliData): List<Player> =
-        d.players.values.filter { it.role in PLAYER_ROLES }.sortedBy { it.name.lowercase() }
+        d.players.values.filter { it.role in PLAYER_ROLES }.sortedBy { Ops.foldName(it.name) }
 
     fun player(d: TavliData, uid: String, since: Long? = null): PlayerStats? {
         val p = d.players[uid]?.takeIf { it.role in PLAYER_ROLES } ?: return null
@@ -186,20 +186,21 @@ object Stats {
                 .thenByDescending { it.matchesWon }
                 .thenByDescending { winRate(it) }
                 .thenByDescending { it.roundsWon }
-                .thenBy { it.player.name.lowercase() },
+                .thenBy { Ops.foldName(it.player.name) },
         )
 
     fun winRate(s: PlayerStats): Double =
         if (s.matchesWon + s.matchesLost == 0) 0.0 else s.matchesWon.toDouble() / (s.matchesWon + s.matchesLost)
 
     /** Head-to-head for one pair; "a" is whoever comes first alphabetically. */
-    fun pair(d: TavliData, x: String, y: String): PairStats? {
+    fun pair(d: TavliData, x: String, y: String): PairStats? =
+        pair(d, x, y, completedInOrder(d).filter { (it.player1Uid == x && it.player2Uid == y) || (it.player1Uid == y && it.player2Uid == x) })
+
+    /** [list]: the finished matches between the two, in order. */
+    private fun pair(d: TavliData, x: String, y: String, list: List<Match>): PairStats? {
         val px = d.players[x] ?: return null
         val py = d.players[y] ?: return null
         val (a, b) = alphabetical(px, py)
-        val list = completedInOrder(d).filter {
-            (it.player1Uid == a.uid && it.player2Uid == b.uid) || (it.player1Uid == b.uid && it.player2Uid == a.uid)
-        }
         if (list.isEmpty()) return null
         fun score(m: Match, uid: String) = if (m.player1Uid == uid) m.player1Score else m.player2Score
         fun rounds(m: Match, uid: String) = if (m.player1Uid == uid) m.player1Rounds else m.player2Rounds
@@ -243,14 +244,14 @@ object Stats {
     }
 
     /** Every pairing with a finished match, most played first. */
-    fun pairs(d: TavliData): List<PairStats> {
-        val keys = completedInOrder(d).map { setOf(it.player1Uid, it.player2Uid) }.toSet()
-        return keys.mapNotNull { k -> k.toList().let { pair(d, it[0], it[1]) } }
+    fun pairs(d: TavliData): List<PairStats> =
+        completedInOrder(d).groupBy { LiveAlerts.pairKey(it.player1Uid, it.player2Uid) }.values
+            .mapNotNull { list -> pair(d, list[0].player1Uid, list[0].player2Uid, list) }
             .sortedWith(compareByDescending<PairStats> { it.matchesPlayed }.thenByDescending { it.lastPlayedAt ?: 0 })
-    }
 
+    /** As on the website: without case or accents, or "Έλενα" would come before "Αντώνης". */
     fun alphabetical(x: Player, y: Player): Pair<Player, Player> =
-        if (x.name.compareTo(y.name, ignoreCase = true) <= 0) x to y else y to x
+        if (Ops.foldName(x.name) <= Ops.foldName(y.name)) x to y else y to x
 
     /** Matches newest first, optionally only one player's or one pair's. */
     fun matches(d: TavliData, playerUid: String? = null, status: MatchStatus? = null): List<Match> =
@@ -266,5 +267,5 @@ data class Side(val player: Player, val score: Int, val rounds: Int)
 fun TavliData.sides(m: Match): Pair<Side, Side> {
     val p1 = Side(players[m.player1Uid] ?: Player(m.player1Uid, "?"), m.player1Score, m.player1Rounds)
     val p2 = Side(players[m.player2Uid] ?: Player(m.player2Uid, "?"), m.player2Score, m.player2Rounds)
-    return if (p1.player.name.compareTo(p2.player.name, ignoreCase = true) <= 0) p1 to p2 else p2 to p1
+    return if (Stats.alphabetical(p1.player, p2.player).first === p1.player) p1 to p2 else p2 to p1
 }

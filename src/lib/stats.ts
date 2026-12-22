@@ -1,15 +1,22 @@
 import "server-only";
-import { cache } from "react";
-import { and, asc, desc, eq, inArray, or } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { getDb, schema } from "@/db";
 import { GAME_TYPES, type GameType, type Match, type Round } from "@/db/schema";
 import { PLAYER_ROLES } from "@/lib/constants";
+import { keepUntilChange } from "./changes";
 import { pointStreaks } from "./match-service";
 import { dayKey } from "./format";
 import { computeElo, computeGameElo, ELO_START, type EloChange, type EloRating } from "./elo";
 
 const { users, matches, rounds, opponentStats } = schema;
+
+/** SQL order for lists of people: ignoring case and accents, so "Έλενα" comes after "Αντώνης". */
+export const byName = asc(sql`fold_name(${users.name})`);
+
+/** Everyone who plays, for pickers. */
+export const listPlayers = () =>
+  getDb().select({ id: users.id, name: users.name }).from(users).where(inArray(users.role, PLAYER_ROLES)).orderBy(byName).all();
 
 export type Result = "W" | "L" | "D";
 
@@ -58,7 +65,7 @@ function resultFor(m: Match, id: number): Result {
 }
 
 /** Finished matches, oldest first, that ended at or after `since` (all of them for null). */
-const finishedSince = cache((since: number | null) =>
+const finishedSince = keepUntilChange((since: number | null) =>
   getDb()
     .select()
     .from(matches)
@@ -72,7 +79,7 @@ const finishedSince = cache((since: number | null) =>
  * Elo ratings and per-match rating changes, replayed from every finished
  * match, or (with `since`) only from that period's: a season rating.
  */
-export const getElo = cache((since: number | null = null) =>
+const eloSince = keepUntilChange((since: number | null) =>
   computeElo(
     finishedSince(since).map((m) => ({
       uid: m.uid!,
@@ -86,10 +93,10 @@ export const getElo = cache((since: number | null = null) =>
 );
 
 /** Per game type, round by round, over the same matches. */
-export const getGameElo = cache((since: number | null = null) => {
+const gameEloSince = keepUntilChange((since: number | null) => {
   const done = finishedSince(since);
   const byId = new Map(done.map((m) => [m.id, m]));
-  const list = done.length ? getDb().select().from(rounds).where(inArray(rounds.matchId, [...byId.keys()])).all() : [];
+  const list = getDb().select().from(rounds).all().filter((r) => byId.has(r.matchId));
   return computeGameElo(
     list.map((r) => {
       const m = byId.get(r.matchId)!;
@@ -98,14 +105,16 @@ export const getGameElo = cache((since: number | null = null) => {
   );
 });
 
+const NO_RATING: EloRating = { rating: ELO_START, peak: ELO_START, played: 0, history: [] };
+
 /** A player's rating, or the starting one if they have no finished match. */
 export function eloOf(id: number, since: number | null = null): EloRating {
-  return getElo(since).players.get(id) ?? { rating: ELO_START, peak: ELO_START, played: 0, history: [] };
+  return eloSince(since).players.get(id) ?? NO_RATING;
 }
 
 /** Both players' rating before and after a finished match. */
 export function eloChangesFor(matchUid: string | null, since: number | null = null) {
-  return matchUid ? getElo(since).matches.get(matchUid) ?? null : null;
+  return matchUid ? eloSince(since).matches.get(matchUid) ?? null : null;
 }
 
 /**
@@ -113,16 +122,19 @@ export function eloChangesFor(matchUid: string | null, since: number | null = nu
  * matches. Only finished matches count, so a live match never skews numbers.
  * With `since`, only matches that finished from then on (see ranges.ts).
  */
-export const getAllPlayerStats = cache((since: number | null = null): Map<number, PlayerStats> => {
+export const getAllPlayerStats = (since: number | null = null): ReadonlyMap<number, PlayerStats> => statsSince(since);
+
+const statsSince = keepUntilChange((since: number | null): Map<number, PlayerStats> => {
   const db = getDb();
   const people = db
     .select({ id: users.id, name: users.name, avatarVersion: users.avatarVersion })
     .from(users)
     .where(inArray(users.role, PLAYER_ROLES))
-    .orderBy(asc(users.name))
+    .orderBy(byName)
     .all();
   const done = finishedSince(since);
-  const gameElo = getGameElo(since);
+  const gameElo = gameEloSince(since);
+  const ratings = eloSince(since);
   const active = db
     .select({ p1: matches.player1Id, p2: matches.player2Id })
     .from(matches)
@@ -137,9 +149,15 @@ export const getAllPlayerStats = cache((since: number | null = null): Map<number
     roundsByMatch.set(r.matchId, list);
   }
 
+  const matchesOf = new Map<number, Match[]>(people.map((p) => [p.id, []]));
+  for (const m of done) {
+    matchesOf.get(m.player1Id)?.push(m);
+    matchesOf.get(m.player2Id)?.push(m);
+  }
+
   const out = new Map<number, PlayerStats>();
   for (const p of people) {
-    const mine = done.filter((m) => m.player1Id === p.id || m.player2Id === p.id);
+    const mine = matchesOf.get(p.id)!;
     const results = mine.map((m) => resultFor(m, p.id));
     const byGame = emptyBreakdown();
     let roundsPlayed = 0, roundsWon = 0, gammonsWon = 0, gammonsConceded = 0;
@@ -184,7 +202,7 @@ export const getAllPlayerStats = cache((since: number | null = null): Map<number
       for (let i = results.length - 1; i >= 0 && results[i] === last; i--) n++;
       currentStreak = { result: last, length: n };
     }
-    const elo = eloOf(p.id, since);
+    const elo = ratings.players.get(p.id) ?? NO_RATING;
     const lastMatch = elo.history.at(-1);
     const totalPlaySeconds = mine.reduce((n, m) => n + (m.durationSeconds ?? 0), 0);
 
@@ -215,7 +233,7 @@ export const getAllPlayerStats = cache((since: number | null = null): Map<number
       lastPlayedAt: mine.length ? mine[mine.length - 1].endedAt : null,
       activeMatches: active.filter((a) => a.p1 === p.id || a.p2 === p.id).length,
       elo,
-      eloLast: (lastMatch && eloChangesFor(lastMatch.matchUid, since)?.get(p.id)) ?? null,
+      eloLast: (lastMatch && ratings.matches.get(lastMatch.matchUid)?.get(p.id)) ?? null,
       gameElo: Object.fromEntries(
         GAME_TYPES.map((g) => [g, gameElo.get(g)?.get(p.id) ?? { rating: ELO_START, played: 0 }]),
       ) as PlayerStats["gameElo"],
@@ -232,7 +250,7 @@ export function getLeaderboard(since: number | null = null) {
       b.matchesWon - a.matchesWon ||
       winRate(b) - winRate(a) ||
       b.roundsWon - a.roundsWon ||
-      a.name.localeCompare(b.name),
+      nameOrder(a.name, b.name),
   );
 }
 
@@ -244,7 +262,7 @@ export const winRate = (s: Pick<PlayerStats, "matchesWon" | "matchesLost">) =>
 
 // ---------------------------------------------------------------- display order
 
-const nameOrder = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: "base" });
+export const nameOrder = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: "base" });
 
 /**
  * Pairings always read alphabetically ("Antonis vs Vasilis"), whoever was
@@ -285,21 +303,34 @@ const matchColumns = {
   player2Avatar: p2.avatarVersion,
 };
 
-export function listMatches(opts: { playerId?: number; status?: "active" | "completed"; limit?: number } = {}) {
-  const where = and(
-    opts.status ? eq(matches.status, opts.status) : undefined,
-    opts.playerId
-      ? or(eq(matches.player1Id, opts.playerId), eq(matches.player2Id, opts.playerId))
+type MatchFilter = { playerId?: number; pair?: readonly [number, number]; status?: "active" | "completed" };
+
+const matchFilter = ({ playerId, pair, status }: MatchFilter) =>
+  and(
+    status ? eq(matches.status, status) : undefined,
+    playerId ? or(eq(matches.player1Id, playerId), eq(matches.player2Id, playerId)) : undefined,
+    pair
+      ? or(
+          and(eq(matches.player1Id, pair[0]), eq(matches.player2Id, pair[1])),
+          and(eq(matches.player1Id, pair[1]), eq(matches.player2Id, pair[0])),
+        )
       : undefined,
   );
+
+export function countMatches(filter: MatchFilter = {}) {
+  return getDb().select({ n: count() }).from(matches).where(matchFilter(filter)).get()!.n;
+}
+
+/** Newest first; all of them unless `limit` is given. */
+export function listMatches({ limit, ...filter }: MatchFilter & { limit?: number } = {}) {
   const rows = getDb()
     .select(matchColumns)
     .from(matches)
     .innerJoin(p1, eq(p1.id, matches.player1Id))
     .innerJoin(p2, eq(p2.id, matches.player2Id))
-    .where(where)
+    .where(matchFilter(filter))
     .orderBy(desc(matches.startedAt), desc(matches.id))
-    .limit(opts.limit ?? 500)
+    .limit(limit ?? -1) // SQLite: no limit
     .all();
   return rows.map(({ m, ...names }) => alphabetical<MatchRow>({ ...m, ...names }, "player1", "player2", "Name"));
 }
@@ -367,10 +398,7 @@ export function getPair(x: number, y: number) {
     listPairs(a).find(
       (s) => (s.playerAId === a && s.playerBId === b) || (s.playerAId === b && s.playerBId === a),
     ) ?? null;
-  const history = listMatches({}).filter(
-    (m) =>
-      (m.player1Id === a && m.player2Id === b) || (m.player1Id === b && m.player2Id === a),
-  );
+  const history = listMatches({ pair: [a, b] });
   const completedIds = history.filter((m) => m.status === "completed").map((m) => m.id);
   const byGame = { a: emptyBreakdown(), b: emptyBreakdown() };
   if (completedIds.length) {
@@ -403,14 +431,7 @@ export type CalendarMatch = {
 
 /** Matches reduced to what a calendar needs, keyed by the day they started. */
 export function calendarMatches(filter: { playerId?: number; pair?: [number, number] } = {}): CalendarMatch[] {
-  let rows = listMatches({ playerId: filter.playerId, limit: 100_000 });
-  if (filter.pair) {
-    const [a, b] = filter.pair;
-    rows = rows.filter(
-      (m) => (m.player1Id === a && m.player2Id === b) || (m.player1Id === b && m.player2Id === a),
-    );
-  }
-  return rows.map((m) => ({
+  return listMatches(filter).map((m) => ({
     id: m.id,
     day: dayKey(m.startedAt),
     status: m.status,

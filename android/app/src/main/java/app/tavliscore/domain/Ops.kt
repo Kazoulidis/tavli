@@ -147,7 +147,9 @@ object Ops {
 
     /** Same as the server's foldName: names compare without case or accents, so "ΜΑΡΙΑ" is Μαρία. */
     fun foldName(name: String) =
-        java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase()
+        java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFD).replace(ACCENTS, "").lowercase()
+
+    private val ACCENTS = Regex("\\p{M}+")
 
     fun sameName(a: String, b: String) = foldName(a) == foldName(b)
 

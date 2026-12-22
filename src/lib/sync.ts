@@ -1,9 +1,10 @@
 import "server-only";
-import { eq, gt, inArray, max } from "drizzle-orm";
+import { eq, gt, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { getDb, schema } from "@/db";
 import type { Role } from "@/db/schema";
 import { UserError } from "@/lib/action-result";
+import { changeCursor } from "@/lib/changes";
 import { expireStaleMatches, reviveExpiredMatch } from "@/lib/match-service";
 import { NAME_MAX, tidyName } from "@/lib/names";
 import {
@@ -23,6 +24,7 @@ import {
   opUndoLastRound,
   opUpdateMatch,
   opUpdateRound,
+  userByUid,
   type Tx,
 } from "@/lib/match-ops";
 import type { ApiActor } from "@/lib/api-auth";
@@ -126,11 +128,6 @@ function roundRows(where?: ReturnType<typeof inArray>) {
     }));
 }
 
-/** The newest change's number: what a phone that has everything holds as its cursor. */
-export function changeCursor() {
-  return getDb().select({ n: max(changeLog.seq) }).from(changeLog).get()?.n ?? 0;
-}
-
 export function pull(since: number) {
   expireStaleMatches();
   const db = getDb();
@@ -173,11 +170,8 @@ function need(actor: ApiActor, role: Role) {
 
 function idOf(tx: Tx, table: typeof users | typeof matches | typeof rounds, uid: unknown, label: string) {
   if (typeof uid !== "string" || !uid) throw new UserError(`${label} is missing.`);
-  let row = tx.select({ id: table.id }).from(table).where(eq(table.uid, uid)).get();
-  if (!row) {
-    const alias = tx.select({ uid: syncAliases.uid }).from(syncAliases).where(eq(syncAliases.alias, uid)).get();
-    if (alias) row = tx.select({ id: table.id }).from(table).where(eq(table.uid, alias.uid)).get();
-  }
+  const find = (u: string) => tx.select({ id: table.id }).from(table).where(eq(table.uid, u)).get();
+  const row = table === users ? userByUid(tx, uid) : find(uid);
   if (!row) throw new UserError(`${label} not found on the server.`);
   return row.id;
 }

@@ -83,11 +83,11 @@ class LiveAlertsTest {
     @Test fun textAndClock() {
         val m = match("m", "nikos", "maria").copy(pausedMs = 4 * MIN)
         val text = liveText(data(m), m)
-        assertEquals("Nikos 3–2 Maria", text.title)
+        assertEquals("Maria 2–3 Nikos", text.title)
         assertEquals("Round 5 · Portes · First to 7", text.line)
         assertEquals("the clock skips pauses", m.startedAt + 4 * MIN, text.clockFrom)
         val long = data(m).let { d -> d.copy(players = d.players + ("maria" to Player("maria", "Maria Papadopoulou-Georgiou"))) }
-        assertEquals("long names do not hide the score", "3–2 · Nikos – Maria Papadopoulou-Georgiou", liveText(long, m).title)
+        assertEquals("long names do not hide the score", "2–3 · Maria Papadopoulou-Georgiou – Nikos", liveText(long, m).title)
         val paused = m.copy(pausedAt = now)
         assertNull(liveText(data(paused), paused).clockFrom)
         assertTrue(liveText(data(paused), paused).line.startsWith("Paused · 26:00"))
@@ -100,13 +100,13 @@ class LiveAlertsTest {
         assertTrue("off by default", notes.isEmpty())
 
         notifier.update(data(m), settings(everything))
-        assertEquals("Nikos 3–2 Maria", title(notes.single()))
+        assertEquals("Maria 2–3 Nikos", title(notes.single()))
         assertTrue(notes.single().extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))
         assertEquals(m.startedAt, notes.single().`when`)
 
         val scored = m.copy(player1Score = 5, roundsPlayed = 5, roundStartedAt = now)
         notifier.update(data(scored), settings(everything))
-        assertEquals("Nikos 5–2 Maria", title(notes.single()))
+        assertEquals("Maria 2–5 Nikos", title(notes.single()))
 
         val paused = scored.copy(pausedAt = now)
         notifier.update(data(paused), settings(everything))
@@ -115,7 +115,7 @@ class LiveAlertsTest {
         // Over, also when the app was restarted in between.
         val done = scored.copy(status = MatchStatus.completed, winnerUid = "nikos", player1Score = 7, endedAt = now, durationSeconds = 1800)
         LiveNotifier(context).update(data(done), settings(everything))
-        assertEquals("Nikos 7–2 Maria", title(notes.single()))
+        assertEquals("Maria 2–7 Nikos", title(notes.single()))
         assertEquals(0, notes.single().flags and Notification.FLAG_ONGOING_EVENT)
         assertTrue(notes.single().extras.getCharSequence(Notification.EXTRA_TEXT).toString().startsWith("Nikos won"))
     }
@@ -126,7 +126,7 @@ class LiveAlertsTest {
         notifier.update(data(m, match("n", "nikos", "eleni")), settings(everything))
         assertEquals(2, notes.size)
         notifier.update(data(m, match("n", "nikos", "eleni")), settings(everything.copy(all = false).withPlayer("maria", true)))
-        assertEquals("Nikos 3–2 Maria", title(notes.single()))
+        assertEquals("Maria 2–3 Nikos", title(notes.single()))
         notifier.update(data(m), settings(LiveAlerts()))
         assertTrue(notes.isEmpty())
         // No result wanted: gone when it ends.

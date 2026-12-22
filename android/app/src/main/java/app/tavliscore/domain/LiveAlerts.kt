@@ -74,7 +74,9 @@ data class LiveText(
 
 fun liveText(d: TavliData, m: Match): LiveText {
     val over = m.status == MatchStatus.completed
-    val score = "${m.player1Score}–${m.player2Score}"
+    // Alphabetical, as everywhere else, whoever was entered first.
+    val (left, right) = d.sides(m)
+    val score = "${left.score}–${right.score}"
     val target = m.targetScore?.let { t("First to {0}", it) } ?: t("Open match")
     val state = when {
         over -> (m.winnerUid?.let { t("{0} won", d.playerName(it)) } ?: t("Draw")) + " · " + formatDuration(m.durationSeconds)
@@ -86,14 +88,14 @@ fun liveText(d: TavliData, m: Match): LiveText {
     val met = d.matches.values.filter { it.status == MatchStatus.completed && LiveAlerts.pairKey(it.player1Uid, it.player2Uid) == pair }
     val details = buildList {
         add(line)
-        if (m.roundsPlayed > 0) add(t("Rounds won") + ": ${m.player1Rounds}–${m.player2Rounds}")
+        if (m.roundsPlayed > 0) add(t("Rounds won") + ": ${left.rounds}–${right.rounds}")
         d.roundsOf(m.uid).lastOrNull()?.let { r ->
             add(t("Last round") + ": ${d.playerName(r.winnerUid)} +${r.points} · " + GAME_LABEL.getValue(r.gameType))
         }
-        if (met.isNotEmpty()) add(t("Head-to-head") + ": ${met.count { it.winnerUid == m.player1Uid }}–${met.count { it.winnerUid == m.player2Uid }}")
+        if (met.isNotEmpty()) add(t("Head-to-head") + ": ${met.count { it.winnerUid == left.player.uid }}–${met.count { it.winnerUid == right.player.uid }}")
     }.joinToString("\n")
-    val a = d.playerName(m.player1Uid)
-    val b = d.playerName(m.player2Uid)
+    val a = left.player.name
+    val b = right.player.name
     return LiveText(
         // Long names would push the score off the end of the line, so then it comes first.
         title = if (a.length + b.length > 24) "$score · $a – $b" else "$a $score $b",

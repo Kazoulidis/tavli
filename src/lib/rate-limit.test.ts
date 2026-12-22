@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { FailureLimiter, clientAddress } from "./rate-limit.ts";
+import { FailureLimiter, clientAddress, loginAttempt, loginSucceeded } from "./rate-limit.ts";
 
 test("locks after the limit and unlocks when the oldest failure ages out", () => {
   let now = 0;
@@ -36,4 +36,17 @@ test("the client address comes from the reverse proxy's headers", () => {
     "198.51.100.4",
   );
   assert.equal(clientAddress(new Headers()), "unknown");
+});
+
+test("guesses sent at the same moment count before their answers are known", () => {
+  // Five may run at once; the sixth is refused although none of the five has been answered yet.
+  for (let i = 0; i < 5; i++) assert.equal(loginAttempt("192.0.2.1", "maria"), null);
+  assert.match(loginAttempt("192.0.2.1", "maria")!, /^Too many wrong passwords/);
+});
+
+test("signing in many times never locks the address", () => {
+  for (let i = 0; i < 50; i++) {
+    assert.equal(loginAttempt("192.0.2.2", "nikos"), null);
+    loginSucceeded("192.0.2.2", "nikos");
+  }
 });

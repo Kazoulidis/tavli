@@ -170,4 +170,12 @@ class OpsTest {
         d = Ops.apply(d, me, CreatePlayer(id(), other, "Eleni"))
         assertThrows(DomainException::class.java) { Ops.apply(d, me, RenamePlayer(id(), other, "μαρια")) }
     }
+
+    @Test
+    fun `an accent on the first letter does not change the order of names`() {
+        val elena = Player("e", "Έλενα"); val antonis = Player("a", "Αντώνης"); val vasilis = Player("v", "βασίλης")
+        assertEquals(antonis to elena, app.tavliscore.domain.Stats.alphabetical(elena, antonis))
+        val d = TavliData(players = listOf(elena, vasilis, antonis).associateBy { it.uid })
+        assertEquals(listOf("Αντώνης", "βασίλης", "Έλενα"), app.tavliscore.domain.Stats.players(d).map { it.name })
+    }
 }

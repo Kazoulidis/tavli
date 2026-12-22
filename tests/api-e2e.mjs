@@ -36,6 +36,14 @@ const info = await get("/api/v1");
 check(info.status === 200 && info.json.api === 1 && info.json.me?.scope === "read", "read key: who am I", JSON.stringify(info.json));
 check((await get("/api/v1", scoreKey)).json?.me?.scope === "score", "score key: scope score");
 
+// ---- a web page on another site asks first whether it may send the key
+const preflight = await fetch(url + "/api/v1/players", {
+  method: "OPTIONS",
+  headers: { Origin: "https://example.com", "Access-Control-Request-Method": "GET", "Access-Control-Request-Headers": "authorization" },
+});
+check(preflight.ok && /authorization/i.test(preflight.headers.get("access-control-allow-headers") ?? ""), "browsers may send the key", String(preflight.status));
+check((await fetch(url + "/api/v1/players", { headers: { Authorization: `Bearer ${readKey}` } })).headers.get("access-control-allow-origin") === "*", "browsers may read the answer");
+
 // ---- players
 const players = (await get("/api/v1/players")).json?.players ?? [];
 check(players.length >= 2 && players[0].rank === 1 && typeof players[0].elo === "number", "players in leaderboard order", JSON.stringify(players[0]));

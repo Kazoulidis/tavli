@@ -84,8 +84,20 @@ class Api(baseUrl: String, private val token: String? = null) {
                 val msg = runCatching { AppJson.parseToJsonElement(body).jsonObject["error"]?.jsonPrimitive?.content }.getOrNull()
                 throw ApiException(msg ?: "Server error ${res.code}.", res.code)
             }
-            return parse(body)
+            return understand { parse(body) }
         }
+    }
+
+    /**
+     * Something other than a Tavli server may answer: a Wi-Fi sign-in page, another website at that address.
+     * That is an error to show, not a reason to crash.
+     */
+    private fun <T> understand(read: () -> T): T = try {
+        read()
+    } catch (e: IllegalArgumentException) { // also what the JSON reader throws
+        throw ApiException(NOT_TAVLI, 0)
+    } catch (e: NoSuchElementException) {
+        throw ApiException(NOT_TAVLI, 0)
     }
 
     fun signIn(username: String, password: String): Pair<String, Player> {
@@ -106,7 +118,8 @@ class Api(baseUrl: String, private val token: String? = null) {
     fun waitForChange(since: Long): Long {
         waitClient.newCall(request("/api/sync/wait?since=$since").get().build()).execute().use { res ->
             if (!res.isSuccessful) throw ApiException("Server error ${res.code}.", res.code)
-            return AppJson.parseToJsonElement(res.body.string()).jsonObject.getValue("cursor").jsonPrimitive.long
+            val body = res.body.string()
+            return understand { AppJson.parseToJsonElement(body).jsonObject.getValue("cursor").jsonPrimitive.long }
         }
     }
 
@@ -137,8 +150,6 @@ class Api(baseUrl: String, private val token: String? = null) {
     /** People with their logins, recent admin changes and saved backups (admins only). */
     fun adminPanel(): AdminPanel = call(request("/api/admin").get().build()) { AppJson.decodeFromString(AdminPanel.serializer(), it) }
 
-    fun adminPeople(): List<AdminPerson> = adminPanel().people
-
     /**
      * One Admin Panel action, run on the server at once: createUser, updateUser,
      * deleteUser, mergePlayers, rebuildStats, revertChange or backupNow.
@@ -159,11 +170,14 @@ class Api(baseUrl: String, private val token: String? = null) {
         client.newCall(request("/api/avatars/$uid").get().build()).execute().use { res ->
             if (res.code == 404) return null
             if (!res.isSuccessful) throw IOException("Photo download failed (${res.code}).")
+            if (res.body.contentType()?.type != "image") throw IOException("Not a photo.")
             return res.body.bytes()
         }
     }
 
     companion object {
+        private const val NOT_TAVLI = "That address does not answer like a Tavli Score server. Check it, or sign in to the Wi-Fi first."
+
         private val client = OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)

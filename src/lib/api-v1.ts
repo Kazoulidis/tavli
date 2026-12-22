@@ -7,11 +7,10 @@ import { getApiActor } from "./api-auth";
 import { findApiKey } from "./api-keys";
 import { UserError } from "./action-result";
 import { publicReadEnabled } from "./session-token";
-import { getAllPlayerStats, getLeaderboard, getMatch, listMatches, type MatchRow } from "./stats";
+import { getLeaderboard, getMatch, listMatches, type MatchRow } from "./stats";
 import { matchElapsedMs, roundElapsedMs } from "./timer";
-import { toTimer } from "./match-ops";
+import { toTimer, userByUid } from "./match-ops";
 import { expireStaleMatches } from "./match-service";
-import { isPlayerRole } from "./constants";
 import type { Match, Round } from "@/db/schema";
 
 /**
@@ -43,8 +42,9 @@ async function actorOf(req: Request): Promise<V1Actor | undefined> {
   return undefined; // a key or token that does not work: never treated as "no key"
 }
 
+/** Web pages elsewhere may read these too: see the headers in next.config.ts. */
 export const answer = (body: unknown, status = 200) =>
-  Response.json(body, { status, headers: { "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*" } });
+  Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
 /**
  * Runs one request: checks the key against what the request needs, then turns the expected failures into
@@ -87,7 +87,7 @@ export async function bodyOf(req: Request): Promise<Record<string, unknown>> {
 
 /** uid → id for players, or a 404. */
 export function playerIdOf(uid: unknown) {
-  const row = typeof uid === "string" && uid ? getDb().select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.uid, uid)).get() : undefined;
+  const row = typeof uid === "string" && uid ? userByUid(getDb(), uid) : undefined;
   if (!row) throw new ApiError(404, "No such player.");
   return row.id;
 }
@@ -157,25 +157,18 @@ export function matchList(opts: { status?: "active" | "completed"; player?: stri
   return listMatches({ status: opts.status, playerId, limit: opts.limit }).map((m) => matchJson(m, null));
 }
 
-/** Players with matches, best first (the leaderboard), then the rest by name. `since` starts a season. */
+/** Everyone who plays, best first (the leaderboard). `since` starts a season. */
 export function playerList(since: number | null) {
-  const stats = getAllPlayerStats(since);
-  const all = getDb().select({ id: schema.users.id, uid: schema.users.uid, name: schema.users.name, role: schema.users.role }).from(schema.users).all()
-    .filter((u) => isPlayerRole(u.role));
   const ranked = getLeaderboard(since);
-  const order = new Map(ranked.map((s, i) => [s.id, i]));
-  all.sort((a, b) => (order.get(a.id) ?? 1e9) - (order.get(b.id) ?? 1e9) || a.name.localeCompare(b.name));
-  return all.map((u) => {
-    const s = stats.get(u.id);
-    return {
-      id: u.uid,
-      name: u.name,
-      rank: order.has(u.id) ? order.get(u.id)! + 1 : null,
-      elo: s ? Math.round(s.elo.rating) : 1500,
-      matches: { played: s?.matchesPlayed ?? 0, won: s?.matchesWon ?? 0, lost: s?.matchesLost ?? 0, drawn: s?.matchesDrawn ?? 0 },
-      rounds: { played: s?.roundsPlayed ?? 0, won: s?.roundsWon ?? 0 },
-      points: { for: s?.pointsFor ?? 0, against: s?.pointsAgainst ?? 0 },
-      live: s?.activeMatches ?? 0,
-    };
-  });
+  const uids = uidsOf(ranked.map((s) => s.id));
+  return ranked.map((s, i) => ({
+    id: uids.get(s.id),
+    name: s.name,
+    rank: i + 1,
+    elo: Math.round(s.elo.rating),
+    matches: { played: s.matchesPlayed, won: s.matchesWon, lost: s.matchesLost, drawn: s.matchesDrawn },
+    rounds: { played: s.roundsPlayed, won: s.roundsWon },
+    points: { for: s.pointsFor, against: s.pointsAgainst },
+    live: s.activeMatches,
+  }));
 }

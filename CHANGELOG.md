@@ -1,8 +1,34 @@
 # Changelog
 
 Versions follow `MAJOR.MINOR.PATCH`. The server image is tagged with the same number on
-`ghcr.io/kazoulidis/tavli` (`:1.5.0`, `:1.5`, `:latest`), and the Android app's `versionName` matches it.
+`ghcr.io/kazoulidis/tavli` (`:1.5.1`, `:1.5`, `:latest`), and the Android app's `versionName` matches it.
 The APK is attached to each GitHub release.
+
+## 1.5.1 — 2026-12-22
+
+Server and Android app (1.5.1, versionCode 13): a round of fixes.
+
+Server:
+
+- Head-to-head pages and Match History only looked at the newest 500 matches. Head-to-head now counts every
+  match, and Match History shows the real total, 100 matches at a time.
+- Statistics are worked out once after each change instead of on every page view.
+- A match recorded offline for a player who was meanwhile merged into another is no longer refused.
+- Many password guesses sent at the same moment now count towards the sign-in limit.
+- API: web pages on other sites can send a key.
+- Two people taking the same username at the same moment get a clear message.
+- Names sort without regard to capitals and accents.
+- Restoring a backup also clears the list of abandoned matches, which referred to the replaced data.
+
+Android app:
+
+- An answer from something other than a Tavli server (such as a Wi-Fi sign-in page) could crash the app; it now
+  shows a message.
+- Changing a photo during a sync could lose an action waiting to be sent.
+- Switching accounts while photos were downloading could mix the two accounts' photos.
+- The app no longer syncs every 15 seconds while it is in the background.
+- Notifications list the two players in alphabetical order, like the rest of the app.
+- Names sort without regard to accents, and head-to-head pages load faster with many matches.
 
 ## 1.5.0 — 2026-12-17
 

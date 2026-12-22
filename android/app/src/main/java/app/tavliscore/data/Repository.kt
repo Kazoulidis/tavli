@@ -143,6 +143,7 @@ class Repository(private val context: Context) {
         flush() // the outgoing mode's last change goes to its own file
         storeFile = storeFor(mode)
         store = storeFile?.load(LocalStore()) ?: LocalStore()
+        _status.value = SyncStatus.Idle // what is shown until now was about the outgoing account
         publish()
     }
 
@@ -361,8 +362,13 @@ class Repository(private val context: Context) {
         }
         if (mode == Mode.server) {
             // Our own upload: no need to download it again.
-            val v = _data.value.players[playerUid]?.avatarVersion
-            if (v != null) store = store.copy(avatarVersions = store.avatarVersions + (playerUid to v))
+            synchronized(writeLock) {
+                val v = _data.value.players[playerUid]?.avatarVersion
+                if (v != null) {
+                    store = store.copy(avatarVersions = store.avatarVersions + (playerUid to v))
+                    save()
+                }
+            }
         }
         return err
     }
@@ -452,14 +458,16 @@ class Repository(private val context: Context) {
                     if (pull.me != account.me) updateSettings { it.copy(server = account.copy(me = pull.me)) }
                     publish()
                 }
-                downloadAvatars(api)
-                _status.value = if (store.pending.isEmpty()) SyncStatus.Idle else SyncStatus.Offline(store.pending.size)
+                downloadAvatars(api, account)
+                synchronized(writeLock) {
+                    if (stillUsing(account)) _status.value = if (store.pending.isEmpty()) SyncStatus.Idle else SyncStatus.Offline(store.pending.size)
+                }
                 true
             } catch (e: ApiException) {
                 if (stillUsing(account)) _status.value = if (e.status == 401) SyncStatus.SignedOut else SyncStatus.Failed(e.message ?: "Sync failed.")
                 false
             } catch (e: IOException) {
-                _status.value = SyncStatus.Offline(store.pending.size)
+                if (stillUsing(account)) _status.value = SyncStatus.Offline(store.pending.size)
                 false
             }
         }
@@ -484,7 +492,7 @@ class Repository(private val context: Context) {
         return TavliData(players, matches, rounds)
     }
 
-    private fun downloadAvatars(api: Api) {
+    private fun downloadAvatars(api: Api, account: ServerAccount) {
         val players = _data.value.players.values
         var changed = false
         for (p in players) {
@@ -493,10 +501,12 @@ class Repository(private val context: Context) {
             if (want == have) continue
             try {
                 val bytes = if (want == null) null else api.avatar(p.uid)
-                val f = avatarFile(p.uid)
-                if (bytes == null) f.delete() else f.writeBytes(bytes)
-                changed = true
                 synchronized(writeLock) {
+                    // Another account's photos go in another folder, and are not this download's business.
+                    if (!stillUsing(account)) return
+                    val f = avatarFile(p.uid)
+                    if (bytes == null) f.delete() else f.writeBytes(bytes)
+                    changed = true
                     store = store.copy(avatarVersions = if (want == null) store.avatarVersions - p.uid else store.avatarVersions + (p.uid to want))
                     save()
                 }

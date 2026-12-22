@@ -41,6 +41,13 @@ export class FailureLimiter {
   clear(key: string) {
     this.failures.delete(key);
   }
+
+  /** Takes back the latest failure. */
+  forgive(key: string) {
+    const list = this.recent(key).slice(0, -1);
+    if (list.length) this.failures.set(key, list);
+    else this.failures.delete(key);
+  }
 }
 
 /**
@@ -72,22 +79,27 @@ export function loginLimits() {
   return globalLimits.__tavliLogin;
 }
 
-/** Checks the limits before a sign-in attempt; returns a message when locked, else null. */
-export function loginLocked(address: string, username: string) {
+/**
+ * Asks to try a sign-in: returns a message when locked, else null. The attempt counts as failed until
+ * loginSucceeded says otherwise. Counting it only after the password check would let many guesses sent at the
+ * same moment all pass the limit.
+ */
+export function loginAttempt(address: string, username: string) {
   const { perAccount, perAddress } = loginLimits();
   const wait = Math.max(perAccount.retryAfter(`${address}|${username}`), perAddress.retryAfter(address));
-  if (!wait) return null;
+  if (!wait) {
+    perAccount.fail(`${address}|${username}`);
+    perAddress.fail(address);
+    return null;
+  }
   const minutes = Math.ceil(wait / 60_000);
   return minutes === 1
     ? "Too many wrong passwords. Try again in 1 minute."
     : `Too many wrong passwords. Try again in ${minutes} minutes.`;
 }
 
-export function loginResult(address: string, username: string, ok: boolean) {
+export function loginSucceeded(address: string, username: string) {
   const { perAccount, perAddress } = loginLimits();
-  if (ok) perAccount.clear(`${address}|${username}`);
-  else {
-    perAccount.fail(`${address}|${username}`);
-    perAddress.fail(address);
-  }
+  perAccount.clear(`${address}|${username}`);
+  perAddress.forgive(address);
 }

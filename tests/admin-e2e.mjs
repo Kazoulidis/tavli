@@ -101,6 +101,19 @@ assert.ok(!s.users.some((u) => u.uid === c));
 assert.equal(s.matches.find((x) => x.uid === m2).player1Uid, a);
 change = await latestChange();
 assert.match(change.summary, /^Merged Undo C .* into Undo A /);
+// A phone that was offline still knows the duplicate: its matches must land on the kept player.
+assert.equal((await admin("createUser", { name: `Undo D ${tag}`, role: "player" })).status, 200);
+const dUid = (await panel()).people.find((p) => p.name === `Undo D ${tag}`).uid;
+const offline = randomUUID();
+ok(await push(
+  cmd("createMatch", { matchUid: offline, player1Uid: c, player2Uid: dUid, targetScore: 1, gameType: "portes", at: t0 + 700_000 }),
+  cmd("logRound", { matchUid: offline, roundUid: randomUUID(), winnerUid: c, points: 1, gameType: "portes", expectedRounds: 0, at: t0 + 760_000 }),
+));
+s = await state();
+assert.equal(s.matches.find((x) => x.uid === offline).winnerUid, a, "the offline match belongs to the kept player");
+ok(await push(cmd("deleteMatch", { matchUid: offline })));
+assert.equal((await admin("deleteUser", { uid: dUid })).status, 200);
+step("a match recorded offline for a merged-away player lands on the kept one");
 assert.equal((await admin("revertChange", { id: change.id })).status, 200);
 s = await state();
 assert.ok(s.users.some((u) => u.uid === c && u.name === `Undo C ${tag}`), "the merged-away player is back");

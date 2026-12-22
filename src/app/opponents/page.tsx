@@ -1,11 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { asc, inArray } from "drizzle-orm";
-import { getDb, schema } from "@/db";
-import { PLAYER_ROLES } from "@/lib/constants";
 import { getT, requirePage } from "@/lib/auth";
 import type { T } from "@/lib/i18n";
-import { listPairs, type PairRow } from "@/lib/stats";
+import { listPairs, type PairRow, listPlayers } from "@/lib/stats";
 import { formatDuration, pct } from "@/lib/format";
 import { Avatar, Empty, PageHeader } from "@/components/ui";
 import { ComparePicker } from "./compare-picker";
@@ -17,12 +14,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function OpponentsPage() {
   await requirePage("guest");
   const pairs = listPairs();
-  const players = getDb()
-    .select({ id: schema.users.id, name: schema.users.name })
-    .from(schema.users)
-    .where(inArray(schema.users.role, PLAYER_ROLES))
-    .orderBy(asc(schema.users.name))
-    .all();
+  const players = listPlayers();
   const t = await getT();
 
   return (

@@ -165,6 +165,8 @@ val GREEK: Map<String, String> = mapOf(
     "Signing in…" to "Σύνδεση…",
     "Sign in" to "Σύνδεση",
     "Could not reach the server. Check the address and your connection." to "Ο διακομιστής δεν απαντά. Έλεγξε τη διεύθυνση και τη σύνδεσή σου.",
+    "That address does not answer like a Tavli Score server. Check it, or sign in to the Wi-Fi first." to "Σε αυτή τη διεύθυνση δεν απαντά διακομιστής Tavli Score. Έλεγξέ την ή συνδέσου πρώτα στο Wi-Fi.",
+    "Not a photo." to "Δεν είναι φωτογραφία.",
     "That server address is not valid." to "Η διεύθυνση διακομιστή δεν είναι έγκυρη.",
     "Admin Panel unlocked: the shield at the top. You can hide it again in the Admin Panel." to "Η Διαχείριση ξεκλειδώθηκε: η ασπίδα επάνω. Μπορείς να την κρύψεις ξανά από τη Διαχείριση.",
     "Settings" to "Ρυθμίσεις",

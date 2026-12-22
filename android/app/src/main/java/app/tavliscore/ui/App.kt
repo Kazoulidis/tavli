@@ -48,7 +48,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
@@ -207,11 +209,15 @@ private fun MainShell(repo: Repository) {
     }
 
     // Keep abandoned-match rules applied, and stay in sync while the app is open.
-    LaunchedEffect(settings.mode) {
-        while (true) {
-            repo.expireStale()
-            if (settings.mode == Mode.server) repo.sync()
-            delay(15_000)
+    // Only while it is on screen: in the background, live notifications and SyncWorker do this.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(settings.mode, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                repo.expireStale()
+                if (settings.mode == Mode.server) repo.sync()
+                delay(15_000)
+            }
         }
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { repo.requestSync() }

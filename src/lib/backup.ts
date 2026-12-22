@@ -5,6 +5,7 @@ import { getDb, schema } from "@/db";
 import pkg from "../../package.json";
 import { eq, sql } from "drizzle-orm";
 import { rebuildAllStats } from "./match-service";
+import { userByUid } from "./match-ops";
 import { backupDir } from "./auto-backup";
 import { BACKUP_FORMAT, BACKUP_VERSION, BackupError, parseBackup } from "./backup-format";
 
@@ -81,6 +82,8 @@ export function restoreAll(doc: unknown) {
       tx.delete(schema.adminChanges).run();
       // API keys are not in backups; they belong to the accounts being replaced.
       tx.delete(schema.apiKeys).run();
+      // Expired matches name people by the ids being replaced.
+      tx.delete(schema.expiredMatches).run();
       tx.delete(rounds).run();
       tx.delete(matches).run();
       tx.delete(avatars).run();
@@ -128,7 +131,7 @@ export function mergeBackup(doc: unknown) {
         const uid = u.uid as string;
         const name = String(u.name);
         const existing =
-          tx.select({ id: users.id }).from(users).where(eq(users.uid, uid)).get() ??
+          userByUid(tx, uid) ??
           tx.select({ id: users.id }).from(users).where(sql`fold_name(${users.name}) = fold_name(${name})`).get();
         if (existing) {
           userId.set(fileId, existing.id);

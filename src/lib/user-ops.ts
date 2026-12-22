@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, count, eq, ne, or, sql } from "drizzle-orm";
+import { and, count, eq, ne, or, sql } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import { getDb, schema } from "@/db";
 import { ROLES, type Role } from "@/db/schema";
@@ -7,6 +7,7 @@ import { rebuildAllStats } from "@/lib/match-service";
 import { UserError } from "@/lib/action-result";
 import { nameFromUsername } from "@/lib/format";
 import { describeUser, matchesTouching, recordAdminChange } from "@/lib/admin-history";
+import { byName } from "@/lib/stats";
 import { N_ } from "./n.ts";
 import { NAME_MAX, tidyName } from "./names.ts";
 
@@ -16,7 +17,7 @@ import { NAME_MAX, tidyName } from "./names.ts";
  * UserError with a message to show.
  */
 
-const { users, matches, rounds, avatars } = schema;
+const { users, matches, rounds, avatars, syncAliases } = schema;
 
 /**
  * Everyone has a display name (shown everywhere, unique ignoring case). People who
@@ -87,7 +88,7 @@ export function listPeople() {
   return db
     .select()
     .from(users)
-    .orderBy(asc(users.name))
+    .orderBy(byName)
     .all()
     .map((u) => ({
       id: u.id,
@@ -112,8 +113,9 @@ export async function createUser(actorId: number, input: UserInput) {
   if (!username && r !== "player") {
     throw new UserError("Admins and guests sign in, so they need a username and password.");
   }
-  assertUnique(name, username);
+  // Hashed before the check, so nobody can take the name or username between the check and the write.
   const passwordHash = username ? await bcrypt.hash(password, 10) : null;
+  assertUnique(name, username);
   getDb().transaction((tx) =>
     recordAdminChange(
       tx,
@@ -130,6 +132,8 @@ export async function updateUser(viewerId: number, id: number, input: UserInput)
   const r = parseRole(input.role);
   const { username, password } = credentials(input);
   const name = cleanName(input.name, username);
+  // Before anything is read, so nothing can change between the checks below and the write.
+  const newHash = username && password ? await bcrypt.hash(password, 10) : null;
 
   const db = getDb();
   const current = db.select().from(users).where(eq(users.id, id)).get();
@@ -145,7 +149,7 @@ export async function updateUser(viewerId: number, id: number, input: UserInput)
   }
   assertUnique(name, username, id);
   // Clearing the username turns the account back into a profile-only player.
-  const passwordHash = !username ? null : password ? await bcrypt.hash(password, 10) : current.passwordHash;
+  const passwordHash = !username ? null : (newHash ?? current.passwordHash);
 
   db.transaction((tx) =>
     recordAdminChange(tx, viewerId, `Edited ${current.name}`, { users: [id] }, () =>
@@ -227,6 +231,13 @@ export function mergePlayers(viewerId: number, fromId: number, intoId: number) {
       tx.update(avatars).set({ userId: intoId }).where(eq(avatars.userId, fromId)).run();
     }
     tx.delete(users).where(eq(users.id, fromId)).run();
+    // A phone may still hold matches it recorded for the duplicate; they belong to the kept person now.
+    if (from.uid && into.uid) {
+      tx.insert(syncAliases)
+        .values({ alias: from.uid, tbl: "users", uid: into.uid })
+        .onConflictDoUpdate({ target: syncAliases.alias, set: { uid: into.uid } })
+        .run();
+    }
 
     const takeLogin = !into.username && !!from.username;
     tx.update(users)

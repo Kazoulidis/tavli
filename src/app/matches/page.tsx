@@ -1,10 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { asc, inArray } from "drizzle-orm";
-import { getDb, schema } from "@/db";
-import { PLAYER_ROLES } from "@/lib/constants";
 import { adminToolsOn, canPlay, getT, requirePage } from "@/lib/auth";
-import { listMatches } from "@/lib/stats";
+import { countMatches, listMatches, listPlayers } from "@/lib/stats";
 import { MatchList } from "@/components/match-list";
 import { PageHeader } from "@/components/ui";
 import { PlayerFilter } from "@/components/player-filter";
@@ -14,19 +11,19 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getT())("Match History") };
 }
 
+/** Rows shown at first, and added by each "Show more matches". */
+const PAGE = 100;
+
 export default async function MatchesPage({ searchParams }: PageProps<"/matches">) {
   const viewer = await requirePage("guest");
   const sp = await searchParams;
   const status = sp.status === "active" || sp.status === "completed" ? sp.status : undefined;
   const playerId = Number(sp.player) || undefined;
 
-  const players = getDb()
-    .select({ id: schema.users.id, name: schema.users.name })
-    .from(schema.users)
-    .where(inArray(schema.users.role, PLAYER_ROLES))
-    .orderBy(asc(schema.users.name))
-    .all();
-  const matches = listMatches({ status, playerId });
+  const players = listPlayers();
+  const total = countMatches({ status, playerId });
+  const shown = Math.max(PAGE, Math.floor(Number(sp.show)) || 0);
+  const matches = listMatches({ status, playerId, limit: shown });
   const t = await getT();
 
   const chip = (label: string, href: string, on: boolean) => (
@@ -38,8 +35,9 @@ export default async function MatchesPage({ searchParams }: PageProps<"/matches"
       {label}
     </Link>
   );
-  const qs = (s?: string) => {
+  const qs = (s?: string, show?: number) => {
     const p = new URLSearchParams();
+    if (show) p.set("show", String(show));
     if (s) p.set("status", s);
     if (playerId) p.set("player", String(playerId));
     const q = p.toString();
@@ -50,7 +48,7 @@ export default async function MatchesPage({ searchParams }: PageProps<"/matches"
     <>
       <PageHeader
         title={t("Match History")}
-        subtitle={t.plural(matches.length, "match", "matches")}
+        subtitle={t.plural(total, "match", "matches")}
         actions={
           <>
             <Link href="/calendar" className="btn-secondary">
@@ -75,6 +73,11 @@ export default async function MatchesPage({ searchParams }: PageProps<"/matches"
         </div>
       </div>
       <MatchList matches={matches} empty={t("No matches match this filter.")} />
+      {total > matches.length && (
+        <Link href={qs(status, shown + PAGE)} scroll={false} className="btn-secondary mt-3 w-full">
+          {t("Show more matches")}
+        </Link>
+      )}
     </>
   );
 }

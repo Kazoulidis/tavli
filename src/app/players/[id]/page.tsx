@@ -46,7 +46,7 @@ export default async function PlayerPage({ params, searchParams }: PageProps<"/p
     };
   });
   const recent = listMatches({ playerId: id, limit: 10 });
-  const byUid = new Map(listMatches({ playerId: id, status: "completed", limit: 100_000 }).map((m) => [m.uid, m]));
+  const byUid = new Map(listMatches({ playerId: id, status: "completed" }).map((m) => [m.uid, m]));
   const ratingPoints = s.elo.history.flatMap((h) => {
     const m = byUid.get(h.matchUid);
     const change = eloChangesFor(h.matchUid, since)?.get(id);

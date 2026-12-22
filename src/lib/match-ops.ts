@@ -15,7 +15,7 @@ import { matchElapsedMs, roundElapsedMs, settlePause, type TimerState } from "@/
  * a phone while offline is replayed at the moment it really happened.
  */
 
-const { matches, rounds, users } = schema;
+const { matches, rounds, syncAliases, users } = schema;
 
 export type Tx = Parameters<Parameters<DB["transaction"]>[0]>[0] | DB;
 export type Actor = { id: number; role: Role };
@@ -140,6 +140,22 @@ function reopen(tx: Tx, m: Match, now: number): Match {
 }
 
 // ---------------------------------------------------------------- players
+
+/**
+ * A person by sync id. An id the server knows under another one (a phone made a player who already existed, or
+ * two people were merged) leads to that person, also through several such steps.
+ */
+export function userByUid(tx: Tx, uid: string) {
+  let at = uid;
+  for (let step = 0; step < 10; step++) {
+    const row = tx.select({ id: users.id }).from(users).where(eq(users.uid, at)).get();
+    if (row) return row;
+    const alias = tx.select({ uid: syncAliases.uid }).from(syncAliases).where(eq(syncAliases.alias, at)).get();
+    if (!alias) return undefined;
+    at = alias.uid;
+  }
+  return undefined;
+}
 
 /** Finds a player by name (case-insensitive) or creates one. */
 export function findOrCreatePlayer(tx: Tx, typed: string, uid?: string) {
