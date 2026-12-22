@@ -1,8 +1,21 @@
 # Changelog
 
 Versions follow `MAJOR.MINOR.PATCH`. The server image is tagged with the same number on
-`ghcr.io/kazoulidis/tavli` (`:1.5.1`, `:1.5`, `:latest`), and the Android app's `versionName` matches it.
+`ghcr.io/kazoulidis/tavli` (`:1.6.0`, `:1.6`, `:latest`), and the Android app's `versionName` matches it.
 The APK is attached to each GitHub release.
+
+## 1.6.0 — 2026-12-23
+
+Server and Android app (1.6.0, versionCode 14):
+
+- **Rematch**: for an hour after a match ends, its page has a button that starts another with the same players,
+  target and first game.
+- **The screen stays on** while a live match is open and not paused. The app has a switch for it in Settings; on the
+  website it needs HTTPS and a browser that supports it.
+
+Android app:
+
+- Settings now says that going back from offline mode to your server needs your password again.
 
 ## 1.5.1 — 2026-12-22
 

@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -66,11 +67,21 @@ fun MatchScreen(repo: Repository, uid: String, open: (String) -> Unit, close: ()
         ErrorText(error)
 
         if (m.status == MatchStatus.active) {
+            KeepScreenOn(settings.screenOn && m.pausedAt == null)
             LiveTracker(repo, m, left, right, rounds.lastOrNull(), actor.canPlay, settings.sound) { error = it }
         } else {
             FinishedSummary(repo, data, m, left, right)
             val now = repo.now()
             val ended = m.endedAt ?: 0
+            val firstGame = rounds.firstOrNull()?.gameType ?: GameType.portes
+            if (actor.canPlay && now - ended < Rules.REMATCH_WINDOW_MS) Rematch(m, firstGame) {
+                // The two may already have a match on, started from another phone: that one is the rematch.
+                val pair = setOf(m.player1Uid, m.player2Uid)
+                val live = data.matches.values.firstOrNull { it.status == MatchStatus.active && setOf(it.player1Uid, it.player2Uid) == pair }
+                val next = live?.uid ?: repo.newId()
+                error = if (live != null) null else repo.run(CreateMatch(repo.newId(), next, m.player1Uid, m.player2Uid, m.targetScore, firstGame, repo.now()))
+                if (error == null) { close(); open("match/$next") }
+            }
             if (actor.canPlay && m.targetScore != null && (tools || now - ended < Rules.EXTEND_WINDOW_MS)) ExtendCard(repo, m) { error = it }
             if (actor.canPlay && rounds.isNotEmpty() && now - ended < Rules.UNDO_WINDOW_MS) {
                 TCard(Modifier.fillMaxWidth().padding(top = 8.dp)) {
@@ -101,6 +112,16 @@ fun MatchScreen(repo: Repository, uid: String, open: (String) -> Unit, close: ()
         )
 
         if (tools) AdminPanel(repo, m, rounds.size, close) { error = it }
+    }
+}
+
+/** A phone beside the board can be tapped without unlocking it first. */
+@Composable
+private fun KeepScreenOn(on: Boolean) {
+    val view = LocalView.current
+    DisposableEffect(view, on) {
+        view.keepScreenOn = on
+        onDispose { view.keepScreenOn = false }
     }
 }
 
@@ -295,6 +316,16 @@ private fun FinishedSummary(repo: Repository, data: TavliData, m: Match, left: S
             Modifier.fillMaxWidth(), size = 13, align = TextAlign.Center,
         )
     }
+}
+
+/** Starts another match with the same players, target and first game. */
+@Composable
+private fun Rematch(m: Match, game: GameType, start: () -> Unit) {
+    PrimaryButton(t("Rematch"), Modifier.fillMaxWidth().padding(top = 8.dp), onClick = start)
+    Muted(
+        (m.targetScore?.let { t("to {0}", it) } ?: t("Open match")) + " · " + GAME_LABEL.getValue(game),
+        Modifier.fillMaxWidth().padding(top = 2.dp), align = TextAlign.Center,
+    )
 }
 
 @Composable

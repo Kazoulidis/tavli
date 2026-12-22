@@ -18,6 +18,7 @@ import {
   opExtendMatch,
   opFinishMatch,
   opLogRound,
+  opRematch,
   opReopenMatch,
   opResumeMatch,
   opSetNextGame,
@@ -74,6 +75,18 @@ export async function createMatch(_prev: ActionResult | null, formData: FormData
   if (result.error) return result;
   refresh();
   redirect(`/matches/${matchId}`);
+}
+
+/** Starts the same match again and opens it. */
+export async function rematch(matchId: number): Promise<ActionResult> {
+  let next = 0;
+  const result = await attempt(async () => {
+    const viewer = await requireAction("player");
+    next = getDb().transaction((tx) => opRematch(tx, viewer, matchId, Date.now()));
+  });
+  if (result.error) return result;
+  refresh();
+  redirect(`/matches/${next}`);
 }
 
 export async function logRound(input: {

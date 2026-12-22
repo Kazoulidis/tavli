@@ -13,9 +13,15 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.tavliscore.domain.LiveAlerts
 import app.tavliscore.domain.t
+import app.tavliscore.model.FinishMatch
+import app.tavliscore.model.Match
+import app.tavliscore.model.MatchStatus
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -101,7 +107,61 @@ class ScreenshotTest {
         compose.onNode(hasText(t("Add rivalry")) and hasClickAction()).performScrollTo()
         shot("8-notifications-rivalries")
         app.repository.setAlerts { LiveAlerts() }
+        back(); back()
+        val done = finishLiveMatch()
+        scenario!!.onActivity { app.repository.offerMatchLink("tavliscore://match/${done.uid}") }
+        shot("9-finished-match")
     }
+
+    /** Ends the sample data's live match, so it is one that finished a moment ago. */
+    private fun finishLiveMatch(): Match {
+        val repo = app.repository
+        val live = repo.data.value.matches.values.single { it.status == MatchStatus.active }
+        assertEquals(null, repo.run(FinishMatch(repo.newId(), live.uid, repo.now())))
+        return repo.data.value.matches.getValue(live.uid)
+    }
+
+    @Test fun rematchStartsTheSameMatchOnce() {
+        open("light")
+        val repo = app.repository
+        val done = finishLiveMatch()
+        val before = repo.data.value.matches.size
+        repeat(2) {
+            // The second time stands for another phone asking too: the match already on opens.
+            scenario!!.onActivity { repo.offerMatchLink("tavliscore://match/${done.uid}") }
+            compose.waitForIdle()
+            tap(t("Rematch"))
+            assertEquals(before + 1, repo.data.value.matches.size)
+        }
+        val next = repo.data.value.matches.values.single { it.status == MatchStatus.active }
+        assertEquals(MatchStatus.active, next.status)
+        assertEquals(listOf(done.player1Uid, done.player2Uid, done.targetScore), listOf(next.player1Uid, next.player2Uid, next.targetScore))
+        assertEquals(repo.data.value.roundsOf(done.uid).first().gameType, next.nextGameType)
+    }
+
+    @Test fun screenStaysOnDuringALiveMatchOnly() {
+        open("light")
+        fun kept(): Boolean {
+            compose.waitForIdle()
+            var on = false
+            scenario!!.onActivity { on = anyKeepsOn(it.window.decorView) }
+            return on
+        }
+        assertFalse(kept())
+        tap(t("Live"), substring = true)
+        assertTrue(kept())
+        app.repository.setScreenOn(false)
+        assertFalse(kept())
+        app.repository.setScreenOn(true)
+        assertTrue(kept())
+        compose.onNodeWithContentDescription(t("Pause")).performClick()
+        assertFalse("a paused match lets the screen sleep", kept())
+        back()
+        assertFalse(kept())
+    }
+
+    private fun anyKeepsOn(v: android.view.View): Boolean =
+        v.keepScreenOn || (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).any { anyKeepsOn(g.getChildAt(it)) } } == true
 
     private val app get() = ApplicationProvider.getApplicationContext<TavliApp>()
     private fun uid(name: String) = app.repository.data.value.players.values.first { it.name == name }.uid

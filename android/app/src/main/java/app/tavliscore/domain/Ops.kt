@@ -10,6 +10,7 @@ class DomainException(message: String) : Exception(message)
 object Rules {
     const val UNDO_WINDOW_MS = 2 * 60_000L
     const val EXTEND_WINDOW_MS = 15 * 60_000L
+    const val REMATCH_WINDOW_MS = 60 * 60_000L
     const val MAX_ROUND_MS = 60 * 60_000L
     const val MAX_PAUSE_MS = 12 * 60 * 60_000L
 }

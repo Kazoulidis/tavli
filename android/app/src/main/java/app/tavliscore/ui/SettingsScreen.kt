@@ -111,13 +111,14 @@ fun SettingsScreen(repo: Repository, open: (String) -> Unit) {
             if (settings.mode == Mode.server) {
                 Spacer(Modifier.height(6.dp))
                 SecondaryButton(t("Switch to offline"), Modifier.fillMaxWidth()) { repo.leaveMode() }
-                Muted(t("Each mode keeps its own data; switching back finds it where you left it."), Modifier.padding(top = 4.dp))
+                Muted(t("The server's data stays on this phone. To come back, go to Advanced → Connect to a server and sign in again with your password."), Modifier.padding(top = 4.dp))
             }
         }
 
         SectionTitle(t("Preferences"))
         TCard(Modifier.fillMaxWidth()) {
             Toggle(t("Dice sound when scoring"), settings.sound) { repo.setSound(it) }
+            Toggle(t("Keep the screen on during a live match"), settings.screenOn) { repo.setScreenOn(it) }
             Text(t("Theme"), color = T.ink, fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp))
             Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 ChoiceChip(t("Like the phone"), settings.dark == null, Modifier.weight(1.4f)) { repo.setDark(null) }

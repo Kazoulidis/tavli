@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, gt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import { schema, type DB } from "@/db";
 import { GAME_TYPES, type GameType, type Match, type Round } from "@/db/schema";
 import { EXTEND_WINDOW_MS, UNDO_WINDOW_MS, isPlayerRole, type Role } from "@/lib/constants";
@@ -213,6 +213,28 @@ export function opCreateMatch(
     })
     .returning()
     .get().id;
+}
+
+/**
+ * Another match with the same players, target and first game. When the two already have a match on (a second phone
+ * asked for the rematch too), that one is the answer.
+ */
+export function opRematch(tx: Tx, actor: Actor, matchId: number, now: number) {
+  const m = loadMatch(tx, matchId);
+  const pair = [m.player1Id, m.player2Id];
+  const live = tx
+    .select({ id: matches.id })
+    .from(matches)
+    .where(and(eq(matches.status, "active"), inArray(matches.player1Id, pair), inArray(matches.player2Id, pair)))
+    .get();
+  if (live) return live.id;
+  const first = tx.select().from(rounds).where(eq(rounds.matchId, matchId)).orderBy(asc(rounds.roundNumber)).get();
+  return opCreateMatch(
+    tx,
+    actor,
+    { player1Id: m.player1Id, player2Id: m.player2Id, targetScore: m.targetScore, gameType: first?.gameType ?? "portes" },
+    now,
+  );
 }
 
 export function opLogRound(

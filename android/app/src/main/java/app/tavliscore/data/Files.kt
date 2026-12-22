@@ -28,6 +28,8 @@ data class Settings(
     val mode: Mode? = null,
     val server: ServerAccount? = null,
     val sound: Boolean = true,
+    /** Keep the screen on while a live match is open and not paused. */
+    val screenOn: Boolean = true,
     /** Editing tools for finished matches; hidden until switched on, as on the website. */
     val tools: Boolean = false,
     /** Light (false), dark (true) or, while null, whatever the phone uses. */

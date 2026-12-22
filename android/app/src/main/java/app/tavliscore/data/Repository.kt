@@ -156,6 +156,7 @@ class Repository(private val context: Context) {
     }
 
     fun setSound(on: Boolean) = updateSettings { it.copy(sound = on) }
+    fun setScreenOn(on: Boolean) = updateSettings { it.copy(screenOn = on) }
     fun setTools(on: Boolean) = updateSettings { it.copy(tools = on) }
     fun setDark(on: Boolean?) = updateSettings { it.copy(dark = on) }
     fun setLanguage(code: String?) = updateSettings { it.copy(language = code) }

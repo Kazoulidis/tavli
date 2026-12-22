@@ -23,3 +23,5 @@ export type MatchStatus = (typeof MATCH_STATUSES)[number];
 export const UNDO_WINDOW_MS = 2 * 60_000;
 /** How long after a match with a target ends its players may extend it to a higher target. */
 export const EXTEND_WINDOW_MS = 15 * 60_000;
+/** How long after a match ends it offers a rematch; later, a stray tap in the history could start one. */
+export const REMATCH_WINDOW_MS = 60 * 60_000;

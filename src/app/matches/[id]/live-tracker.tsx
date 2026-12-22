@@ -10,6 +10,7 @@ import { checkersLength, playBoxClose, playCheckers, playDice, playSlide, setSou
 import { Avatar } from "@/components/ui";
 import { Icon } from "@/components/nav-links";
 import { useT } from "@/components/i18n";
+import { useKeepAwake } from "@/components/keep-awake";
 
 type Side = { id: number; name: string; avatar: number | null; score: number; rounds: number };
 
@@ -49,6 +50,7 @@ export function LiveTracker({ match, serverNow, canPlay }: { match: LiveMatch; s
   const [game, setGame] = useOptimistic(match.nextGameType);
   const [error, setError] = useState<string | null>(null);
   const paused = match.timer.pausedAt !== null;
+  useKeepAwake(!paused);
 
   // Keep spectators and second phones in sync.
   useEffect(() => {

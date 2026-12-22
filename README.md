@@ -50,7 +50,8 @@ All screenshots show made-up players.
 ## Features
 
 - **Live scoring.** Tap **+1**, **+2** (gammon) or **+3** (backgammon) after each round. There is a match
-  clock, pause, undo, and an optional "first to N points" target.
+  clock, pause, undo, and an optional "first to N points" target. The screen stays on while a match is live,
+  and **Rematch** starts the same match again.
 - **Leaderboard and Elo.** Every player has a rating that weighs both the result and the point score.
   Longer matches count more.
 - **Stats.** Per player, per game and per pairing (Head-to-Head), for all time, this year or this month.

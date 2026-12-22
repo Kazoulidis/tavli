@@ -11,7 +11,8 @@ import { LiveTracker } from "./live-tracker";
 import { AdminMatchPanel, RoundControls } from "./admin-controls";
 import { UndoFinish } from "./undo-finish";
 import { ExtendMatch } from "./extend-match";
-import { EXTEND_WINDOW_MS, UNDO_WINDOW_MS } from "@/lib/constants";
+import { Rematch } from "./rematch";
+import { EXTEND_WINDOW_MS, REMATCH_WINDOW_MS, UNDO_WINDOW_MS } from "@/lib/constants";
 
 
 export async function generateMetadata({ params }: PageProps<"/matches/[id]">): Promise<Metadata> {
@@ -42,6 +43,7 @@ export default async function MatchPage({ params }: PageProps<"/matches/[id]">) 
   const justFinished =
     !active && player && rounds.length > 0 && m.endedAt && now - m.endedAt.getTime() < UNDO_WINDOW_MS;
   const elo = active ? null : eloChangesFor(m.uid);
+  const canRematch = !active && player && !!m.endedAt && now - m.endedAt.getTime() < REMATCH_WINDOW_MS;
   const canExtend =
     !active && player && !!m.targetScore && !!m.endedAt && (tools || now - m.endedAt.getTime() < EXTEND_WINDOW_MS);
 
@@ -119,6 +121,7 @@ export default async function MatchPage({ params }: PageProps<"/matches/[id]">) 
               {formatDuration(m.durationSeconds)} · {t("finished {0}", t.date(m.endedAt))}
             </p>
           </div>
+          {canRematch && <Rematch matchId={m.id} target={m.targetScore} firstGame={rounds[0]?.gameType ?? "portes"} />}
           {canExtend && (
             <ExtendMatch matchId={m.id} target={m.targetScore!} leading={Math.max(m.player1Score, m.player2Score)} />
           )}
