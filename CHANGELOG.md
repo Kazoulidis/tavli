@@ -1,8 +1,20 @@
 # Changelog
 
 Versions follow `MAJOR.MINOR.PATCH`. The server image is tagged with the same number on
-`ghcr.io/kazoulidis/tavli` (`:1.6.1`, `:1.6`, `:latest`), and the Android app's `versionName` matches it.
+`ghcr.io/kazoulidis/tavli` (`:1.7.0`, `:1.7`, `:latest`), and the Android app's `versionName` matches it.
 The APK is attached to each GitHub release.
+
+## 1.7.0 — 2026-12-25
+
+Android app (1.7.0, versionCode 16):
+
+- **New version notice**: the app looks on GitHub about once a day, and Settings shows when there is a newer version,
+  with a download button and what changed. A red dot on the Settings button points to it. Can be switched off.
+- Switches can be tapped anywhere on their row, not only on the switch itself.
+
+Server:
+
+- Library updates: Next.js 16.5.3 and jose 6.3.1.
 
 ## 1.6.1 — 2026-12-25
 

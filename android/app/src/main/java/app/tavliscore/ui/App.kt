@@ -255,7 +255,13 @@ private fun MainShell(repo: Repository) {
                     Icon(TavliIcons.Shield, t("Admin Panel"), tint = if (route == "admin") T.felt else T.muted)
                 }
             }
-            IconButton({ nav.navigate("settings") }) { Icon(Icons.Filled.Settings, t("Settings"), tint = T.muted) }
+            val update = settings.newVersion != null
+            IconButton({ nav.navigate("settings") }) {
+                Box {
+                    Icon(Icons.Filled.Settings, if (update) t("Settings: a new version is available") else t("Settings"), tint = T.muted)
+                    if (update) Box(Modifier.align(Alignment.TopEnd).size(10.dp).background(T.bg, CircleShape).padding(1.dp).background(T.danger, CircleShape))
+                }
+            }
         }
         Box(Modifier.padding(pad)) { Routes(nav, repo, isAdmin, titleActions) }
     }

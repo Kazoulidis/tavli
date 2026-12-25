@@ -1,5 +1,10 @@
 package app.tavliscore.ui
 
+import android.content.Intent
+import androidx.core.net.toUri
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import app.tavliscore.data.AppUpdates
 import app.tavliscore.domain.t
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -72,6 +77,8 @@ fun SettingsScreen(repo: Repository, open: (String) -> Unit) {
     Page {
         PageTitle(t("Settings"))
 
+        settings.newVersion?.let { NewVersion(it) }
+
         SectionTitle(if (settings.mode == Mode.server) t("Connected") else t("Offline"))
         TCard(Modifier.fillMaxWidth()) {
             if (settings.mode == Mode.server) {
@@ -136,6 +143,8 @@ fun SettingsScreen(repo: Repository, open: (String) -> Unit) {
                 Toggle(t("Editing tools for finished matches"), settings.tools) { repo.setTools(it) }
                 Muted(t("Edit or delete rounds of finished matches, change times, add past matches, re-open or delete matches."))
             }
+            Toggle(t("Tell me about new versions"), settings.updates) { repo.setUpdates(it) }
+            Muted(t("Looks on GitHub about once a day. No names or matches are sent."))
         }
 
         AlertsCard(repo, open)
@@ -200,9 +209,30 @@ fun SettingsScreen(repo: Repository, open: (String) -> Unit) {
 
 @Composable
 fun Toggle(label: String, value: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f), color = T.ink, fontSize = 15.sp)
-        Switch(value, onChange, colors = tavliSwitchColors())
+    // The whole row takes the tap, not just the switch.
+    Row(
+        Modifier.fillMaxWidth().toggleable(value, role = Role.Switch, onValueChange = onChange).heightIn(min = 56.dp).padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, Modifier.weight(1f).padding(end = 8.dp), color = T.ink, fontSize = 15.sp)
+        Switch(value, null, colors = tavliSwitchColors())
+    }
+}
+
+/** The app comes from GitHub, so nothing else tells people that there is a newer one. */
+@Composable
+private fun NewVersion(version: String) {
+    val context = LocalContext.current
+    var failed by remember { mutableStateOf(false) }
+    val browse: (String) -> Unit = { url -> failed = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }.isFailure }
+    TCard(Modifier.fillMaxWidth()) {
+        Text(t("Version {0} is available", version), fontWeight = FontWeight.Bold, color = T.ink)
+        Muted(t("You have {0}. Download the new one and open the file to install it over this app. Your data stays.", BuildConfig.VERSION_NAME), size = 13)
+        if (failed) ErrorText(t("No browser on this phone could open the page."))
+        Row(Modifier.padding(top = 8.dp).height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            PrimaryButton(t("Download"), Modifier.weight(1f).fillMaxHeight()) { browse(AppUpdates.apkUrl(version)) }
+            SecondaryButton(t("What's new"), Modifier.weight(1f).fillMaxHeight()) { browse(AppUpdates.pageUrl(version)) }
+        }
     }
 }
 

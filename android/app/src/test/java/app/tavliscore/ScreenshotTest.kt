@@ -5,6 +5,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -62,6 +63,7 @@ class ScreenshotTest {
         repo.setLanguage(if (greek) "el" else "en")
         repo.setSound(false)
         repo.setAlerts { LiveAlerts() }
+        repo.setScreenOn(true); repo.setUpdates(true); repo.foundVersion(BuildConfig.VERSION_NAME)
         RuntimeEnvironment.setFontScale(fontScale)
         scenario = ActivityScenario.launch(MainActivity::class.java)
         // Robolectric starts outside touch mode, so Compose acts as on a keyboard: tapped items keep a
@@ -113,6 +115,10 @@ class ScreenshotTest {
         val done = finishLiveMatch()
         scenario!!.onActivity { app.repository.offerMatchLink("tavliscore://match/${done.uid}") }
         shot("9-finished-match")
+        back()
+        app.repository.foundVersion("99.0.0")
+        compose.onNodeWithContentDescription(t("Settings: a new version is available")).performClick()
+        shot("10-new-version")
     }
 
     /** Ends the sample data's live match, so it is one that finished a moment ago. */
@@ -162,6 +168,24 @@ class ScreenshotTest {
         assertTrue(kept())
         back()
         assertFalse("other pages let the screen sleep", kept())
+    }
+
+    @Test fun theNewVersionNoticeCanBeSwitchedOffByItsText() {
+        open("light")
+        val repo = app.repository
+        compose.onNodeWithContentDescription(t("Settings")).performClick()
+        compose.onNodeWithText(t("Download")).assertDoesNotExist()
+        repo.foundVersion("99.0.0")
+        compose.onNodeWithText(t("Version {0} is available", "99.0.0")).assertExists()
+        compose.onNodeWithText(t("Download")).performClick()
+        val sent = org.robolectric.Shadows.shadowOf(app).nextStartedActivity
+        assertEquals("https://github.com/Kazoulidis/tavli/releases/download/v99.0.0/tavli-android.apk", sent.dataString)
+        // The words of a switch work like the switch.
+        tap(t("Tell me about new versions"))
+        assertFalse(repo.settings.value.updates)
+        compose.onNodeWithText(t("Download")).assertDoesNotExist()
+        tap(t("Keep the screen on during a live match"))
+        assertFalse(repo.settings.value.screenOn)
     }
 
     @Test fun screenStaysOnFromOneLiveMatchToAnother() {

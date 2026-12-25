@@ -1,5 +1,6 @@
 package app.tavliscore.data
 
+import app.tavliscore.BuildConfig
 import app.tavliscore.domain.LiveAlerts
 import app.tavliscore.domain.LocalChange
 import app.tavliscore.model.Command
@@ -40,7 +41,15 @@ data class Settings(
     val adminTab: Boolean = false,
     /** Which live matches get a notification. */
     val alerts: LiveAlerts = LiveAlerts(),
-)
+    /** Look on GitHub for a newer app now and then. */
+    val updates: Boolean = true,
+    /** The newest version found there, which may be the installed one, and when. */
+    val latestVersion: String? = null,
+    val updatesCheckedAt: Long = 0,
+) {
+    /** A version newer than the installed one, to tell the user about. */
+    val newVersion: String? get() = latestVersion?.takeIf { updates && AppUpdates.isNewer(it, BuildConfig.VERSION_NAME) }
+}
 
 /**
  * What one mode keeps on the phone. Offline mode only uses [data]. Connected

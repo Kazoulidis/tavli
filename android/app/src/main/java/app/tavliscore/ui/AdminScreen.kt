@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.selection.toggleable
 import app.tavliscore.BuildConfig
 import app.tavliscore.data.AdminPanel
 import app.tavliscore.data.AdminPerson
@@ -136,12 +137,12 @@ fun AdminScreen(repo: Repository, onHideTab: () -> Unit) {
 
         SectionTitle(t("Admin tools"))
         TCard(Modifier.fillMaxWidth()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
+            Row(Modifier.toggleable(settings.tools, role = androidx.compose.ui.semantics.Role.Switch) { repo.setTools(it) }, verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(end = 8.dp)) {
                     Text(t("Show admin tools on match pages"), fontWeight = FontWeight.SemiBold, color = T.ink)
                     Muted(t("Edit or delete rounds of finished matches, change times, add past matches, re-open or delete matches. This phone only; leave it off for everyday scoring."))
                 }
-                Switch(settings.tools, { repo.setTools(it) }, colors = tavliSwitchColors())
+                Switch(settings.tools, null, colors = tavliSwitchColors())
             }
         }
 

@@ -7,6 +7,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import app.tavliscore.BuildConfig
 import app.tavliscore.TavliApp
 import app.tavliscore.domain.DomainException
 import app.tavliscore.domain.History
@@ -167,6 +168,27 @@ class Repository(private val context: Context) {
         scope.launch { tavli.notifier.update(_data.value, _settings.value) }
         LiveWatchService.update(tavli)
     }
+    fun setUpdates(on: Boolean) {
+        updateSettings { it.copy(updates = on, updatesCheckedAt = 0) }
+        updatesTriedAt = 0
+        checkForUpdates()
+    }
+
+    @Volatile private var updatesTriedAt = 0L
+
+    /** Once a day at most, while the app is being used. Not in debug builds: a release cannot be installed over one. */
+    fun checkForUpdates() {
+        val s = _settings.value
+        val now = now()
+        // A time in the future means the phone's clock was wrong.
+        fun recent(at: Long, ms: Long) = at <= now && now - at < ms
+        if (BuildConfig.DEBUG || !s.updates || recent(s.updatesCheckedAt, AppUpdates.CHECK_EVERY_MS) || recent(updatesTriedAt, AppUpdates.RETRY_MS)) return
+        updatesTriedAt = now
+        scope.launch(Dispatchers.IO) { runCatching { AppUpdates.latest() }.getOrNull()?.let(::foundVersion) }
+    }
+
+    fun foundVersion(version: String) = updateSettings { it.copy(latestVersion = version, updatesCheckedAt = now()) }
+
     fun setAdminTab(on: Boolean) = updateSettings { it.copy(adminTab = on) }
 
     fun useOffline() {

@@ -124,6 +124,9 @@ and open it on the phone. It has the same pages and live scoring as the website,
   app** and scan the QR code. The app keeps a copy of the data, saves every action at once, and uploads it
   when there is a connection.
 
+**New versions.** About once a day the app asks GitHub whether there is a newer release, and **Settings** then
+offers the download. No names or matches are sent, and **Settings → Tell me about new versions** switches it off.
+
 **Live match notifications** (Settings → Notifications) show the score and a running clock while a match is
 on: every match, or only the people and rivalries you choose.
 

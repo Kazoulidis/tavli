@@ -33,7 +33,9 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         // Notifications or battery use may have been allowed meanwhile, also in a dialog over the app.
-        (application as TavliApp).repository.refreshAlerts()
+        val repo = (application as TavliApp).repository
+        repo.refreshAlerts()
+        repo.checkForUpdates()
     }
 
     override fun onStop() {
