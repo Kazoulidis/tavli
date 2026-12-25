@@ -13,7 +13,9 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.tavliscore.domain.LiveAlerts
 import app.tavliscore.domain.t
+import app.tavliscore.model.CreateMatch
 import app.tavliscore.model.FinishMatch
+import app.tavliscore.model.GameType
 import app.tavliscore.model.Match
 import app.tavliscore.model.MatchStatus
 import com.github.takahirom.roborazzi.RoborazziOptions
@@ -144,7 +146,7 @@ class ScreenshotTest {
         fun kept(): Boolean {
             compose.waitForIdle()
             var on = false
-            scenario!!.onActivity { on = anyKeepsOn(it.window.decorView) }
+            scenario!!.onActivity { on = it.window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON != 0 }
             return on
         }
         assertFalse(kept())
@@ -156,12 +158,32 @@ class ScreenshotTest {
         assertTrue(kept())
         compose.onNodeWithContentDescription(t("Pause")).performClick()
         assertFalse("a paused match lets the screen sleep", kept())
+        compose.onNodeWithContentDescription(t("Resume")).performClick()
+        assertTrue(kept())
+        back()
+        assertFalse("other pages let the screen sleep", kept())
+    }
+
+    @Test fun screenStaysOnFromOneLiveMatchToAnother() {
+        open("light")
+        val repo = app.repository
+        val live = repo.data.value.matches.values.single { it.status == MatchStatus.active }
+        val others = repo.data.value.players.values.filter { it.uid != live.player1Uid && it.uid != live.player2Uid }
+        val second = repo.newId()
+        assertEquals(null, repo.run(CreateMatch(repo.newId(), second, others[0].uid, others[1].uid, 5, GameType.portes, repo.now())))
+        fun kept(): Boolean {
+            compose.waitForIdle()
+            var on = false
+            scenario!!.onActivity { on = it.window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON != 0 }
+            return on
+        }
+        for (uid in listOf(live.uid, second)) {
+            scenario!!.onActivity { repo.offerMatchLink("tavliscore://match/$uid") }
+            assertTrue(kept())
+        }
         back()
         assertFalse(kept())
     }
-
-    private fun anyKeepsOn(v: android.view.View): Boolean =
-        v.keepScreenOn || (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).any { anyKeepsOn(g.getChildAt(it)) } } == true
 
     private val app get() = ApplicationProvider.getApplicationContext<TavliApp>()
     private fun uid(name: String) = app.repository.data.value.players.values.first { it.name == name }.uid

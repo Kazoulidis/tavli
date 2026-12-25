@@ -1,8 +1,15 @@
 # Changelog
 
 Versions follow `MAJOR.MINOR.PATCH`. The server image is tagged with the same number on
-`ghcr.io/kazoulidis/tavli` (`:1.6.0`, `:1.6`, `:latest`), and the Android app's `versionName` matches it.
+`ghcr.io/kazoulidis/tavli` (`:1.6.1`, `:1.6`, `:latest`), and the Android app's `versionName` matches it.
 The APK is attached to each GitHub release.
+
+## 1.6.1 — 2026-12-25
+
+Android app (1.6.1, versionCode 15; the server is unchanged):
+
+- The screen could stay on in the whole app, on any page, after leaving the app during a live match and coming back.
+  It now sleeps as usual once you leave the match or pause it.
 
 ## 1.6.0 — 2026-12-23
 

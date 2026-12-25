@@ -2,6 +2,8 @@
 
 package app.tavliscore.ui
 
+import android.view.WindowManager
+import androidx.activity.compose.LocalActivity
 import app.tavliscore.domain.caps
 import app.tavliscore.domain.t
 import app.tavliscore.domain.I18n
@@ -24,7 +26,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -118,12 +119,16 @@ fun MatchScreen(repo: Repository, uid: String, open: (String) -> Unit, close: ()
 /** A phone beside the board can be tapped without unlocking it first. */
 @Composable
 private fun KeepScreenOn(on: Boolean) {
-    val view = LocalView.current
-    DisposableEffect(view, on) {
-        view.keepScreenOn = on
-        onDispose { view.keepScreenOn = false }
+    val window = LocalActivity.current?.window ?: return
+    // The window's own flag: a view's keepScreenOn sticks once the app has been in the background and back.
+    DisposableEffect(window, on) {
+        if (on) { keepers++; window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+        onDispose { if (on && --keepers == 0) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
     }
 }
+
+/** Live matches on screen: two while one page slides over another, and the one leaving must not let the screen sleep. */
+private var keepers = 0
 
 // ---------------------------------------------------------------- live
 
