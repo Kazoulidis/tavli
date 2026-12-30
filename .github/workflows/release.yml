@@ -23,6 +23,12 @@ on:
     paths-ignore: ['*.md', 'android/**', 'play-store/**', '*.bat', 'LICENSE']
   workflow_dispatch:
 
+# One at a time. A release pushes main and its tag together, and two builds uploading the same layers at once can
+# fail with "blob unknown to registry". GitHub keeps only one build waiting: a third one replaces it.
+concurrency:
+  group: release-image
+  cancel-in-progress: false
+
 permissions:
   contents: write # the GitHub release on version tags
   packages: write
