@@ -53,6 +53,14 @@ jobs:
       - run: node scripts/build-image.mjs --arch arm64 --tag tavli:latest
       - run: node scripts/build-image.mjs --arch amd64 --tag tavli:latest --skip-build
 
+      # An image Docker cannot load or that does not start is never published.
+      - name: Start the image
+        run: |
+          docker load -i dist/tavli-image-amd64.tar
+          docker run -d --name try -p 3000:3000 tavli:latest
+          for i in $(seq 30); do curl -fsS http://localhost:3000/api/health && exit 0; sleep 1; done
+          docker logs try; exit 1
+
       # The workflow's own token can publish to this repository's packages, so
       # there is no password or personal token to store.
       - name: Push to ghcr.io

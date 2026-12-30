@@ -11,8 +11,10 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- No preview of a back swipe: the page fades when the finger lets go (see Routes in App.kt). -->
     <application
         android:name=".TavliApp"
+        android:enableOnBackInvokedCallback="false"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"

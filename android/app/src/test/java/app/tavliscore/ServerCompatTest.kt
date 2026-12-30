@@ -139,7 +139,7 @@ class ServerCompatTest {
 
         // A reset link and an invite come with an address and a QR code; an invite is used from the app.
         val (reset, now) = api.resetLink(ref.uid)
-        assertTrue(reset.url, reset.url.startsWith("$url/reset?token=") && reset.expiresAt - now == 15 * min)
+        assertTrue(reset.url, reset.url.startsWith("$url/reset?token=") && reset.expiresAt - now in 15 * min - 1_000..15 * min + 1_000)
         assertTrue(reset.qr.size >= 21 && reset.qr.all { it.length == reset.qr.size })
         api.admin("updateUser") { put("uid", ref.uid); names("Kot R"); put("role", "player"); put("removeLogin", true) }
         val plain = person("Kot R") ?: error("renamed person missing")

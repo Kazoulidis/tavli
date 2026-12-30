@@ -20,18 +20,28 @@ export function NoAccountMark() {
   );
 }
 
-/** On the profile of a player without an account: invite them, or say they do not need one. */
+/** On the profile of a player without an account: invite them, or say they do not need one, which leaves one quiet line. */
 export function InvitePlayer({ id, name, marked }: { id: number; name: string; marked: boolean }) {
   const t = useT();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
   const set = (on: boolean) =>
     start(async () => {
       const res = await setNoAccount(id, on);
       setError(res.error ?? null);
+      if (!res.error) setOpen(false);
     });
+  if (!marked && !open) {
+    return (
+      <p className="mb-6 text-sm text-muted">
+        {t("{0} has no account yet", name)} ·{" "}
+        <button type="button" className="font-semibold hover:text-ink hover:underline" onClick={() => setOpen(true)}>{t("Options")}</button>
+      </p>
+    );
+  }
   return (
-    <div className="card mb-6 border-danger/40 p-4">
+    <div className={`card mb-6 p-4 ${marked ? "border-danger/40" : ""}`}>
       <div className="mb-1 flex items-center gap-2 font-bold">
         {marked && <NoAccountMark />}
         {t("{0} has no account yet", name)}

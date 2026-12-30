@@ -555,6 +555,7 @@ val GREEK: Map<String, String> = mapOf(
     "Invite {0}" to "Πρόσκληση: {0}",
     "They don't need an account" to "Δεν χρειάζεται λογαριασμό",
     "Show the red mark again" to "Να φαίνεται ξανά το κόκκινο σημάδι",
+    "Options" to "Επιλογές",
     "Make a link for someone who wants to join. It works once and expires after 15 minutes, so make it when they are ready." to "Φτιάξε σύνδεσμο για κάποιον που θέλει να μπει. Δουλεύει μία φορά και λήγει σε 15 λεπτά, οπότε φτιάξ' τον όταν είναι έτοιμος.",
     "They join as" to "Μπαίνουν ως",
     "{0} of {1} invites used in the last 7 days" to "{0} από {1} προσκλήσεις τις τελευταίες 7 ημέρες",

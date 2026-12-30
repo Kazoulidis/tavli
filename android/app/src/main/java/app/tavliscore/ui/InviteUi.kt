@@ -112,14 +112,22 @@ fun OneTimeLinkView(shown: ShownLink, busy: Boolean, onNew: () -> Unit) {
 
 private fun secondsUntil(at: Long) = ((at - System.currentTimeMillis() + 999) / 1000).coerceAtLeast(0).toInt()
 
-/** On the profile of a player without an account: invite them, or say they do not need one. */
+/** On the profile of a player without an account: invite them, or say they do not need one, which leaves one quiet line. */
 @Composable
 fun InvitePlayerCard(repo: Repository, player: Player) {
     val scope = rememberCoroutineScope()
     var shown by remember(player.uid) { mutableStateOf<ShownLink?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var open by remember(player.uid) { mutableStateOf(false) }
     val name = player.firstName ?: player.name
+    if (!player.needsAccount && !open) {
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Muted(t("{0} has no account yet", name), Modifier.weight(1f, fill = false), size = 13)
+            TextButton({ open = true }) { Text(t("Options"), color = T.muted, fontWeight = FontWeight.SemiBold, fontSize = 13.sp) }
+        }
+        return
+    }
     fun act(block: suspend () -> Unit) {
         busy = true; error = null
         scope.launch {
@@ -128,7 +136,7 @@ fun InvitePlayerCard(repo: Repository, player: Player) {
         }
     }
     val make = { act { repo.makeInvite(player.uid, replaces = shown?.link?.id).let { a -> shown = a.link?.let { ShownLink(it, a.now) } } } }
-    TCard(Modifier.fillMaxWidth().padding(top = 10.dp), border = T.danger.copy(alpha = 0.4f)) {
+    TCard(Modifier.fillMaxWidth().padding(top = 10.dp), border = if (player.needsAccount) T.danger.copy(alpha = 0.4f) else null) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (player.needsAccount) NoAccountMark(Modifier.padding(end = 6.dp))
             Text(t("{0} has no account yet", name), fontWeight = FontWeight.Bold, color = T.ink)
@@ -136,7 +144,7 @@ fun InvitePlayerCard(repo: Repository, player: Player) {
         Muted(t("Invite them to make one: the matches played so far stay on this profile. Only you and the admins see this."), Modifier.padding(vertical = 6.dp), size = 13)
         ErrorText(error)
         shown?.let { OneTimeLinkView(it, busy, make) } ?: PrimaryButton(t("Invite {0}", name), Modifier.fillMaxWidth(), enabled = !busy, onClick = make)
-        TextButton({ act { repo.setNoAccount(player.uid, player.needsAccount) } }, enabled = !busy) {
+        TextButton({ act { repo.setNoAccount(player.uid, player.needsAccount); open = false } }, enabled = !busy) {
             Text(if (player.needsAccount) t("They don't need an account") else t("Show the red mark again"), color = T.muted)
         }
     }

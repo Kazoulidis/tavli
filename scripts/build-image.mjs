@@ -214,7 +214,9 @@ async function buildAppLayer() {
   // The SQLite volume mounts here; the node user must be able to write it.
   await addDir("data", { uid: NODE_UID, gid: NODE_UID });
 
-  let files = 0;
+  // Collected first and written once each: the build can bundle a file that is also copied below (1.8.0 had
+  // drizzle/meta/_journal.json twice), and Docker refuses a layer that holds a path twice. As with COPY, the last wins.
+  const found = new Map();
   const walk = async (absDir, relDir, skip) => {
     for (const ent of await fsp.readdir(absDir, { withFileTypes: true })) {
       const abs = path.join(absDir, ent.name);
@@ -222,16 +224,12 @@ async function buildAppLayer() {
       if (skip?.(rel)) continue;
       const stat = await fsp.lstat(abs);
       if (stat.isSymbolicLink()) {
-        const target = (await fsp.readlink(abs)).replace(/\\/g, "/");
-        await tar.symlink(`${APP_DIR}/${rel}`, target);
+        found.set(rel, { link: (await fsp.readlink(abs)).replace(/\\/g, "/") });
       } else if (stat.isDirectory()) {
         await addDir(rel);
         await walk(abs, rel, skip);
       } else if (stat.isFile()) {
-        let data = await fsp.readFile(abs);
-        if (PATCH_FILES.has(rel)) data = Buffer.from(data.toString("utf8").split(winRootJson).join("/app"));
-        await tar.file(`${APP_DIR}/${rel}`, data, { mtime, mode: stat.mode & 0o111 ? 0o755 : 0o644 });
-        files++;
+        found.set(rel, { abs, mode: stat.mode & 0o111 ? 0o755 : 0o644 });
       }
     }
   };
@@ -242,6 +240,15 @@ async function buildAppLayer() {
     }
     await walk(src.from, src.to, src.skip);
   }
+  for (const [rel, { link, abs, mode }] of found) {
+    if (link !== undefined) {
+      await tar.symlink(`${APP_DIR}/${rel}`, link);
+      continue;
+    }
+    let data = await fsp.readFile(abs);
+    if (PATCH_FILES.has(rel)) data = Buffer.from(data.toString("utf8").split(winRootJson).join("/app"));
+    await tar.file(`${APP_DIR}/${rel}`, data, { mtime, mode });
+  }
   if (!fs.existsSync(path.join(root, SQLITE, "prebuilds", `linux-${nodeArch}.node`))) {
     throw new Error(`better-sqlite3 has no linux-${nodeArch} binary; reinstall dependencies.`);
   }
@@ -249,7 +256,7 @@ async function buildAppLayer() {
   gz.end();
   await new Promise((r, j) => out.on("finish", r).on("error", j));
   const gzBuf = await fsp.readFile(gzFile);
-  log(`app layer: ${files} files, ${(gzBuf.length / 1e6).toFixed(1)} MB compressed`);
+  log(`app layer: ${found.size} files, ${(gzBuf.length / 1e6).toFixed(1)} MB compressed`);
   return { file: gzFile, digest: `sha256:${sha256(gzBuf)}`, diffId: `sha256:${diff.digest("hex")}` };
 }
 

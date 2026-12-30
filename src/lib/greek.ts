@@ -633,6 +633,7 @@ export const GREEK: Record<string, string> = {
   "Invite {0}": "Πρόσκληση: {0}",
   "They don't need an account": "Δεν χρειάζεται λογαριασμό",
   "Show the red mark again": "Να φαίνεται ξανά το κόκκινο σημάδι",
+  "Options": "Επιλογές",
   "Make a link for someone who wants to join. It works once and expires after 15 minutes, so make it when they are ready.": "Φτιάξε σύνδεσμο για κάποιον που θέλει να μπει. Δουλεύει μία φορά και λήγει σε 15 λεπτά, οπότε φτιάξ' τον όταν είναι έτοιμος.",
   "{0} of {1} invites used in the last 7 days": "{0} από {1} προσκλήσεις τις τελευταίες 7 ημέρες",
   "{0} of {1} used in total": "{0} από {1} συνολικά",

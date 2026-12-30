@@ -62,6 +62,14 @@ class ServerScreensTest {
                 shot("$language-players")
                 compose.onAllNodes(hasText(marked.name) and hasClickAction()).onFirst().performScrollTo().performClick()
                 shot("$language-profile")
+                // Said to need no account: one quiet line is left, and Options brings the box back.
+                compose.onNodeWithText(t("They don't need an account")).performScrollTo().performClick()
+                wait(t("Options"))
+                compose.onNodeWithText(t("Invite {0}", marked.firstName ?: marked.name)).assertDoesNotExist()
+                shot("$language-profile-quiet")
+                compose.onNodeWithText(t("Options")).performScrollTo().performClick()
+                compose.onNodeWithText(t("Show the red mark again")).performScrollTo().performClick()
+                wait(t("They don't need an account"))
             }
         }
         repo.signOutAndForget()

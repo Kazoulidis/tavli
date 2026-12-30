@@ -1,8 +1,19 @@
 # Changelog
 
 Versions follow `MAJOR.MINOR.PATCH`. The server image is tagged with the same number on
-`ghcr.io/kazoulidis/tavli` (`:1.8.0`, `:1.8`, `:latest`), and the Android app's `versionName` matches it.
+`ghcr.io/kazoulidis/tavli` (`:1.8.1`, `:1.8`, `:latest`), and the Android app's `versionName` matches it.
 The APK is attached to each GitHub release.
+
+## 1.8.1 — 2026-12-30
+
+Server and Android app (1.8.1, versionCode 18). If 1.8.0 could not be installed on the server, go straight to this one;
+the notes for 1.8.0 below still apply.
+
+- **The server image can be pulled again.** Docker refused the 1.8.0 image ("duplicates of file paths not supported"),
+  because one file was in it twice. Images are now started once before they are published.
+- A player marked as not needing an account keeps only one line about it on their profile, instead of the whole box.
+- Android app: every page change is now the same quick fade. Before, going back sometimes slid the page away and
+  sometimes faded, and pages took longer to appear.
 
 ## 1.8.0 — 2026-12-30
 

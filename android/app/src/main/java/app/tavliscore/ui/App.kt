@@ -13,10 +13,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.LocalActivity
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -34,9 +33,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.Color
@@ -56,7 +52,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import androidx.navigationevent.NavigationEvent
 import app.tavliscore.data.Mode
 import app.tavliscore.data.Repository
 import app.tavliscore.data.SyncStatus
@@ -273,30 +268,24 @@ private fun SyncBadge(status: SyncStatus, onClick: () -> Unit) {
     Text(text, Modifier.clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 12.dp), color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
 }
 
+/** Every page change is the same quick fade: opening, tabs and going back. */
+private const val FADE_MS = 200
+
 @Composable
 private fun Routes(nav: NavHostController, repo: Repository, isAdmin: Boolean, titleActions: @Composable () -> Unit) {
     val open: (String) -> Unit = { nav.navigate(it) }
-    // A page on the stack of pages: opaque, or a back swipe shows the text of two pages mixed. The thin line
-    // around it lies off screen until the page slides.
     fun NavGraphBuilder.page(route: String, content: @Composable (NavBackStackEntry) -> Unit) = composable(route) { entry ->
-        val background = T.bg
-        val edge = T.line
         val actions = titleActions.takeIf { TABS.any { it.route == route } || route == "admin" }
         CompositionLocalProvider(LocalTitleActions provides actions) {
-            Box(
-                Modifier.fillMaxSize().drawBehind {
-                    val w = 1.dp.toPx()
-                    drawRect(edge, Offset(-w, 0f), Size(size.width + 2 * w, size.height))
-                    drawRect(background)
-                },
-            ) { content(entry) }
+            Box(Modifier.fillMaxSize().background(T.bg)) { content(entry) }
         }
     }
     NavHost(
         nav, startDestination = "home",
-        // The back swipe: the page follows the finger off the screen, and the one below stays still.
-        predictivePopEnterTransition = { EnterTransition.None },
-        predictivePopExitTransition = { edge -> slideOutHorizontally(tween(300, easing = LinearEasing)) { if (edge == NavigationEvent.EDGE_RIGHT) -it else it } },
+        enterTransition = { fadeIn(tween(FADE_MS)) },
+        exitTransition = { fadeOut(tween(FADE_MS)) },
+        // Going back uses the same two. The manifest switches off Android's preview of a back swipe, which would
+        // hold the fade half-way under the finger, with the text of two pages mixed.
     ) {
         page("home") { HomeScreen(repo, open) }
         page("history") { HistoryScreen(repo, open) }
