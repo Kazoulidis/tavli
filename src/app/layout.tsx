@@ -7,6 +7,8 @@ import { ROLE_NAME } from "@/lib/constants";
 import { LangProvider } from "@/components/i18n";
 import { logout } from "@/app/actions/auth";
 import { countNeedingNames } from "@/lib/user-ops";
+import { mayHaveQuestions } from "@/lib/questions";
+import { ApprovalPopup } from "@/components/approvals";
 import { UsernameNotice } from "@/components/username-notice";
 import { BottomTabs, Icon, ThemeToggle, TopLinks, type NavItem } from "@/components/nav-links";
 import "./globals.css";
@@ -121,6 +123,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           {children}
         </main>
         {viewer && <BottomTabs items={items} />}
+        {mayHaveQuestions(viewer) && <ApprovalPopup />}
         </LangProvider>
       </body>
     </html>

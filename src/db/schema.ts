@@ -39,7 +39,7 @@ export const users = sqliteTable("users", {
   name: text("name").notNull(),
   /** Null on accounts from before 1.8 that still need their names filled in. */
   firstName: text("first_name"),
-  /** Leaves the server only for admins, for the person themselves, or when lastNamePublic. */
+  /** Null with a first name: they left it out, which an admin can allow. Leaves the server only for admins, for the person themselves, or when lastNamePublic. */
   lastName: text("last_name"),
   lastNamePublic: integer("last_name_public", { mode: "boolean" }).notNull().default(false),
   /** The first name in plain letters ("antonis"); with the number it is unique: antonis#00001. */
@@ -58,6 +58,11 @@ export const users = sqliteTable("users", {
   usernameNotice: integer("username_notice", { mode: "boolean" }).notNull().default(false),
   /** Bumped on every photo change; null = no photo. Used to cache-bust /avatars/:id. */
   avatarVersion: integer("avatar_version"),
+  // What this person wants to be asked first; see src/lib/approvals.ts. Only counts for someone with an account.
+  askJoin: integer("ask_join", { mode: "boolean" }).notNull().default(false),
+  askFinal: integer("ask_final", { mode: "boolean" }).notNull().default(false),
+  askPoints: integer("ask_points", { mode: "boolean" }).notNull().default(false),
+  askMatch: integer("ask_match", { mode: "boolean" }).notNull().default(false),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .notNull()
     .default(sql`(unixepoch() * 1000)`),
@@ -106,6 +111,18 @@ export const matches = sqliteTable(
     nextGameType: text("next_game_type", { enum: GAME_TYPES })
       .notNull()
       .default("portes"),
+
+    // What each player has to agree to, fixed when the match starts (src/lib/approvals.ts).
+    player1AskPoints: integer("player1_ask_points", { mode: "boolean" }).notNull().default(false),
+    player2AskPoints: integer("player2_ask_points", { mode: "boolean" }).notNull().default(false),
+    player1AskFinal: integer("player1_ask_final", { mode: "boolean" }).notNull().default(false),
+    player2AskFinal: integer("player2_ask_final", { mode: "boolean" }).notNull().default(false),
+    /**
+     * What the match is waiting for someone to agree to, as JSON (Waiting in src/lib/approvals.ts), or an answer
+     * its scorer has yet to read. A match that only waits for its final score is still "active", with its clock
+     * stopped, so nothing counts it as finished, phones with an older app included.
+     */
+    waiting: text("waiting"),
 
     createdById: integer("created_by_id").references(() => users.id),
     createdAt: integer("created_at", { mode: "timestamp_ms" })

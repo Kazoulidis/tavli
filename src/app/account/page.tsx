@@ -14,7 +14,8 @@ import { PageHeader } from "@/components/ui";
 import { InviteSomeone } from "@/components/invite";
 import { inviteUse, openInvites } from "@/lib/links";
 import { splitName, tagOf } from "@/lib/names";
-import { NameForm, PasswordForm, SoundPicker, ThemePicker } from "./account-forms";
+import { lastNameRequired } from "@/lib/settings";
+import { ApprovalsForm, NameForm, PasswordForm, SoundPicker, ThemePicker } from "./account-forms";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getT())("Account") };
@@ -40,7 +41,7 @@ export default async function AccountPage() {
       <div className="card p-5">
         <h2 className="mb-1 font-bold">{t("Your name")}</h2>
         <p className="mb-3 text-sm text-muted">{t("Everyone sees you as “{0}”. Your username follows your first name, and your number stays the same.", viewer.name)}</p>
-        <NameForm first={me.firstName ?? before.first} last={me.lastName ?? before.last} lastPublic={me.lastNamePublic} tag={tag} username={me.username ?? ""} />
+        <NameForm first={me.firstName ?? before.first} last={me.lastName ?? (me.firstName ? "" : before.last)} lastRequired={lastNameRequired()} lastPublic={me.lastNamePublic} tag={tag} username={me.username ?? ""} />
       </div>
       {isPlayerRole(viewer.role) && (
         <div className="card p-5" id="invite">
@@ -50,6 +51,13 @@ export default async function AccountPage() {
             use={inviteUse(actor)}
             open={openInvites(actor).map((l) => ({ id: l.id, forName: l.forName, until: t.dateWith(l.expiresAt, { hour: "2-digit", minute: "2-digit" }) }))}
           />
+        </div>
+      )}
+      {isPlayerRole(viewer.role) && (
+        <div className="card p-5" id="approvals">
+          <h2 className="mb-1 font-bold">{t("Approvals")}</h2>
+          <p className="mb-3 text-sm text-muted">{t("You are asked here and on your phone, and nothing changes until you answer. Applies to matches started from now on.")}</p>
+          <ApprovalsForm choices={{ askJoin: me.askJoin, askFinal: me.askFinal, askPoints: me.askPoints, askMatch: me.askMatch }} />
         </div>
       )}
       <div className="card p-5">

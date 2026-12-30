@@ -65,6 +65,14 @@ data class FinishMatch(override val id: String, val matchUid: String, val at: Lo
 @Serializable @SerialName("undoLastRound")
 data class UndoLastRound(override val id: String, val matchUid: String, val expectedRounds: Int, val at: Long) : Command
 
+/** The answer to a question a match waits on. [asAdmin]: an admin settles it instead of the players. */
+@Serializable @SerialName("answerWaiting")
+data class AnswerWaiting(override val id: String, val matchUid: String, val waitingId: String, val approve: Boolean, val at: Long, val asAdmin: Boolean = false) : Command
+
+/** Whoever asked takes the question back, or has read that the answer was no. */
+@Serializable @SerialName("cancelWaiting")
+data class CancelWaiting(override val id: String, val matchUid: String, val waitingId: String, val at: Long) : Command
+
 @Serializable @SerialName("resumeMatch")
 data class ResumeMatch(override val id: String, val matchUid: String, val at: Long) : Command
 

@@ -9,8 +9,9 @@ import { UserError } from "./action-result";
 import { publicReadEnabled } from "./session-token";
 import { getLeaderboard, getMatch, listMatches, type MatchRow } from "./stats";
 import { matchElapsedMs, roundElapsedMs } from "./timer";
+import { openWaiting } from "./approvals";
 import { toTimer, userByUid } from "./match-ops";
-import { expireStaleMatches } from "./match-service";
+import { expireStaleMatches } from "./match-expiry";
 import type { Match, Round } from "@/db/schema";
 
 /**
@@ -112,7 +113,8 @@ const time = (d: Date | null) => (d ? d.getTime() : null);
  * worked out at `now` (also in the answer), so a client can keep it ticking itself while `running`.
  */
 export function matchJson(m: MatchRow, list: Round[] | null, now = Date.now()) {
-  const uids = uidsOf([m.player1Id, m.player2Id]);
+  const w = openWaiting(m);
+  const uids = uidsOf([m.player1Id, m.player2Id, ...(w?.ask ?? [])]);
   const live = m.status === "active";
   const t = toTimer(m as Match);
   const out: Record<string, unknown> = {
@@ -138,6 +140,15 @@ export function matchJson(m: MatchRow, list: Round[] | null, now = Date.now()) {
     out.paused = !!m.pausedAt;
     out.round = m.roundsPlayed + 1;
     out.game = m.nextGameType;
+  }
+  // Something a player has to approve first: until then nothing else can be scored.
+  if (w) {
+    out.waiting = {
+      for: w.ask.map((id) => uids.get(id) ?? null),
+      what: w.kind,
+      ...(w.kind === "round" || w.kind === "edit" ? { winner: uids.get(w.winnerId!) ?? null, points: w.points, game: w.gameType } : {}),
+      ...(w.kind === "round" ? { last: !!w.ends } : {}),
+    };
   }
   if (list) {
     const ru = uidsOf([...new Set(list.map((r) => r.winnerId))]);

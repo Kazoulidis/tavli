@@ -36,7 +36,8 @@ fun mayRunInBackground(context: Context): Boolean =
 /**
  * Hears about other people's matches while the app is closed. The server belongs to the user, so there is no
  * push service to rely on; instead this keeps one request open that the server answers when something changes.
- * Runs only while notifications are on and the app is connected to a server.
+ * Runs only while live match notifications are on, or the signed-in person wants to be asked about their
+ * matches (domain/Approvals.kt), and the app is connected to a server.
  *
  * Not a foreground service, as those must show a notification all the time. An ordinary one may run in the
  * background once the user allows the app unrestricted battery use ([mayRunInBackground]).
@@ -93,7 +94,7 @@ class LiveWatchService : Service() {
 
     companion object {
         /** Offline mode needs no service: the matches are on this phone. */
-        fun wanted(context: Context, s: Settings) = s.alerts.on && s.mode == Mode.server && s.server != null && canNotify(context)
+        fun wanted(context: Context, s: Settings) = (s.alerts.on || s.asksMe) && s.mode == Mode.server && s.server != null && canNotify(context)
 
         private fun start(context: Context) { runCatching { context.startService(Intent(context, LiveWatchService::class.java)) } }
 
@@ -124,6 +125,7 @@ class LiveCheckWorker(context: Context, params: WorkerParameters) : CoroutineWor
         }
         runCatching { app.repository.sync() }
         app.notifier.update(app.repository.data.value, app.repository.settings.value)
+        app.questions.update(app.repository.data.value, app.repository.settings.value)
         LiveWatchService.update(app)
         return Result.success()
     }

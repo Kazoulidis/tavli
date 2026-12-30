@@ -22,6 +22,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -66,6 +67,12 @@ fun MatchScreen(repo: Repository, uid: String, open: (String) -> Unit, close: ()
         }
         Muted(formatDate(m.startedAt) + (m.targetScore?.let { " · " + t("to {0}", it) } ?: ""), Modifier.padding(bottom = 8.dp))
         ErrorText(error)
+        WaitingCard(repo, data, m, tools, close) { error = it }
+        // Asked for, but not everyone has agreed (yet): there is no board.
+        if (m.notStarted) {
+            if (m.question == null && m.waiting?.byUid != actor.uid) EmptyCard(t("This match did not start."))
+            return@Page
+        }
 
         if (m.status == MatchStatus.active) {
             KeepScreenOn(settings.screenOn && m.pausedAt == null)
@@ -75,16 +82,16 @@ fun MatchScreen(repo: Repository, uid: String, open: (String) -> Unit, close: ()
             val now = repo.now()
             val ended = m.endedAt ?: 0
             val firstGame = rounds.firstOrNull()?.gameType ?: GameType.portes
-            if (actor.canPlay && now - ended < Rules.REMATCH_WINDOW_MS) Rematch(m, firstGame) {
+            if (actor.canPlay && m.question == null && now - ended < Rules.REMATCH_WINDOW_MS) Rematch(m, firstGame) {
                 // The two may already have a match on, started from another phone: that one is the rematch.
                 val pair = setOf(m.player1Uid, m.player2Uid)
-                val live = data.matches.values.firstOrNull { it.status == MatchStatus.active && setOf(it.player1Uid, it.player2Uid) == pair }
+                val live = data.matches.values.firstOrNull { it.status == MatchStatus.active && it.question?.isFinal != true && !(it.notStarted && it.question == null) && setOf(it.player1Uid, it.player2Uid) == pair }
                 val next = live?.uid ?: repo.newId()
                 error = if (live != null) null else repo.run(CreateMatch(repo.newId(), next, m.player1Uid, m.player2Uid, m.targetScore, firstGame, repo.now()))
                 if (error == null) { close(); open("match/$next") }
             }
-            if (actor.canPlay && m.targetScore != null && (tools || now - ended < Rules.EXTEND_WINDOW_MS)) ExtendCard(repo, m) { error = it }
-            if (actor.canPlay && rounds.isNotEmpty() && now - ended < Rules.UNDO_WINDOW_MS) {
+            if (actor.canPlay && m.question == null && m.targetScore != null && (tools || now - ended < Rules.EXTEND_WINDOW_MS)) ExtendCard(repo, m) { error = it }
+            if (actor.canPlay && m.question == null && rounds.isNotEmpty() && now - ended < Rules.UNDO_WINDOW_MS) {
                 TCard(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                     Muted(t("Finished by mistake?"), size = 13)
                     Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -97,13 +104,13 @@ fun MatchScreen(repo: Repository, uid: String, open: (String) -> Unit, close: ()
 
         SectionTitle(t("Rounds"))
         if (rounds.isEmpty()) EmptyCard(t("No rounds yet."))
-        val editable = (m.status == MatchStatus.active && actor.canPlay) || tools
+        val editable = ((m.status == MatchStatus.active && actor.canPlay) || tools) && m.question == null
         var running1 = 0; var running2 = 0
         val withScore = rounds.map { r ->
             if (r.winnerUid == left.player.uid) running1 += r.points else running2 += r.points
             r to "$running1–$running2"
         }
-        TCard(Modifier.fillMaxWidth()) {
+        if (rounds.isNotEmpty()) TCard(Modifier.fillMaxWidth()) {
             for ((r, score) in withScore.reversed()) RoundRow(repo, data, m, r, score, editable, tools) { error = it }
         }
         if (rounds.isNotEmpty()) Muted(
@@ -146,9 +153,13 @@ private fun LiveTracker(
     val context = LocalContext.current
     var now by remember { mutableLongStateOf(repo.now()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(250) } }
-    val paused = m.pausedAt != null
-    val roundMs = roundElapsedMs(m, now)
-    val roundLong = roundMs > 50 * 60_000
+    // Done at the board, and only the final score is still to be agreed.
+    val over = m.question?.isFinal == true
+    val paused = m.pausedAt != null && !over
+    // Nobody can score until the question is answered.
+    val free = m.question == null
+    val roundMs = playingMs(m, now)
+    val roundLong = !over && roundMs > 50 * 60_000
 
     fun score(winner: String, points: Int) {
         val err = repo.run(LogRound(repo.newId(), m.uid, repo.newId(), winner, points, m.nextGameType, m.roundsPlayed, repo.now()))
@@ -172,14 +183,14 @@ private fun LiveTracker(
             Muted(plural(s.rounds, "round") + (toGo?.let { " · " + t("{0} to go", it) } ?: ""), Modifier.fillMaxWidth(), align = TextAlign.Center)
             if (canPlay) {
                 Spacer(Modifier.height(10.dp))
-                Button({ score(s.player.uid, 1) }, Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(12.dp),
+                Button({ score(s.player.uid, 1) }, Modifier.fillMaxWidth().height(56.dp), enabled = free, shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = T.felt, contentColor = T.onFelt)) {
                     Text("+1", fontSize = 24.sp, fontWeight = FontWeight.Black)
                 }
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SmallPoints("+2", T.woodSoft, T.wood, Modifier.weight(1f)) { score(s.player.uid, 2) }
-                    SmallPoints("+3", T.dangerSoft, T.danger, Modifier.weight(1f)) { score(s.player.uid, 3) }
+                    SmallPoints("+2", T.woodSoft, T.wood, Modifier.weight(1f), free) { score(s.player.uid, 2) }
+                    SmallPoints("+3", T.dangerSoft, T.danger, Modifier.weight(1f), free) { score(s.player.uid, 3) }
                 }
             }
         }
@@ -192,10 +203,10 @@ private fun LiveTracker(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Clock(t("Match"), matchElapsedMs(m, now), true, false)
-                        Clock(t("Round {0}", m.roundsPlayed + 1), roundMs, false, roundLong)
+                        if (!over) Clock(t("Round {0}", m.playingRound), roundMs, false, roundLong)
                     }
                     IconToggle(if (sound) TavliIcons.Sound else TavliIcons.Mute, if (sound) t("Sound on") else t("Sound off"), if (sound) T.felt else T.muted) { repo.setSound(!sound) }
-                    if (canPlay) {
+                    if (canPlay && !over) {
                         Spacer(Modifier.width(6.dp))
                         if (paused) IconToggle(TavliIcons.Play, t("Resume"), T.onFelt, T.felt) { onError(repo.run(SetPaused(repo.newId(), m.uid, false, repo.now()))) }
                         else IconToggle(TavliIcons.Pause, t("Pause"), T.ink) { onError(repo.run(SetPaused(repo.newId(), m.uid, true, repo.now()))) }
@@ -204,7 +215,7 @@ private fun LiveTracker(
             }
             if (roundLong) Banner(t("This round has run for almost an hour. At one hour it is dropped and the match finishes at the current score."), T.dangerSoft, T.danger)
             if (paused) Banner(t("Paused. The clocks are stopped."), T.woodSoft, T.wood)
-            TCard(Modifier.fillMaxWidth()) {
+            if (free) TCard(Modifier.fillMaxWidth()) {
                 Muted(t("ROUND {0} GAME", m.roundsPlayed + 1), size = 11)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
                     for (g in GameType.entries) ChoiceChip(GAME_LABEL.getValue(g), m.nextGameType == g, Modifier.weight(1f), sub = if (I18n.greek) null else GAME_GREEK.getValue(g)) {
@@ -220,15 +231,15 @@ private fun LiveTracker(
                             t("Round {0}", last.roundNumber) + ": ${repo.data.value.playerName(last.winnerUid)} +${last.points} · ${GAME_LABEL.getValue(last.gameType)}",
                             Modifier.weight(1f), color = T.muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
-                        TextButton({ onError(repo.run(UndoLastRound(repo.newId(), m.uid, m.roundsPlayed, repo.now()))) }) {
+                        if (free) TextButton({ onError(repo.run(UndoLastRound(repo.newId(), m.uid, m.roundsPlayed, repo.now()))) }) {
                             Text(t("Undo"), color = T.felt, fontWeight = FontWeight.Bold)
                         }
-                    } else Muted(t("First round in progress"), size = 14)
+                    } else Muted(if (free) t("First round in progress") else t("Waiting"), size = 14)
                 }
             }
             if (canPlay) Row(verticalAlignment = Alignment.CenterVertically) {
                 Muted(m.targetScore?.let { t("First to {0} wins.", it) } ?: t("Open match."), Modifier.weight(1f))
-                SecondaryButton(if (m.roundsPlayed == 0) t("Discard match") else t("Finish match")) {
+                if (free) SecondaryButton(if (m.roundsPlayed == 0) t("Discard match") else t("Finish match")) {
                     onError(repo.run(FinishMatch(repo.newId(), m.uid, repo.now())))
                 }
             }
@@ -264,9 +275,9 @@ private fun vibrate(context: Context, points: Int) {
 }
 
 @Composable
-private fun SmallPoints(text: String, bg: Color, fg: Color, modifier: Modifier, onClick: () -> Unit) {
+private fun SmallPoints(text: String, bg: Color, fg: Color, modifier: Modifier, enabled: Boolean, onClick: () -> Unit) {
     Box(
-        modifier.height(40.dp).clip(RoundedCornerShape(12.dp)).background(bg).clickable(onClick = onClick),
+        modifier.height(40.dp).alpha(if (enabled) 1f else 0.4f).clip(RoundedCornerShape(12.dp)).background(bg).clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Text(text, color = fg, fontWeight = FontWeight.Black, fontSize = 15.sp) }
 }

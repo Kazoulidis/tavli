@@ -12,6 +12,9 @@ import { AdminMatchPanel, RoundControls } from "./admin-controls";
 import { UndoFinish } from "./undo-finish";
 import { ExtendMatch } from "./extend-match";
 import { Rematch } from "./rematch";
+import { WaitingCard } from "@/components/approvals";
+import { openWaiting, stopsClock } from "@/lib/approvals";
+import { questionOf } from "@/lib/questions";
 import { EXTEND_WINDOW_MS, REMATCH_WINDOW_MS, UNDO_WINDOW_MS } from "@/lib/constants";
 
 
@@ -31,6 +34,10 @@ export default async function MatchPage({ params }: PageProps<"/matches/[id]">) 
   const t = await getT();
   const player = canPlay(viewer);
   const active = m.status === "active";
+  const question = questionOf(m, rounds);
+  const waiting = openWaiting(m);
+  // Asked for, but someone has yet to agree (or did not): there is no board.
+  const joining = question?.kind === "join";
   const now = serverNow();
   const names: Record<number, string> = { [m.player1Id]: m.player1Name, [m.player2Id]: m.player2Name };
   const players = [
@@ -38,10 +45,10 @@ export default async function MatchPage({ params }: PageProps<"/matches/[id]">) 
     { id: m.player2Id, name: m.player2Name },
   ];
   // Players fix rounds while the match is live; afterwards only admins, with their tools on.
-  const editable = (active && player) || tools;
+  const editable = ((active && player) || tools) && !waiting && !joining;
   const last = rounds[rounds.length - 1];
   const justFinished =
-    !active && player && rounds.length > 0 && m.endedAt && now - m.endedAt.getTime() < UNDO_WINDOW_MS;
+    !active && !waiting && player && rounds.length > 0 && m.endedAt && now - m.endedAt.getTime() < UNDO_WINDOW_MS;
   const elo = active ? null : eloChangesFor(m.uid);
   const canRematch = !active && player && !!m.endedAt && now - m.endedAt.getTime() < REMATCH_WINDOW_MS;
   const canExtend =
@@ -56,13 +63,21 @@ export default async function MatchPage({ params }: PageProps<"/matches/[id]">) 
           <Link href={`/players/${m.player2Id}`} className="truncate hover:text-felt">{m.player2Name}</Link>
         </h1>
         <div className="flex items-center gap-2 text-xs text-muted">
-          <StatusBadge status={m.status} paused={!!m.pausedAt} />
+          <StatusBadge status={m.status} paused={!!m.pausedAt} waiting={joining || (active && !!waiting)} />
           <span>{t.date(m.startedAt)}</span>
           {m.targetScore && <span>· {t("to {0}", m.targetScore)}</span>}
         </div>
       </div>
 
-      {active ? (
+      {question && (
+        <div className="mb-3">
+          <WaitingCard q={question} viewerId={viewer.id} tools={tools} canPlay={player} />
+        </div>
+      )}
+
+      {joining ? (
+        question.closed && question.byId !== viewer.id && <div className="card px-6 py-6 text-center text-sm text-muted">{t("This match did not start.")}</div>
+      ) : active ? (
         <LiveTracker
           canPlay={player}
           serverNow={now}
@@ -73,6 +88,11 @@ export default async function MatchPage({ params }: PageProps<"/matches/[id]">) 
             roundsPlayed: m.roundsPlayed,
             targetScore: m.targetScore,
             nextGameType: m.nextGameType,
+            waiting: waiting && {
+              stopped: stopsClock(waiting),
+              // While a round waits to be approved, the next one is being played already.
+              roundMs: waiting.kind === "round" && !waiting.ends ? waiting.at - m.roundStartedAt.getTime() - (waiting.roundPausedMs ?? 0) : null,
+            },
             timer: {
               startedAt: m.startedAt.getTime(),
               endedAt: null,
@@ -129,7 +149,7 @@ export default async function MatchPage({ params }: PageProps<"/matches/[id]">) 
         </>
       )}
 
-      <section className="mt-6">
+      {!joining && <section className="mt-6">
         <h2 className="mb-2 text-lg font-bold">{t("Rounds")}</h2>
         {rounds.length === 0 ? (
           <div className="card px-6 py-6 text-center text-sm text-muted">{t("No rounds yet.")}</div>
@@ -185,7 +205,7 @@ export default async function MatchPage({ params }: PageProps<"/matches/[id]">) 
             {" · "}{t("Backgammons")} {rounds.filter((r) => r.points === 3).length}
           </p>
         )}
-      </section>
+      </section>}
 
       {tools && (
         <AdminMatchPanel

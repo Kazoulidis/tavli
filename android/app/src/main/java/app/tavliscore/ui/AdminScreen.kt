@@ -161,6 +161,8 @@ fun AdminScreen(repo: Repository, onHideTab: () -> Unit) {
             TCard(Modifier.fillMaxWidth()) {
                 Toggle(t("Anyone can register"), s.registrationOpen) { on -> if (!busy) act(t("Saved."), "setRegistration", { put("on", on) }) }
                 Muted(if (s.registrationOpen) t("Everyone who opens this site can make a player account.") else t("Only people with an invite link can make an account."))
+                Toggle(t("Last name is required"), s.lastNameRequired) { on -> if (!busy) act(t("Saved."), "setLastNameRequired", { put("on", on) }) }
+                Muted(if (s.lastNameRequired) t("Everyone gives a first and a last name.") else t("People can leave their last name out, and are then shown by their first name only."))
                 LimitsForm(s.inviteLimits, busy) { on, week, total -> act(t("Saved."), "setInviteLimits", { put("on", on); put("week", week); put("total", total) }) }
                 Muted(t("Make invite links in Settings → Invite someone."), Modifier.padding(top = 6.dp))
             }
@@ -187,7 +189,7 @@ fun AdminScreen(repo: Repository, onHideTab: () -> Unit) {
                                 Text(p.fullName + if (p.uid == me) t(" (you)") else "", Modifier.weight(1f, fill = false), fontWeight = FontWeight.SemiBold, color = T.ink)
                                 if (p.needsAccount) NoAccountMark(Modifier.padding(start = 6.dp))
                             }
-                            if (p.needsNames) Text(t("Needs first and last name"), color = T.danger, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            if (p.needsNames) Text(if (p.firstName != null) t("Needs a last name") else t("Needs first and last name"), color = T.danger, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             Muted(listOfNotNull(
                                 p.tag,
                                 t(p.role.name.replaceFirstChar { it.uppercase() }),
@@ -288,11 +290,12 @@ fun AdminScreen(repo: Repository, onHideTab: () -> Unit) {
         }
     }
 
-    if (adding) PersonDialog(repo, null, isSelf = false, error, busy, onDismiss = { adding = false; error = null }) { first, last, password, role, _ ->
+    val lastRequired = panel?.settings?.lastNameRequired != false
+    if (adding) PersonDialog(repo, null, lastRequired, isSelf = false, error, busy, onDismiss = { adding = false; error = null }) { first, last, password, role, _ ->
         act(t("Added."), "createUser", { put("firstName", first); put("lastName", last); put("password", password); put("role", role.name) }) { adding = false }
     }
     editing?.let { p ->
-        PersonDialog(repo, p, isSelf = p.uid == me, error, busy, onDismiss = { editing = null; error = null }) { first, last, password, role, removeLogin ->
+        PersonDialog(repo, p, lastRequired, isSelf = p.uid == me, error, busy, onDismiss = { editing = null; error = null }) { first, last, password, role, removeLogin ->
             act(t("Saved."), "updateUser", {
                 put("uid", p.uid); put("firstName", first); put("lastName", last); put("password", password); put("role", role.name); put("removeLogin", removeLogin)
             }) { editing = null }
@@ -367,6 +370,7 @@ private fun LimitsForm(limits: InviteLimits, busy: Boolean, onSave: (on: Boolean
 private fun PersonDialog(
     repo: Repository,
     person: AdminPerson?,
+    lastRequired: Boolean,
     isSelf: Boolean,
     error: String?,
     busy: Boolean,
@@ -376,7 +380,7 @@ private fun PersonDialog(
     val scope = rememberCoroutineScope()
     val guess = remember { person?.let { Names.split(it.name) } } // an account from before 1.8, to start with
     var first by remember { mutableStateOf(person?.firstName ?: guess?.first ?: "") }
-    var last by remember { mutableStateOf(person?.lastName ?: guess?.second ?: "") }
+    var last by remember { mutableStateOf(person?.lastName ?: guess?.second?.takeIf { person?.firstName == null } ?: "") }
     val passwordState = rememberTextFieldState()
     var role by remember { mutableStateOf(person?.role ?: Role.player) }
     var removeLogin by remember { mutableStateOf(false) }
@@ -426,7 +430,7 @@ private fun PersonDialog(
             }
         },
         confirmButton = {
-            TextButton({ onSave(first, last, passwordState.text.toString(), role, removeLogin) }, enabled = !busy && first.isNotBlank() && last.isNotBlank()) {
+            TextButton({ onSave(first, last, passwordState.text.toString(), role, removeLogin) }, enabled = !busy && first.isNotBlank() && (last.isNotBlank() || !lastRequired)) {
                 Text(if (busy) t("Saving…") else t("Save"))
             }
         },

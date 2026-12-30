@@ -11,7 +11,7 @@ import { getMatch } from "@/lib/stats";
  */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
-  return handle(req, "score", async () => {
+  return handle(req, "score", async (actor) => {
     const b = await bodyOf(req);
     const matchId = matchIdOf(id);
     getDb().transaction((tx) => {
@@ -27,7 +27,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       if (b.expect !== undefined && Number(b.expect) !== m.roundsPlayed) {
         throw new ApiError(409, "The match changed in the meantime: read it again.");
       }
-      opLogRound(tx, { matchId, winnerId, points: b.points ?? 1, gameType: b.game ?? m.nextGameType, expectedRounds: m.roundsPlayed }, Date.now());
+      opLogRound(tx, actor!, { matchId, winnerId, points: b.points ?? 1, gameType: b.game ?? m.nextGameType, expectedRounds: m.roundsPlayed }, Date.now());
     });
     return { match: oneMatch(matchId) };
   });

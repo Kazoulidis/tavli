@@ -28,8 +28,8 @@ android {
         targetSdk = 36
         // One app for everyone (since 1.3): it starts offline, and connecting to your own Tavli
         // server is under Settings → Advanced. Bump versionCode for every Google Play upload.
-        versionCode = 18
-        versionName = "1.8.1"
+        versionCode = 19
+        versionName = "1.9.0"
     }
 
     signingConfigs {

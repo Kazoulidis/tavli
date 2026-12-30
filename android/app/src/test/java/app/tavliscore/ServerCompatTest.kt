@@ -5,8 +5,7 @@ import app.tavliscore.data.ApiException
 import app.tavliscore.data.Backup
 import app.tavliscore.data.Credentials
 import app.tavliscore.data.NewAccount
-import app.tavliscore.domain.Names
-import app.tavliscore.domain.Ops
+import app.tavliscore.domain.*
 import app.tavliscore.model.*
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
@@ -102,6 +101,62 @@ class ServerCompatTest {
         // Tidy up the test data.
         val cleanup = api.push(listOf(DeleteMatch(id(), m), DeleteMatch(id(), om)), System.currentTimeMillis())
         assertTrue(cleanup.all { it.ok })
+    }
+
+    @Test
+    fun `phone and server agree on every step of a match with approvals`() {
+        assumeTrue("no test server configured", url != null && user != null && pass != null)
+        val url = url!!
+        val admin = Api(url, Api(url).signIn(Credentials(username = user!!, password = pass!!)).first)
+        val tag = letters()
+        class Phone(val api: Api, val me: Player)
+        fun phone(first: String): Phone {
+            admin.admin("createUser") { put("firstName", first); put("lastName", tag); put("password", "test-$tag"); put("role", "player") }
+            val (token, me) = Api(url).signIn(Credentials(first, tag, password = "test-$tag"))
+            return Phone(Api(url, token), me)
+        }
+        val ann = phone("Apann"); val ben = phone("Apben")
+        ann.api.saveApprovals(ApprovalChoices(askMatch = true))
+        ben.api.saveApprovals(ApprovalChoices(askJoin = true, askFinal = true, askPoints = true))
+
+        val first = ann.api.pull(0)
+        assertTrue(ben.api.pull(0).me.choices.let { it.askJoin && it.askFinal && it.askPoints && !it.askMatch })
+        var local = TavliData(first.users.associateBy { it.uid }, first.matches.associateBy { it.uid }, first.rounds.associateBy { it.uid })
+        val m = id()
+        fun now() = System.currentTimeMillis()
+        fun seen(x: Match) = listOf(
+            x.status, x.player1Score, x.player2Score, x.roundsPlayed, x.winnerUid, x.pausedAt != null, x.nextGameType,
+            x.player1AskPoints, x.player2AskPoints, x.player1AskFinal, x.player2AskFinal,
+            x.waiting?.run { listOf(id, kind, byUid, askUids.sorted(), winnerUid, points, gameType, roundUid, ends, closedAt != null, refusedByUid) },
+        )
+        fun step(p: Phone, c: Command) {
+            local = Ops.apply(local, Actor(p.me.uid, p.me.role), c)
+            val r = p.api.push(listOf(c), now()).single()
+            assertTrue("$c: ${r.error}", r.ok)
+            val server = p.api.pull(0).matches.single { it.uid == m }
+            assertEquals("after $c", seen(local.matches.getValue(m)), seen(server))
+        }
+        fun answer(yes: Boolean) = AnswerWaiting(id(), m, local.matches.getValue(m).waiting!!.id, yes, now())
+        fun point(winner: Phone, n: Int) = LogRound(id(), m, id(), winner.me.uid, n, GameType.plakoto, local.matches.getValue(m).roundsPlayed, now())
+
+        step(ann, CreateMatch(id(), m, ann.me.uid, ben.me.uid, 4, GameType.portes, now()))
+        assertTrue(local.matches.getValue(m).notStarted)
+        step(ben, answer(true))
+        step(ann, point(ann, 2)); step(ben, answer(false))
+        step(ann, point(ann, 2)); step(ben, answer(true))
+        step(ann, point(ben, 1)) // against Ann herself, who enters it
+        step(ben, point(ben, 1)); step(ben, CancelWaiting(id(), m, local.matches.getValue(m).waiting!!.id, now()))
+        step(ben, point(ben, 1)); step(ann, answer(true))
+        step(ben, UndoLastRound(id(), m, 3, now()))
+        step(ann, UpdateRound(id(), local.roundsOf(m).first().uid, ann.me.uid, 3, GameType.fevga)); step(ben, answer(true))
+        step(ann, DeleteRound(id(), local.roundsOf(m).last().uid)); step(ben, answer(false))
+        step(ann, FinishMatch(id(), m, now())); step(ben, answer(false))
+        step(ann, point(ann, 1)); step(ben, answer(true))
+        assertEquals(MatchStatus.completed, local.matches.getValue(m).status)
+        step(ann, UndoLastRound(id(), m, 3, now()))
+        assertEquals(MatchStatus.active, local.matches.getValue(m).status)
+        assertTrue(admin.push(listOf(DeleteMatch(id(), m)), now()).single().ok)
+        for (p in listOf(ann, ben)) admin.admin("deleteUser") { put("uid", p.me.uid) }
     }
 
     @Test

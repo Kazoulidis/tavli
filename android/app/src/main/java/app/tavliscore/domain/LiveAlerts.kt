@@ -50,14 +50,16 @@ data class LiveAlerts(
 
 /** Milliseconds until the abandoned-match rules end this match if nobody touches it; 0 or less once they have. */
 fun untilAbandoned(m: Match, now: Long): Long {
-    val round = Rules.MAX_ROUND_MS - roundElapsedMs(m, now)
+    // Over but for the final score: nothing runs out for a day.
+    if (m.question?.isFinal == true) return Rules.MAX_PAUSE_MS
+    val round = Rules.MAX_ROUND_MS - playingMs(m, now)
     // While paused the round's clock stands still, so only the pause can run out.
     return m.pausedAt?.let { if (round < 0) round else Rules.MAX_PAUSE_MS - (now - it) } ?: round
 }
 
 /** The matches to notify about now, oldest first. */
 fun LiveAlerts.liveMatches(d: TavliData, me: String?, now: Long): List<Match> =
-    d.matches.values.filter { it.status == MatchStatus.active && wants(it, me) && untilAbandoned(it, now) > 0 }.sortedBy { it.startedAt }
+    d.matches.values.filter { it.status == MatchStatus.active && !it.notStarted && wants(it, me) && untilAbandoned(it, now) > 0 }.sortedBy { it.startedAt }
 
 /** What a match's notification says. Everything but the running clock, so equal texts mean nothing to redraw. */
 data class LiveText(
@@ -80,8 +82,9 @@ fun liveText(d: TavliData, m: Match): LiveText {
     val target = m.targetScore?.let { t("First to {0}", it) } ?: t("Open match")
     val state = when {
         over -> (m.winnerUid?.let { t("{0} won", d.playerName(it)) } ?: t("Draw")) + " · " + formatDuration(m.durationSeconds)
+        m.question != null -> questionText(d, m)!!.let { it.waitingFor + ": " + it.change }
         m.pausedAt != null -> t("Paused") + " · " + formatClock(matchElapsedMs(m, m.pausedAt))
-        else -> t("Round {0}", m.roundsPlayed + 1) + " · " + GAME_LABEL.getValue(m.nextGameType)
+        else -> t("Round {0}", m.playingRound) + " · " + GAME_LABEL.getValue(m.nextGameType)
     }
     val line = if (over) state else "$state · $target"
     val pair = LiveAlerts.pairKey(m.player1Uid, m.player2Uid)

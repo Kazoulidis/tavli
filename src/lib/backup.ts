@@ -172,7 +172,9 @@ export function mergeBackup(doc: unknown, actorId: number) {
         const rest = omit(m, ["id", "player1Id", "player2Id", "winnerId", "createdById"]);
         const id = tx
           .insert(matches)
-          .values({ ...(rest as typeof matches.$inferInsert), player1Id: p1, player2Id: p2, winnerId: mapUser(m.winnerId), createdById: null })
+          .values({ ...(rest as typeof matches.$inferInsert), player1Id: p1, player2Id: p2, winnerId: mapUser(m.winnerId), createdById: null,
+            // Questions and rules name people by the other server's numbers, and those people are not asked here.
+            waiting: null, player1AskPoints: false, player2AskPoints: false, player1AskFinal: false, player2AskFinal: false })
           .returning()
           .get().id;
         matchId.set(m.id as number, id);

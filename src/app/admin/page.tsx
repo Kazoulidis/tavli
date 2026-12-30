@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 import { adminToolsOn, getT, requirePage } from "@/lib/auth";
 import { openInvites } from "@/lib/links";
 import { tagOf } from "@/lib/names";
-import { inviteLimits, registrationOpen } from "@/lib/settings";
+import { inviteLimits, lastNameRequired, registrationOpen } from "@/lib/settings";
 import { listPeople } from "@/lib/user-ops";
 import { InviteSomeone } from "@/components/invite";
-import { InviteLimitsForm, RegistrationSwitch } from "./registration";
+import { InviteLimitsForm, LastNameSwitch, RegistrationSwitch } from "./registration";
 import { PageHeader, Section } from "@/components/ui";
 import { BackupPanel } from "./backup-panel";
 import { ChangeHistory, SavedBackups } from "./history-panel";
@@ -22,6 +22,7 @@ export default async function AdminPage() {
   const t = await getT();
   const people = listPeople();
   const toName = people.filter((p) => p.needsNames).length;
+  const lastRequired = lastNameRequired();
   const actor = { id: viewer.id!, role: viewer.role };
 
   return (
@@ -53,6 +54,7 @@ export default async function AdminPage() {
       <Section title={t("Registration & invites")}>
         <div className="card divide-y divide-line">
           <div className="p-4 sm:p-5"><RegistrationSwitch open={registrationOpen()} /></div>
+          <div className="p-4 sm:p-5"><LastNameSwitch required={lastRequired} /></div>
           <div className="p-4 sm:p-5"><InviteLimitsForm limits={inviteLimits()} /></div>
           <div className="p-4 sm:p-5">
             <InviteSomeone
@@ -65,12 +67,12 @@ export default async function AdminPage() {
       </Section>
       <Section title={t("Add a person")}>
         <div className="card p-4 sm:p-5">
-          <CreateUserForm />
+          <CreateUserForm lastRequired={lastRequired} />
         </div>
       </Section>
       <Section title={t("People ({0})", people.length)}>
         <div id="people" className="scroll-mt-20">
-          <PeopleList people={people} selfId={viewer.id!} />
+          <PeopleList people={people} selfId={viewer.id!} lastRequired={lastRequired} />
         </div>
       </Section>
       <Section title={t("Merge duplicate players")}>

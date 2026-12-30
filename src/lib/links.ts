@@ -155,7 +155,7 @@ export async function readLink(kind: Link["kind"], token: string | null | undefi
     const p = db.select().from(users).where(eq(users.id, link.forId)).get();
     if (!p || (kind === "invite") === !!p.passwordHash) return null;
     const guess = splitName(p.name);
-    person = { id: p.id, name: p.name, firstName: p.firstName ?? guess.first, lastName: p.lastName ?? guess.last };
+    person = { id: p.id, name: p.name, firstName: p.firstName ?? guess.first, lastName: p.lastName ?? (p.firstName ? "" : guess.last) };
   }
   return { id: link.id, createdById: link.createdById, role: link.role, expiresAt: link.expiresAt, person };
 }

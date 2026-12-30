@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getT, requirePage } from "@/lib/auth";
+import { lastNameRequired } from "@/lib/settings";
 import { playersToPick } from "@/lib/stats";
 import { PageHeader } from "@/components/ui";
 import { PastMatchForm } from "./past-match-form";
@@ -23,7 +24,7 @@ export default async function AddPastMatchPage() {
         title={t("Add a past match")}
         subtitle={t("For a match played without the app. Enter the rounds in the order they were played; the playing time is the sum of their durations.")}
       />
-      <PastMatchForm players={players} />
+      <PastMatchForm players={players} lastRequired={lastNameRequired()} />
     </div>
   );
 }

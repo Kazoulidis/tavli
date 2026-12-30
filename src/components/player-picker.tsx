@@ -22,6 +22,7 @@ export function PlayerPicker({
   onChange,
   exclude,
   same,
+  lastRequired,
 }: {
   side: 1 | 2;
   players: PickablePlayer[];
@@ -31,6 +32,8 @@ export function PlayerPicker({
   exclude: string;
   /** The server found someone with the new player's name. */
   same?: SameName["people"];
+  /** Does a new player need a last name? */
+  lastRequired: boolean;
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -111,7 +114,7 @@ export function PlayerPicker({
               aria-label={t("New player {0}: last name", side)}
               maxLength={NAME_PART_MAX}
               autoComplete="off"
-              required
+              required={lastRequired}
             />
           </div>
           {same && value.same === "" && (

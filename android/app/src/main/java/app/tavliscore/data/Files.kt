@@ -1,6 +1,7 @@
 package app.tavliscore.data
 
 import app.tavliscore.BuildConfig
+import app.tavliscore.domain.choices
 import app.tavliscore.domain.LiveAlerts
 import app.tavliscore.domain.LocalChange
 import app.tavliscore.model.Command
@@ -21,7 +22,13 @@ val AppJson = Json {
 enum class Mode { offline, server }
 
 @Serializable
-data class ServerAccount(val url: String, val token: String, val me: Player)
+data class ServerAccount(
+    val url: String,
+    val token: String,
+    val me: Player,
+    /** Does everyone need a last name there? As of the last sync. */
+    val lastNameRequired: Boolean = true,
+)
 
 @Serializable
 data class Settings(
@@ -49,6 +56,8 @@ data class Settings(
     val latestVersion: String? = null,
     val updatesCheckedAt: Long = 0,
 ) {
+    /** The signed-in person wants to be asked about something in their matches. */
+    val asksMe: Boolean get() = server?.me?.choices?.any == true
     /** A version newer than the installed one, to tell the user about. */
     val newVersion: String? get() = latestVersion?.takeIf { updates && AppUpdates.isNewer(it, BuildConfig.VERSION_NAME) }
 }
@@ -79,8 +88,8 @@ data class LocalStore(
     val history: List<LocalChange> = emptyList(),
 )
 
-/** 1: names, usernames, numbers and marks of people (1.8). */
-const val ROWS_VERSION = 1
+/** 1: names, usernames, numbers and marks of people (1.8). 2: approvals (1.9). */
+const val ROWS_VERSION = 2
 
 /** Small JSON files written atomically (temp file, then rename), so a crash never leaves half a file. */
 class JsonFile<T>(private val file: File, private val read: (String) -> T, private val write: (T) -> String) {

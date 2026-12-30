@@ -44,6 +44,10 @@ export const meJson = (u: User) => ({
   usernameNotice: u.usernameNotice,
   hasLogin: true,
   avatarVersion: u.avatarVersion,
+  askJoin: u.askJoin,
+  askFinal: u.askFinal,
+  askPoints: u.askPoints,
+  askMatch: u.askMatch,
 });
 
 export async function getApiActor(req: Request): Promise<ApiActor | null> {

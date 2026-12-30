@@ -1,5 +1,6 @@
 package app.tavliscore.data
 
+import app.tavliscore.domain.ApprovalChoices
 import app.tavliscore.model.*
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -33,6 +34,7 @@ data class PullResponse(
     val rounds: List<Round>,
     val deleted: List<Deleted>,
     val avatars: List<String> = emptyList(),
+    val lastNameRequired: Boolean = true,
 )
 
 /** A person as the Admin Panel sees them: with their whole name, and who invited whom. */
@@ -60,7 +62,7 @@ data class AdminPerson(
 data class InviteLimits(val on: Boolean = false, val total: Int? = null, val week: Int? = null)
 
 @Serializable
-data class ServerSettings(val registrationOpen: Boolean, val inviteLimits: InviteLimits = InviteLimits())
+data class ServerSettings(val registrationOpen: Boolean, val lastNameRequired: Boolean = true, val inviteLimits: InviteLimits = InviteLimits())
 
 /** A link that works once and for 15 minutes, with its QR code as rows of 0 and 1. */
 @Serializable
@@ -82,9 +84,9 @@ private data class ResetAnswer(val now: Long, val link: OneTimeLink)
 
 /** What the server says before someone registers: the invite's role, and the names of the player it is for. */
 @Serializable
-data class JoinOffer(val role: Role = Role.player, val firstName: String? = null, val lastName: String? = null, val forPlayer: Boolean = false, val ticket: String? = null)
+data class JoinOffer(val role: Role = Role.player, val firstName: String? = null, val lastName: String? = null, val forPlayer: Boolean = false, val lastNameRequired: Boolean = true, val ticket: String? = null)
 
-/** What someone signs in with: both names, or a username; the number only when the server asks for it. */
+/** What someone signs in with: both names (the last one empty for someone without), or a username; the number only when the server asks for it. */
 data class Credentials(val firstName: String = "", val lastName: String = "", val username: String? = null, val number: String = "", val password: String)
 
 data class NewAccount(val firstName: String, val lastName: String, val password: String, val confirm: String)
@@ -183,6 +185,9 @@ class Api(baseUrl: String, private val token: String? = null) {
 
     fun saveNames(first: String, last: String, lastPublic: Boolean) =
         post("/api/account", { put("firstName", first); put("lastName", last); put("lastNamePublic", lastPublic) }) { }
+    fun saveApprovals(c: ApprovalChoices) = post("/api/account", {
+        put("approvals", AppJson.encodeToJsonElement(ApprovalChoices.serializer(), c))
+    }) { }
     fun usernameSeen() = post("/api/account", { put("seen", true) }) { }
 
     /** A link with which someone who forgot their password sets a new one, and the server's clock (admins only). */

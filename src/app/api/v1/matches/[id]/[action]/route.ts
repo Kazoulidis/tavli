@@ -1,9 +1,11 @@
 import { getDb } from "@/db";
-import { loadMatch, opFinishMatch, opSetNextGame, opSetPaused, opUndoLastRound } from "@/lib/match-ops";
+import { openWaiting } from "@/lib/approvals";
+import { loadMatch, opCancelWaiting, opFinishMatch, opSetNextGame, opSetPaused, opUndoLastRound } from "@/lib/match-ops";
 import { ApiError, bodyOf, handle, matchIdOf, oneMatch } from "@/lib/api-v1";
 
 /**
  * POST /pause, /continue, /finish, /undo (takes back the last round; { expect } as for rounds),
+ * /cancel (takes back what this key's owner entered and a player has yet to approve; see "waiting" in docs/api.md),
  * /game { game: "portes" | "plakoto" | "fevga" } (what the next round is played as).
  */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string; action: string }> }) {
@@ -25,18 +27,23 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string; ac
           opSetNextGame(tx, matchId, b.game);
           return false;
         case "finish":
-          return opFinishMatch(tx, matchId, now);
+          return opFinishMatch(tx, actor!, matchId, now);
         case "undo": {
           const played = loadMatch(tx, matchId).roundsPlayed;
           if (b.expect !== undefined && Number(b.expect) !== played) throw new ApiError(409, "The match changed in the meantime: read it again.");
           opUndoLastRound(tx, actor!, matchId, played, now);
           return false;
         }
+        case "cancel": {
+          const w = openWaiting(loadMatch(tx, matchId));
+          if (!w) throw new ApiError(400, "Nothing in this match is waiting for an answer.");
+          return opCancelWaiting(tx, actor!, matchId, w.id, now);
+        }
         default:
-          throw new ApiError(404, `No action "${action}". Use pause, continue, game, undo or finish.`);
+          throw new ApiError(404, `No action "${action}". Use pause, continue, game, undo, finish or cancel.`);
       }
     });
-    // Finishing a match with no rounds removes it: there is nothing to keep.
+    // Finishing a match with no rounds, or cancelling one nobody has joined yet, removes it.
     return discarded ? { match: null, removed: true } : { match: oneMatch(matchId) };
   });
 }

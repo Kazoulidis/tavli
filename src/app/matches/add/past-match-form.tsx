@@ -33,7 +33,7 @@ function addToLocal(value: string, seconds: number) {
   return new Date(later.getTime() - off).toISOString().slice(0, 16).replace("T", " ");
 }
 
-export function PastMatchForm({ players }: { players: PickablePlayer[] }) {
+export function PastMatchForm({ players, lastRequired }: { players: PickablePlayer[]; lastRequired: boolean }) {
   const t = useT();
   const [p1, setP1] = useState(NOBODY);
   const [p2, setP2] = useState(NOBODY);
@@ -93,8 +93,8 @@ export function PastMatchForm({ players }: { players: PickablePlayer[] }) {
   return (
     <div className="space-y-4">
       <div className="card grid gap-4 p-4 sm:grid-cols-2">
-        <PlayerPicker side={1} players={players} value={p1} onChange={setP1} exclude={p2.id} same={same?.side === 1 ? same.people : undefined} />
-        <PlayerPicker side={2} players={players} value={p2} onChange={setP2} exclude={p1.id} same={same?.side === 2 ? same.people : undefined} />
+        <PlayerPicker side={1} players={players} value={p1} onChange={setP1} exclude={p2.id} same={same?.side === 1 ? same.people : undefined} lastRequired={lastRequired} />
+        <PlayerPicker side={2} players={players} value={p2} onChange={setP2} exclude={p1.id} same={same?.side === 2 ? same.people : undefined} lastRequired={lastRequired} />
         <label className="block">
           <span className="label">{t("Started")}</span>
           <input type="datetime-local" className="input" value={start} onChange={(e) => setStart(e.target.value)} />

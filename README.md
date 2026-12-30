@@ -52,6 +52,9 @@ All screenshots show made-up players.
 - **Live scoring.** Tap **+1**, **+2** (gammon) or **+3** (backgammon) after each round. There is a match
   clock, pause, undo, and an optional "first to N points" target. The screen stays on while a match is live,
   and **Rematch** starts the same match again.
+- **Approvals, for those who want them.** Four settings, all off at first: ask me before I'm added to a match,
+  before a point against me counts, or before a final score counts, and use my opponent's settings when they are
+  stricter. The question comes up on the website, in the app and as a notification.
 - **Leaderboard and Elo.** Every player has a rating that weighs both the result and the point score.
   Longer matches count more.
 - **Stats.** Per player, per game and per pairing (Head-to-Head), for all time, this year or this month.
@@ -59,7 +62,7 @@ All screenshots show made-up players.
 - **Invites.** Anyone who plays can invite someone with a link or QR code that works once, for 15 minutes.
   Admins see who invited whom, can set limits, and can open registration to everyone.
 - **Private last names.** People appear as "Antonis K."; a whole last name shows only on the profile of
-  someone who wants that.
+  someone who wants that. Admins can make last names optional.
 - **Roles.** Admins, players, referees and read-only guests.
 - **Corrections.** Admins can fix or add past matches, and undo any correction.
 - **Backups.** Automatic daily backups, plus one-file download, restore and merge.
@@ -181,6 +184,7 @@ Every push to `main` builds the image on GitHub. A `v*` tag publishes a release.
 
 - `src/lib/match-ops.ts`: the match rules. The website, the sync API and the Android app's port all follow
   them.
+- `src/lib/approvals.ts`: who has to agree to what in a match.
 - `src/app/api/` and `src/lib/sync.ts`: what the Android app talks to.
 - `android/`: the Android app (Kotlin, Jetpack Compose).
 

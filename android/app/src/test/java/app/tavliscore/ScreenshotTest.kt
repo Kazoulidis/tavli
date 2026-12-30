@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.tavliscore.data.AppUpdates
 import app.tavliscore.data.Mode
 import app.tavliscore.data.Repository
 import app.tavliscore.domain.LiveAlerts
@@ -257,6 +258,37 @@ class ScreenshotTest {
         compose.onNodeWithText(t("Download")).assertDoesNotExist()
         tap(t("Keep the screen on during a live match"))
         assertFalse(repo.settings.value.screenOn)
+    }
+
+    @Config(qualifiers = NARROW)
+    @Test fun titleIconsStayInOnePlaceOnEveryTab() {
+        open("light")
+        val tops = listOf("Home", "Matches", "Players", "Head-to-Head").associateWith {
+            tap(t(it))
+            compose.onNodeWithContentDescription(t("Settings")).fetchSemanticsNode().boundsInRoot.top
+        }
+        assertEquals("$tops", 1, tops.values.toSet().size)
+    }
+
+    @Test fun lookingForANewVersionNow() {
+        open("light")
+        val repo = app.repository
+        repo.setUpdates(false) // the button works with the daily check off
+        compose.onNodeWithContentDescription(t("Settings")).performClick()
+        fun check(answer: () -> String?, says: String) {
+            repo.latestVersion = answer
+            tap(t("Check now"))
+            compose.waitUntil(5_000) { compose.onAllNodes(hasText(says)).fetchSemanticsNodes().isNotEmpty() }
+        }
+        try {
+            check({ BuildConfig.VERSION_NAME }, t("You have the newest version ({0}).", BuildConfig.VERSION_NAME))
+            check({ throw java.io.IOException("no signal") }, t("GitHub did not answer. Check your connection and try again in a while."))
+            compose.onNodeWithText(t("Download")).assertDoesNotExist()
+            check({ "99.0.0" }, t("Version {0} is available", "99.0.0"))
+            compose.onNodeWithText(t("Download")).assertExists()
+        } finally {
+            repo.latestVersion = AppUpdates::latest
+        }
     }
 
     @Test fun screenStaysOnFromOneLiveMatchToAnother() {

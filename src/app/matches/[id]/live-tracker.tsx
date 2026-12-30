@@ -22,6 +22,8 @@ export type LiveMatch = {
   targetScore: number | null;
   nextGameType: GameType;
   timer: TimerState;
+  /** Something here waits for an answer (see WaitingCard), so the score cannot change meanwhile. */
+  waiting: { stopped: boolean; roundMs: number | null } | null;
   lastRound: { number: number; winnerName: string; points: number; gameType: GameType } | null;
 };
 
@@ -49,8 +51,13 @@ export function LiveTracker({ match, serverNow, canPlay }: { match: LiveMatch; s
   // The server owns the next game; a tap shows the new choice until the server confirms it.
   const [game, setGame] = useOptimistic(match.nextGameType);
   const [error, setError] = useState<string | null>(null);
-  const paused = match.timer.pausedAt !== null;
-  useKeepAwake(!paused);
+  const over = !!match.waiting?.stopped;
+  const paused = match.timer.pausedAt !== null && !over;
+  // Nobody can score until the question is answered.
+  const locked = isPending || !!match.waiting;
+  const afterWaiting = match.waiting?.roundMs ?? null;
+  const round = match.roundsPlayed + (afterWaiting === null ? 1 : 2);
+  useKeepAwake(!paused && !over);
 
   // Keep spectators and second phones in sync.
   useEffect(() => {
@@ -82,9 +89,9 @@ export function LiveTracker({ match, serverNow, canPlay }: { match: LiveMatch; s
     );
   };
 
-  const roundMs = roundElapsedMs(match.timer, now);
+  const roundMs = Math.max(0, roundElapsedMs(match.timer, now) - (afterWaiting ?? 0));
   // The server abandons a round after an hour (see expireStaleMatches); warn ten minutes ahead.
-  const roundRunningLong = roundMs > 50 * 60_000;
+  const roundRunningLong = !over && roundMs > 50 * 60_000;
 
   const playerCard = (p: Side, order: string) => {
     const toGo = match.targetScore ? Math.max(0, match.targetScore - p.score) : null;
@@ -104,7 +111,7 @@ export function LiveTracker({ match, serverNow, canPlay }: { match: LiveMatch; s
           <div className="mt-auto grid grid-cols-2 gap-2 pt-3 short:mt-0 short:pt-2">
             <button
               className="btn-primary col-span-2 min-h-14 px-2 text-2xl font-black short:min-h-11"
-              disabled={isPending}
+              disabled={locked}
               onClick={() => score(p.id, 1)}
               aria-label={t("{0} wins, 1 point", p.name)}
             >
@@ -112,7 +119,7 @@ export function LiveTracker({ match, serverNow, canPlay }: { match: LiveMatch; s
             </button>
             <button
               className="btn min-h-10 border border-wood/50 bg-wood-soft px-0 py-1 text-sm font-black text-wood"
-              disabled={isPending}
+              disabled={locked}
               onClick={() => score(p.id, 2)}
               aria-label={t("{0} wins with a gammon, 2 points", p.name)}
               title={t("Gammon")}
@@ -121,7 +128,7 @@ export function LiveTracker({ match, serverNow, canPlay }: { match: LiveMatch; s
             </button>
             <button
               className="btn min-h-10 border border-danger/40 bg-danger-soft px-0 py-1 text-sm font-black text-danger"
-              disabled={isPending}
+              disabled={locked}
               onClick={() => score(p.id, 3)}
               aria-label={t("{0} wins with a backgammon, 3 points", p.name)}
               title={t("Backgammon")}
@@ -143,7 +150,7 @@ export function LiveTracker({ match, serverNow, canPlay }: { match: LiveMatch; s
         <div className="card flex items-center justify-between gap-3 p-3 short:p-2.5">
           <div className="flex gap-5">
             <Clock label={t("Match")} ms={matchElapsedMs(match.timer, now)} big />
-            <Clock label={t("Round {0}", match.roundsPlayed + 1)} ms={roundMs} warn={roundRunningLong} />
+            {!over && <Clock label={t("Round {0}", round)} ms={roundMs} warn={roundRunningLong} />}
           </div>
           <div className="flex items-center gap-1.5">
             <button
@@ -155,7 +162,7 @@ export function LiveTracker({ match, serverNow, canPlay }: { match: LiveMatch; s
             >
               <Icon name={sound ? "sound" : "mute"} className="h-5 w-5" />
             </button>
-            {canPlay && (
+            {canPlay && !over && (
               <button
                 className={`${paused ? "btn-primary" : "btn-secondary"} whitespace-nowrap px-3`}
                 disabled={isPending}
@@ -183,13 +190,13 @@ export function LiveTracker({ match, serverNow, canPlay }: { match: LiveMatch; s
 
         <div className="card p-3 short:p-2.5">
           <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">
-            {t("Round {0} game", match.roundsPlayed + 1)}
+            {t("Round {0} game", round)}
           </div>
           <div className="grid grid-cols-3 gap-1.5">
             {GAME_TYPES.map((g) => (
               <button
                 key={g}
-                disabled={!canPlay || isPending}
+                disabled={!canPlay || locked}
                 onClick={() => {
                   playCheckers(1);
                   run(() => {
@@ -218,8 +225,8 @@ export function LiveTracker({ match, serverNow, canPlay }: { match: LiveMatch; s
                   {match.lastRound.points} · {(t.lang === "el" ? GAME_GREEK : GAME_LABELS)[match.lastRound.gameType]}
                 </span>
                 <button
-                  className="min-h-10 shrink-0 rounded-lg px-3 text-sm font-bold text-felt hover:bg-felt-soft"
-                  disabled={isPending}
+                  className="min-h-10 shrink-0 rounded-lg px-3 text-sm font-bold text-felt hover:bg-felt-soft disabled:opacity-40"
+                  disabled={locked}
                   onClick={() => {
                     playSlide();
                     run(() => undoLastRound(match.id, match.roundsPlayed));
@@ -229,7 +236,7 @@ export function LiveTracker({ match, serverNow, canPlay }: { match: LiveMatch; s
                 </button>
               </>
             ) : (
-              <span className="text-muted">{t("First round in progress")}</span>
+              <span className="text-muted">{match.waiting ? t("Waiting") : t("First round in progress")}</span>
             )}
           </div>
         )}
@@ -243,7 +250,7 @@ export function LiveTracker({ match, serverNow, canPlay }: { match: LiveMatch; s
             </p>
             <button
               className="btn-secondary"
-              disabled={isPending}
+              disabled={locked}
               onClick={() => {
                 if (match.roundsPlayed > 0) playBoxClose();
                 run(() => finishMatch(match.id));

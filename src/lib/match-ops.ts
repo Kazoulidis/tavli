@@ -7,7 +7,8 @@ import { UserError } from "@/lib/action-result";
 import { recomputeMatch, recomputePair } from "@/lib/match-service";
 import { cleanNames } from "@/lib/clean-names";
 import { NAME_MAX, splitName, tagOf, tidyName } from "@/lib/names";
-import { matchElapsedMs, roundElapsedMs, settlePause, type TimerState } from "@/lib/timer";
+import { matchElapsedMs, settlePause, type TimerState } from "@/lib/timer";
+import { isFinal, mustAgree, NO_CHOICES, openWaiting, parseWaiting, rulesFor, stopsClock, worseFor, type Waiting } from "@/lib/approvals";
 
 /**
  * Every change to matches and rounds, written once and shared by the website's
@@ -75,6 +76,7 @@ function complete(tx: Tx, m: Match, now: number) {
       durationSeconds: Math.round(matchElapsedMs({ ...t, pausedAt: null }, now) / 1000),
       pausedAt: null,
       pausedMs: t.pausedMs,
+      waiting: null,
     })
     .where(eq(matches.id, m.id))
     .run();
@@ -140,6 +142,121 @@ function reopen(tx: Tx, m: Match, now: number): Match {
     .get();
 }
 
+// ---------------------------------------------------------------- approvals
+
+const newId = () => crypto.randomUUID();
+
+/** One question at a time: until it is answered, nothing else about the score may change. */
+function assertNothingWaiting(m: Match) {
+  const w = parseWaiting(m.waiting);
+  if (w && !w.closedAt) throw new UserError("Something in this match is still waiting for an answer.");
+  if (w?.kind === "join") throw new UserError("This match did not start.");
+}
+
+/** Counts a pause that is still on up to `now`, so `now` can be the end of a round while the match stays paused. */
+function settleClock(tx: Tx, m: Match, now: number): Match {
+  if (!m.pausedAt) return m;
+  const t = settlePause(toTimer(m), now);
+  return tx
+    .update(matches)
+    .set({ pausedAt: new Date(t.pausedAt!), pausedMs: t.pausedMs, roundPausedMs: t.roundPausedMs })
+    .where(eq(matches.id, m.id))
+    .returning()
+    .get();
+}
+
+function setWaiting(tx: Tx, m: Match, w: Waiting | null) {
+  tx.update(matches).set({ waiting: w && JSON.stringify(w) }).where(eq(matches.id, m.id)).run();
+}
+
+/** Puts a question to the players in `ask`. `at` is when it happened, which on a phone may be a while ago. */
+export function askPlayers(tx: Tx, m: Match, w: Omit<Waiting, "id" | "asked"> & { id?: string }) {
+  const full: Waiting = { ...w, id: w.id ?? newId(), asked: Date.now() };
+  // The board is done, so the clock stops at that moment, also when it was paused already.
+  if (stopsClock(full)) tx.update(matches).set({ pausedAt: new Date(w.at) }).where(eq(matches.id, m.id)).run();
+  setWaiting(tx, m, full);
+}
+
+/** The clock runs again; the time a question kept it still counts as a pause. */
+function restartClock(tx: Tx, m: Match, now: number) {
+  if (!m.pausedAt) return;
+  const gap = Math.max(0, now - m.pausedAt.getTime());
+  tx.update(matches)
+    .set({ pausedAt: null, pausedMs: m.pausedMs + gap, roundPausedMs: m.roundPausedMs + gap })
+    .where(eq(matches.id, m.id))
+    .run();
+}
+
+/**
+ * Drops a question: someone said no (`refusedBy`), or nobody answered in time (null). The match goes on without
+ * the change, and the question stays on it, closed, so that whoever entered it hears what happened.
+ */
+export function closeWaiting(tx: Tx, m: Match, w: Waiting, refusedBy: number | null, now: number) {
+  if (isFinal(w)) restartClock(tx, m, now);
+  // An abandoned match was ended by nobody, so there is nobody to tell.
+  setWaiting(tx, m, w.by === null ? null : { ...w, closedAt: now, refusedBy });
+}
+
+/** Everyone agreed: does what was waiting. */
+export function applyWaiting(tx: Tx, m: Match, w: Waiting, now: number) {
+  switch (w.kind) {
+    case "join": // The match starts now, not when it was asked for.
+      tx.update(matches)
+        .set({ startedAt: new Date(now), roundStartedAt: new Date(now), pausedAt: null, pausedMs: 0, roundPausedMs: 0, waiting: null })
+        .where(eq(matches.id, m.id))
+        .run();
+      return;
+    case "round":
+      enterRound(tx, m, { uid: w.roundUid, winnerId: w.winnerId!, points: w.points!, gameType: w.gameType!, at: w.at, roundPausedMs: w.roundPausedMs ?? 0, ends: w.ends });
+      return;
+    case "finish":
+      complete(tx, m, w.at);
+      afterEdit(tx, m.id);
+      return;
+    case "undo":
+    case "edit": {
+      setWaiting(tx, m, null);
+      const r = tx.select().from(rounds).where(and(eq(rounds.matchId, m.id), eq(rounds.uid, w.roundUid ?? ""))).get();
+      if (!r) return; // gone already
+      if (w.kind === "undo") takeBack(tx, m, r, now);
+      else changeRound(tx, r, { winnerId: w.winnerId!, points: w.points!, gameType: w.gameType!, durationSeconds: w.durationSeconds });
+    }
+  }
+}
+
+/** The answer of someone who was asked. `asAdmin`: an admin settles it for everyone. */
+export function opAnswerWaiting(
+  tx: Tx,
+  actor: Actor,
+  input: { matchId: number; waitingId: string; approve: boolean; asAdmin?: boolean },
+  now: number,
+) {
+  const m = loadMatch(tx, input.matchId);
+  const w = openWaiting(m);
+  if (!w || w.id !== input.waitingId) throw new UserError("That question has been answered already.");
+  const all = !!input.asAdmin && isAdmin(actor);
+  if (!all && !w.ask.includes(actor.id)) throw new UserError("This question is for someone else.");
+  if (!input.approve) return closeWaiting(tx, m, w, actor.id, now);
+  const ask = all ? [] : w.ask.filter((id) => id !== actor.id);
+  if (ask.length) setWaiting(tx, m, { ...w, ask });
+  else applyWaiting(tx, m, w, now);
+}
+
+/** Whoever entered it takes it back, or has read the answer. Returns true when that removes the match (nobody joined). */
+export function opCancelWaiting(tx: Tx, actor: Actor, matchId: number, waitingId: string, now: number) {
+  const m = loadMatch(tx, matchId);
+  const w = parseWaiting(m.waiting);
+  if (!w || w.id !== waitingId) throw new UserError("That question has been answered already.");
+  if (w.by !== actor.id && !isAdmin(actor)) throw new UserError("Only whoever entered it can cancel it.");
+  if (w.kind === "join") {
+    tx.delete(matches).where(eq(matches.id, m.id)).run();
+    return true;
+  }
+  if (!w.closedAt && isFinal(w)) restartClock(tx, m, now);
+  setWaiting(tx, m, null);
+  return false;
+}
+
 // ---------------------------------------------------------------- players
 
 /**
@@ -163,11 +280,12 @@ export type TypedName = { firstName: string | null; lastName: string | null; nam
 /**
  * A player's name as it reaches us: both names, or (from a phone with an app older than 1.8, or an old
  * backup) one whole name. A single word, or "Antonis K.", has no last name we could store, so that player
- * keeps it as their display name and the Admin Panel asks for the rest.
+ * keeps it as their display name and the Admin Panel asks for the rest. A first name alone is always taken here:
+ * a phone may not know yet that last names are required again, and its match should not be lost.
  */
 export function typedName(input: { firstName?: unknown; lastName?: unknown; name?: unknown }): TypedName {
   const text = (v: unknown) => (typeof v === "string" ? v : "");
-  if (text(input.firstName) || text(input.lastName)) return cleanNames(text(input.firstName), text(input.lastName));
+  if (text(input.firstName) || text(input.lastName)) return cleanNames(text(input.firstName), text(input.lastName), false);
   // Older app versions allowed longer names; shorten them rather than lose the matches that follow.
   const name = tidyName(text(input.name)).slice(0, NAME_MAX).trim();
   if (!name) throw new UserError("Type a name for the new player.");
@@ -177,28 +295,31 @@ export function typedName(input: { firstName?: unknown; lastName?: unknown; name
 }
 
 const plays = inArray(users.role, PLAYER_ROLES);
-const isNamed = (first: string, last: string) =>
-  and(sql`fold_name(${users.firstName}) = fold_name(${first})`, sql`fold_name(${users.lastName}) = fold_name(${last})`);
+const isNamed = (first: string, last: string | null) =>
+  and(sql`fold_name(${users.firstName}) = fold_name(${first})`, last ? sql`fold_name(${users.lastName}) = fold_name(${last})` : isNull(users.lastName));
 /** Accounts from before 1.8 whose one name is this. */
 const isCalled = (name: string) => and(isNull(users.firstName), sql`fold_name(${users.name}) = fold_name(${name})`);
+
+/** Both names, or the one there is. */
+export const wholeOf = (who: TypedName) => (who.firstName && who.lastName ? `${who.firstName} ${who.lastName}` : who.name);
 
 /** The one player with exactly this name, or null when there is none, or more than one. */
 export function samePerson(tx: Tx, who: TypedName): number | null {
   const { first, last } = splitName(who.name);
-  const same = who.firstName && who.lastName
-    ? or(isNamed(who.firstName, who.lastName), isCalled(`${who.firstName} ${who.lastName}`))
-    : or(isCalled(who.name), last ? isNamed(first, last) : undefined);
+  const same = who.firstName
+    ? or(isNamed(who.firstName, who.lastName), isCalled(wholeOf(who)))
+    : or(isCalled(who.name), isNamed(who.name, null), last ? isNamed(first, last) : undefined);
   const found = tx.select({ id: users.id }).from(users).where(and(plays, same)).limit(2).all();
   return found.length === 1 ? found[0].id : null;
 }
 
-/** Players the typed person may already be: the same whole name, or an old account known only by that first name. */
+/** Players the typed person may already be: the same whole name, or someone known only by that first name. */
 export function maybeSamePerson(tx: Tx, who: TypedName) {
-  if (!who.firstName || !who.lastName) return [];
+  if (!who.firstName) return [];
   return tx
     .select({ id: users.id, name: users.name, username: users.username })
     .from(users)
-    .where(and(plays, or(isNamed(who.firstName, who.lastName), isCalled(who.firstName), isCalled(`${who.firstName} ${who.lastName}`))))
+    .where(and(plays, or(isNamed(who.firstName, who.lastName), isNamed(who.firstName, null), isCalled(who.firstName), isCalled(wholeOf(who)))))
     .all()
     .map((u) => ({ id: u.id, name: u.name, tag: tagOf(u.username, u.id) }));
 }
@@ -220,7 +341,7 @@ export function assertPlayer(tx: Tx, id: number) {
 export function opCreateMatch(
   tx: Tx,
   actor: Actor,
-  input: { uid?: string; player1Id: number; player2Id: number; targetScore: number | null; gameType: unknown },
+  input: { uid?: string; player1Id: number; player2Id: number; targetScore: number | null; gameType: unknown; waitingId?: string },
   now: number,
 ) {
   const target = input.targetScore;
@@ -231,7 +352,9 @@ export function opCreateMatch(
   assertPlayer(tx, input.player1Id);
   assertPlayer(tx, input.player2Id);
   if (input.player1Id === input.player2Id) throw new UserError("Pick two different players.");
-  return tx
+  const one = choicesOf(tx, input.player1Id), two = choicesOf(tx, input.player2Id);
+  const rules1 = rulesFor(one, two), rules2 = rulesFor(two, one);
+  const m = tx
     .insert(matches)
     .values({
       ...(input.uid ? { uid: input.uid } : {}),
@@ -242,9 +365,29 @@ export function opCreateMatch(
       roundStartedAt: new Date(now),
       nextGameType: first,
       createdById: actor.id,
+      player1AskPoints: rules1.points,
+      player2AskPoints: rules2.points,
+      player1AskFinal: rules1.final,
+      player2AskFinal: rules2.final,
     })
     .returning()
-    .get().id;
+    .get();
+  const ask = [
+    ...(one.askJoin ? [input.player1Id] : []),
+    ...(two.askJoin ? [input.player2Id] : []),
+  ].filter((id) => id !== actor.id);
+  if (ask.length) askPlayers(tx, m, { id: input.waitingId, kind: "join", at: now, by: actor.id, ask });
+  return m.id;
+}
+
+/** What a player wants to be asked. Someone without an account could never answer. */
+function choicesOf(tx: Tx, id: number) {
+  const u = tx
+    .select({ askJoin: users.askJoin, askFinal: users.askFinal, askPoints: users.askPoints, askMatch: users.askMatch, hash: users.passwordHash })
+    .from(users)
+    .where(eq(users.id, id))
+    .get();
+  return u?.hash ? u : NO_CHOICES;
 }
 
 /**
@@ -255,10 +398,15 @@ export function opRematch(tx: Tx, actor: Actor, matchId: number, now: number) {
   const m = loadMatch(tx, matchId);
   const pair = [m.player1Id, m.player2Id];
   const live = tx
-    .select({ id: matches.id })
+    .select()
     .from(matches)
     .where(and(eq(matches.status, "active"), inArray(matches.player1Id, pair), inArray(matches.player2Id, pair)))
-    .get();
+    .all()
+    // Not one that is over but for the final score, nor one that was turned down.
+    .find((x) => {
+      const w = parseWaiting(x.waiting);
+      return !w || (w.closedAt ? w.kind !== "join" : !isFinal(w));
+    });
   if (live) return live.id;
   const first = tx.select().from(rounds).where(eq(rounds.matchId, matchId)).orderBy(asc(rounds.roundNumber)).get();
   return opCreateMatch(
@@ -271,59 +419,78 @@ export function opRematch(tx: Tx, actor: Actor, matchId: number, now: number) {
 
 export function opLogRound(
   tx: Tx,
-  input: { matchId: number; uid?: string; winnerId: number; points: unknown; gameType: unknown; expectedRounds: number },
+  actor: Actor,
+  input: { matchId: number; uid?: string; winnerId: number; points: unknown; gameType: unknown; expectedRounds: number; waitingId?: string },
   now: number,
 ) {
   const pts = points(input.points);
   const game = gameType(input.gameType);
-  const m = loadMatch(tx, input.matchId);
-  if (m.status !== "active") throw new UserError("This match is already finished.");
-  if (m.roundsPlayed !== input.expectedRounds) {
+  const loaded = loadMatch(tx, input.matchId);
+  if (loaded.status !== "active") throw new UserError("This match is already finished.");
+  assertNothingWaiting(loaded);
+  if (loaded.roundsPlayed !== input.expectedRounds) {
     throw new UserError("Someone else just logged a round. The board has been refreshed.");
   }
-  assertPlayerOf(m, input.winnerId);
+  assertPlayerOf(loaded, input.winnerId);
 
-  const t = settlePause(toTimer(m), now);
-  const durationMs = roundElapsedMs(toTimer(m), now);
+  const m = settleClock(tx, loaded, now);
+  const round = { winnerId: input.winnerId, points: pts, gameType: game, roundPausedMs: m.roundPausedMs };
+  const score = pts + (input.winnerId === m.player1Id ? m.player1Score : m.player2Score);
+  const ends = !!m.targetScore && Math.max(score, m.player1Score, m.player2Score) >= m.targetScore;
+  const ask = mustAgree(m, worseFor(m, null, round), ends, actor.id);
+  if (ask.length) {
+    askPlayers(tx, m, { id: input.waitingId, kind: "round", at: now, by: actor.id, ask, ...round, roundUid: input.uid ?? newId(), ends });
+  } else {
+    enterRound(tx, m, { ...round, uid: input.uid, at: now });
+  }
+}
+
+/** Adds the round that ended at `at`, and finishes the match when that was the last one. */
+function enterRound(
+  tx: Tx,
+  m: Match,
+  r: { uid?: string; winnerId: number; points: number; gameType: GameType; at: number; roundPausedMs: number; ends?: boolean },
+) {
   tx.insert(rounds)
     .values({
-      ...(input.uid ? { uid: input.uid } : {}),
+      ...(r.uid ? { uid: r.uid } : {}),
       matchId: m.id,
       roundNumber: m.roundsPlayed + 1,
-      gameType: game,
-      winnerId: input.winnerId,
-      points: pts,
+      gameType: r.gameType,
+      winnerId: r.winnerId,
+      points: r.points,
       startedAt: m.roundStartedAt,
-      endedAt: new Date(now),
-      durationSeconds: Math.round(durationMs / 1000),
+      endedAt: new Date(r.at),
+      durationSeconds: Math.round(Math.max(0, r.at - m.roundStartedAt.getTime() - r.roundPausedMs) / 1000),
     })
     .run();
 
   // The end of this round is the start of the next.
   tx.update(matches)
     .set({
-      roundStartedAt: new Date(now),
-      roundPausedMs: 0,
-      pausedMs: t.pausedMs,
-      pausedAt: t.pausedAt ? new Date(t.pausedAt) : null,
+      roundStartedAt: new Date(r.at),
+      // Pauses since then, while the round waited to be approved, belong to the next one.
+      roundPausedMs: Math.max(0, m.roundPausedMs - r.roundPausedMs),
       // Every round starts as Portes; the players switch it when they play something else.
       nextGameType: "portes",
+      waiting: null,
     })
     .where(eq(matches.id, m.id))
     .run();
 
   const updated = recomputeMatch(tx, m.id)!;
   const target = updated.targetScore;
-  if (target && Math.max(updated.player1Score, updated.player2Score) >= target) {
-    complete(tx, updated, now);
-    recomputeMatch(tx, m.id);
-    recomputePair(tx, m.player1Id, m.player2Id);
+  if (r.ends || (target && Math.max(updated.player1Score, updated.player2Score) >= target)) {
+    complete(tx, updated, r.at);
+    afterEdit(tx, m.id);
   }
 }
 
 export function opSetPaused(tx: Tx, matchId: number, paused: boolean, now: number) {
   const m = loadMatch(tx, matchId);
   if (m.status !== "active") throw new UserError("This match is already finished.");
+  const w = parseWaiting(m.waiting);
+  if (w && stopsClock(w)) assertNothingWaiting(m);
   if (paused && !m.pausedAt) {
     tx.update(matches).set({ pausedAt: new Date(now) }).where(eq(matches.id, m.id)).run();
   } else if (!paused && m.pausedAt) {
@@ -337,6 +504,7 @@ export function opSetPaused(tx: Tx, matchId: number, paused: boolean, now: numbe
 
 export function opSetNextGame(tx: Tx, matchId: number, game: unknown) {
   const g = gameType(game);
+  assertNothingWaiting(loadMatch(tx, matchId));
   tx.update(matches)
     .set({ nextGameType: g })
     .where(and(eq(matches.id, matchId), eq(matches.status, "active")))
@@ -347,32 +515,49 @@ export function opSetNextGame(tx: Tx, matchId: number, game: unknown) {
  * Ends the match now. A level score is a draw. A match with no rounds is
  * simply discarded, since there is nothing to keep. Returns true if discarded.
  */
-export function opFinishMatch(tx: Tx, matchId: number, now: number) {
+export function opFinishMatch(tx: Tx, actor: Actor, matchId: number, now: number, waitingId?: string) {
   const m = loadMatch(tx, matchId);
   if (m.status !== "active") throw new UserError("This match is already finished.");
+  assertNothingWaiting(m);
   if (m.roundsPlayed === 0) {
     tx.delete(matches).where(eq(matches.id, m.id)).run();
     return true;
   }
+  const ask = mustAgree(m, [], true, actor.id);
+  if (ask.length) {
+    askPlayers(tx, settleClock(tx, m, now), { id: waitingId, kind: "finish", at: now, by: actor.id, ask });
+    return false;
+  }
   complete(tx, m, now);
-  recomputeMatch(tx, m.id);
-  recomputePair(tx, m.player1Id, m.player2Id);
+  afterEdit(tx, m.id);
   return false;
 }
 
 /** Undo for a mis-tap: removes the latest round, re-opening a match it just finished. */
-export function opUndoLastRound(tx: Tx, actor: Actor, matchId: number, expectedRounds: number, now: number) {
-  let m = loadMatch(tx, matchId);
+export function opUndoLastRound(tx: Tx, actor: Actor, matchId: number, expectedRounds: number, now: number, waitingId?: string) {
+  const m = loadMatch(tx, matchId);
+  assertNothingWaiting(m);
   if (m.roundsPlayed !== expectedRounds || m.roundsPlayed === 0) {
     throw new UserError("The rounds changed in the meantime. The board has been refreshed.");
   }
   if (m.status === "completed") {
     const recent = m.endedAt && now - m.endedAt.getTime() < UNDO_WINDOW_MS;
     if (!recent && !isAdmin(actor)) throw new UserError("Too late to undo; ask an admin.");
-    m = reopen(tx, m, now);
   }
   const last = tx.select().from(rounds).where(eq(rounds.matchId, m.id)).orderBy(desc(rounds.roundNumber)).get()!;
-  removeRound(tx, last, m);
+  askOrTakeBack(tx, actor, m, last, now, waitingId);
+}
+
+/** Removes a round, unless the player who loses its points wants to be asked first. */
+function askOrTakeBack(tx: Tx, actor: Actor, m: Match, r: Round, now: number, waitingId?: string) {
+  const ask = mustAgree(m, worseFor(m, r, null), false, actor.id);
+  if (ask.length) askPlayers(tx, m, { id: waitingId, kind: "undo", at: now, by: actor.id, ask, roundUid: r.uid! });
+  else takeBack(tx, m, r, now);
+}
+
+function takeBack(tx: Tx, m: Match, r: Round, now: number) {
+  removeRound(tx, r, m.status === "completed" ? reopen(tx, m, now) : m);
+  setWaiting(tx, m, null);
   afterEdit(tx, m.id);
 }
 
@@ -380,6 +565,7 @@ export function opUndoLastRound(tx: Tx, actor: Actor, matchId: number, expectedR
 export function opResumeMatch(tx: Tx, actor: Actor, matchId: number, now: number) {
   const m = loadMatch(tx, matchId);
   if (m.status !== "completed") throw new UserError("This match is still going.");
+  assertNothingWaiting(m);
   const recent = m.endedAt && now - m.endedAt.getTime() < UNDO_WINDOW_MS;
   if (!recent && !isAdmin(actor)) throw new UserError("Too late to resume; ask an admin.");
   reopen(tx, m, now);
@@ -392,6 +578,7 @@ export function opExtendMatch(tx: Tx, actor: Actor, matchId: number, newTarget: 
   if (m.status !== "completed" || !m.targetScore) {
     throw new UserError("Only a finished match with a target can be extended.");
   }
+  assertNothingWaiting(m);
   const recent = m.endedAt && now - m.endedAt.getTime() < EXTEND_WINDOW_MS;
   if (!recent && !isAdmin(actor)) throw new UserError("Too late to extend this match; start a new one.");
   const leading = Math.max(m.player1Score, m.player2Score);
@@ -409,38 +596,49 @@ export function opExtendMatch(tx: Tx, actor: Actor, matchId: number, newTarget: 
 export function opUpdateRound(
   tx: Tx,
   actor: Actor,
-  input: { roundId: number; winnerId: number; points: unknown; gameType: unknown; durationSeconds?: number | null },
+  input: { roundId: number; winnerId: number; points: unknown; gameType: unknown; durationSeconds?: number | null; waitingId?: string },
+  now: number,
 ) {
   const pts = points(input.points);
   const game = gameType(input.gameType);
   const r = loadRound(tx, input.roundId);
   const m = loadMatch(tx, r.matchId);
   assertCanEdit(actor, m);
+  assertNothingWaiting(m);
   assertPlayerOf(m, input.winnerId);
   const editDuration = isAdmin(actor) && input.durationSeconds != null;
   if (editDuration && (!Number.isInteger(input.durationSeconds) || input.durationSeconds! < 0)) {
     throw new UserError("Check the round duration.");
   }
-  tx.update(rounds)
-    .set({
-      winnerId: input.winnerId,
-      points: pts,
-      gameType: game,
-      ...(editDuration ? { durationSeconds: input.durationSeconds! } : {}),
-    })
-    .where(eq(rounds.id, r.id))
-    .run();
-  afterEdit(tx, m.id);
+  const next = { winnerId: input.winnerId, points: pts, gameType: game, durationSeconds: editDuration ? input.durationSeconds : null };
+  // A finished match is an admin's correction, which nobody is asked about.
+  const ask = m.status === "active" ? mustAgree(m, worseFor(m, r, next), false, actor.id) : [];
+  if (ask.length) askPlayers(tx, m, { id: input.waitingId, kind: "edit", at: now, by: actor.id, ask, roundUid: r.uid!, ...next });
+  else changeRound(tx, r, next);
   return m.id;
 }
 
+function changeRound(tx: Tx, r: Round, next: { winnerId: number; points: number; gameType: GameType; durationSeconds?: number | null }) {
+  const { durationSeconds, ...rest } = next;
+  tx.update(rounds)
+    .set({ ...rest, ...(durationSeconds != null ? { durationSeconds } : {}) })
+    .where(eq(rounds.id, r.id))
+    .run();
+  afterEdit(tx, r.matchId);
+}
+
 /** Deletes a round. Returns the match id. */
-export function opDeleteRound(tx: Tx, actor: Actor, roundId: number) {
+export function opDeleteRound(tx: Tx, actor: Actor, roundId: number, now: number, waitingId?: string) {
   const r = loadRound(tx, roundId);
   const m = loadMatch(tx, r.matchId);
   assertCanEdit(actor, m);
-  removeRound(tx, r, m);
-  afterEdit(tx, m.id);
+  assertNothingWaiting(m);
+  if (m.status === "active") {
+    askOrTakeBack(tx, actor, m, r, now, waitingId);
+  } else {
+    removeRound(tx, r, m);
+    afterEdit(tx, m.id);
+  }
   return m.id;
 }
 
@@ -463,6 +661,7 @@ export function opAddRound(
   const pts = points(input.points);
   const game = gameType(input.gameType);
   const m = loadMatch(tx, input.matchId);
+  assertNothingWaiting(m);
   assertPlayerOf(m, input.winnerId);
   if (!Number.isInteger(input.durationSeconds) || input.durationSeconds < 0) {
     throw new UserError("Check the round duration.");
@@ -529,6 +728,7 @@ export function opUpdateMatch(
     throw new UserError("Start time is not a valid date.");
   }
   const m = loadMatch(tx, input.matchId);
+  assertNothingWaiting(m);
   const completed = m.status === "completed";
   if (completed && !input.endedAt) throw new UserError("A finished match needs an end time.");
   tx.update(matches)
@@ -552,6 +752,7 @@ export function opDeleteMatch(tx: Tx, matchId: number) {
 export function opReopenMatch(tx: Tx, matchId: number, now: number) {
   const m = loadMatch(tx, matchId);
   if (m.status !== "completed") throw new UserError("Match is not finished.");
+  assertNothingWaiting(m);
   reopen(tx, m, now);
   tx.update(matches)
     .set({ roundStartedAt: new Date(now), roundPausedMs: 0 })

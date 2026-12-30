@@ -4,6 +4,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.BasicText
+import app.tavliscore.domain.mayHaveQuestions
 import app.tavliscore.domain.t
 import app.tavliscore.domain.I18n
 import androidx.compose.ui.platform.LocalConfiguration
@@ -57,6 +58,7 @@ import app.tavliscore.data.Repository
 import app.tavliscore.data.SyncStatus
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 @Composable
 fun TavliRoot(repo: Repository) {
@@ -135,7 +137,11 @@ private fun MainShell(repo: Repository) {
             while (true) {
                 repo.expireStale()
                 if (settings.mode == Mode.server) repo.sync()
-                delay(15_000)
+                // With approvals in play, someone may be waiting for an answer: hear about it at once.
+                if (mayHaveQuestions(repo.data.value, repo.settings.value.server?.me?.takeIf { settings.mode == Mode.server })) {
+                    val wait = withTimeoutOrNull(15_000) { repo.followServer() } ?: 0
+                    delay(wait.coerceIn(1_000, 15_000))
+                } else delay(15_000)
             }
         }
     }
@@ -159,6 +165,7 @@ private fun MainShell(repo: Repository) {
         // Without a connection it is said again next time.
         scope.launch { runCatching { repo.usernameSeen() } }
     }
+    if (settings.mode == Mode.server) ApprovalDialog(repo) { nav.navigate(it) { popUpTo("home"); launchSingleTop = true } }
     // Players from before 1.8 whose first and last name an admin still has to fill in.
     val data by repo.data.collectAsStateWithLifecycle()
     val toName = isAdmin && data.players.values.any { it.needsNames }
@@ -317,12 +324,14 @@ fun Page(content: @Composable ColumnScope.() -> Unit) {
 
 @Composable
 fun PageTitle(title: String, subtitle: String? = null, action: (@Composable () -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    // Against the top, so the icons stay in the same place on every tab, however long the text under the title is.
+    val align = if (subtitle != null) Alignment.Top else Alignment.CenterVertically
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp), verticalAlignment = align) {
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = T.ink)
             if (subtitle != null) Muted(subtitle, size = 13)
         }
         action?.invoke()
-        LocalTitleActions.current?.invoke()
+        Row(verticalAlignment = Alignment.CenterVertically) { LocalTitleActions.current?.invoke() }
     }
 }

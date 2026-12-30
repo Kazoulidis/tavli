@@ -29,7 +29,7 @@ data class Player(
     /** Bumped on every photo change; null means no photo. */
     val avatarVersion: Int? = null,
     val firstName: String? = null,
-    /** From a server only when its owner made it public (or it is you); offline always, when there is one. */
+    /** From a server only when its owner made it public (or it is you); offline always, when there is one. See [firstOnly]. */
     val lastName: String? = null,
     // From a server only; offline there are no accounts.
     val username: String? = null,
@@ -39,15 +39,22 @@ data class Player(
     val mayInvite: Boolean = false,
     /** That, and nobody said they do not need one: the red mark. */
     val needsAccount: Boolean = false,
-    /** Admins only: from before 1.8, first and last name still to be filled in. */
+    /** Admins only: a first or last name still to be filled in. */
     val needsNames: Boolean = false,
     // Only for yourself.
     val lastNamePublic: Boolean = false,
     /** Your username changed and you have not been told yet. */
     val usernameNotice: Boolean = false,
+    // What this person wants to be asked in their matches (domain/Approvals.kt); never offline.
+    val askJoin: Boolean = false,
+    val askFinal: Boolean = false,
+    val askPoints: Boolean = false,
+    val askMatch: Boolean = false,
 ) {
     /** "antonis#00001", or null offline. */
     val tag: String? get() = number?.let { app.tavliscore.domain.Names.tag(username, it) }
+    /** They have no last name, rather than a private one. */
+    val firstOnly: Boolean get() = firstName != null && lastName == null && name == firstName
     val wholeName: String get() = if (firstName != null && lastName != null) "$firstName $lastName" else name
 }
 
@@ -79,6 +86,13 @@ data class Match(
     val nextGameType: GameType = GameType.portes,
     val createdByUid: String? = null,
     val createdAt: Long = startedAt,
+    // What each player has to agree to, fixed when the match starts.
+    val player1AskPoints: Boolean = false,
+    val player2AskPoints: Boolean = false,
+    val player1AskFinal: Boolean = false,
+    val player2AskFinal: Boolean = false,
+    /** Something a player has to approve first, or the answer its scorer has yet to read. */
+    val waiting: app.tavliscore.domain.Waiting? = null,
 )
 
 @Serializable

@@ -63,8 +63,12 @@ export function ResultPill({ result, className = "w-6" }: { result: Result; clas
   );
 }
 
-export function StatusBadge({ status, paused }: { status: "active" | "completed"; paused?: boolean }) {
+/** `waiting`: someone still has to approve something (src/lib/approvals.ts). */
+export function StatusBadge({ status, paused, waiting }: { status: "active" | "completed"; paused?: boolean; waiting?: boolean }) {
   const t = useT();
+  if (waiting) {
+    return <span className="rounded-full bg-wood-soft px-2 py-0.5 text-xs font-semibold text-wood">{t("Waiting")}</span>;
+  }
   if (status === "completed") {
     return <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs font-semibold text-muted">{t("Finished")}</span>;
   }

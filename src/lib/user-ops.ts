@@ -1,5 +1,5 @@
 import "server-only";
-import { and, count, eq, ne, or, sql } from "drizzle-orm";
+import { and, count, eq, isNotNull, isNull, ne, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import bcrypt from "bcryptjs";
 import { getDb, schema } from "@/db";
@@ -9,7 +9,10 @@ import { UserError } from "@/lib/action-result";
 import { describeUser, matchesTouching, recordAdminChange } from "@/lib/admin-history";
 import { byName } from "@/lib/stats";
 import type { Tx } from "./match-ops";
+import { foldName } from "./names";
+import { parseWaiting, type ApprovalChoices } from "./approvals";
 import { cleanNames } from "./clean-names";
+import { lastNameRequired } from "./settings";
 
 export { cleanNames };
 
@@ -21,15 +24,18 @@ export { cleanNames };
 
 const { users, matches, rounds, avatars, syncAliases } = schema;
 
-/** Someone's whole name, for admins and the person themselves; the display name while the two names are missing. */
+/** Someone's whole name, for admins and the person themselves; the display name while there are no two names. */
 export const fullName = (u: Pick<User, "name" | "firstName" | "lastName">) =>
   u.firstName && u.lastName ? `${u.firstName} ${u.lastName}` : u.name;
 
-/** From before 1.8, and still waiting for an admin to fill in a first and last name. */
-export const needsNames = (u: Pick<User, "firstName" | "lastName">) => !u.firstName || !u.lastName;
+/**
+ * Waiting for an admin to fill in a name: accounts from before 1.8, and people who left their last name out
+ * while that was allowed, once it is required again. Pass `needLast` when asking about many people.
+ */
+export const needsNames = (u: Pick<User, "firstName" | "lastName">, needLast = lastNameRequired()) => !u.firstName || (needLast && !u.lastName);
 
 export const countNeedingNames = () =>
-  getDb().select({ n: count() }).from(users).where(sql`${users.firstName} is null or ${users.lastName} is null`).get()!.n;
+  getDb().select({ n: count() }).from(users).where(lastNameRequired() ? or(isNull(users.firstName), isNull(users.lastName)) : isNull(users.firstName)).get()!.n;
 
 export type UserInput = {
   firstName: string;
@@ -60,6 +66,7 @@ export function listPeople() {
   for (const m of db.select({ a: matches.player1Id, b: matches.player2Id }).from(matches).all()) {
     for (const id of [m.a, m.b]) played.set(id, (played.get(id) ?? 0) + 1);
   }
+  const needLast = lastNameRequired();
   return list.map(({ u, inviter: by }) => ({
     id: u.id,
     uid: u.uid,
@@ -70,7 +77,7 @@ export function listPeople() {
     username: u.username,
     role: u.role,
     hasPassword: !!u.passwordHash,
-    needsNames: needsNames(u),
+    needsNames: needsNames(u, needLast),
     needsAccount: !u.passwordHash && u.role === "player" && !u.noAccount,
     matches: played.get(u.id) ?? 0,
     invitedBy: by ? fullName(by) : null,
@@ -124,6 +131,11 @@ export async function updateUser(viewerId: number, id: number, input: UserInput)
 export function updateOwnNames(id: number, input: { firstName: string; lastName: string; lastNamePublic: boolean }) {
   const names = cleanNames(input.firstName, input.lastName);
   getDb().update(users).set({ ...names, lastNamePublic: input.lastNamePublic, usernameNotice: false }).where(eq(users.id, id)).run();
+}
+
+/** What someone wants to be asked in their matches. It counts for matches that start from now on. */
+export function updateOwnApprovals(id: number, c: ApprovalChoices) {
+  getDb().update(users).set({ askJoin: c.askJoin, askFinal: c.askFinal, askPoints: c.askPoints, askMatch: c.askMatch }).where(eq(users.id, id)).run();
 }
 
 /** People whose row changes when this person is removed: those they added or invited. */
@@ -194,6 +206,12 @@ export function mergePlayers(viewerId: number, fromId: number, intoId: number) {
     tx.update(matches).set({ winnerId: intoId }).where(eq(matches.winnerId, fromId)).run();
     tx.update(matches).set({ createdById: intoId }).where(eq(matches.createdById, fromId)).run();
     tx.update(rounds).set({ winnerId: intoId }).where(eq(rounds.winnerId, fromId)).run();
+    for (const m of tx.select({ id: matches.id, waiting: matches.waiting }).from(matches).where(isNotNull(matches.waiting)).all()) {
+      const w = parseWaiting(m.waiting)!;
+      const swap = <T,>(v: T) => (v === (fromId as unknown) ? (intoId as T) : v);
+      const moved = JSON.stringify({ ...w, by: swap(w.by), ask: w.ask.map(swap), winnerId: swap(w.winnerId), refusedBy: swap(w.refusedBy) });
+      if (moved !== m.waiting) tx.update(matches).set({ waiting: moved }).where(eq(matches.id, m.id)).run();
+    }
 
     tx.update(users).set({ addedById: intoId }).where(and(eq(users.addedById, fromId), ne(users.id, intoId))).run();
     tx.update(users).set({ invitedById: intoId }).where(and(eq(users.invitedById, fromId), ne(users.id, intoId))).run();
@@ -212,7 +230,10 @@ export function mergePlayers(viewerId: number, fromId: number, intoId: number) {
     }
 
     const takeLogin = !into.passwordHash && !!from.passwordHash;
-    const takeNames = needsNames(into) && !needsNames(from);
+    // Names the kept person does not have: all of them, or the last one of the same first name.
+    const takeNames = into.firstName
+      ? !into.lastName && !!from.lastName && foldName(into.firstName) === foldName(from.firstName ?? "")
+      : !!from.firstName;
     const username = takeNames ? from.username : (into.username ?? from.username);
     tx.update(users)
       .set({
@@ -222,6 +243,10 @@ export function mergePlayers(viewerId: number, fromId: number, intoId: number) {
         ...(takeLogin
           ? {
               passwordHash: from.passwordHash,
+              askJoin: from.askJoin,
+              askFinal: from.askFinal,
+              askPoints: from.askPoints,
+              askMatch: from.askMatch,
               joinedAt: from.joinedAt,
               invitedById: from.invitedById === intoId ? null : from.invitedById,
               // The number is now the kept person's.

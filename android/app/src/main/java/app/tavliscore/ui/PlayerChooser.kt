@@ -40,7 +40,7 @@ import app.tavliscore.model.Player
 fun tellApart(p: Player, all: Collection<Player>): String? =
     p.tag ?: p.wholeName.takeIf { it != p.name && all.any { o -> o.uid != p.uid && o.name == p.name } }
 
-/** One side of a match being set up: a player who is here, or a new one with both names. */
+/** One side of a match being set up: a player who is here, or a new one, typed in. */
 @Stable
 class PlayerPick(initial: String? = null) {
     var uid by mutableStateOf(initial)
@@ -59,7 +59,7 @@ class PlayerPick(initial: String? = null) {
     /** Throws what is missing; a null message when the question about [asking] says it all. */
     fun check(repo: Repository) {
         if (!isNew) { if (uid == null) throw PickProblem(t("Pick both players.")); return }
-        val who = try { Names.clean(first, last) } catch (e: DomainException) { throw PickProblem(e.message) }
+        val who = try { Names.clean(first, last, repo.lastNameRequired) } catch (e: DomainException) { throw PickProblem(e.message) }
         if (someoneNew) return
         asking = Ops.maybeSame(repo.data.value, who)
         if (asking.isNotEmpty()) throw PickProblem(null)
@@ -68,7 +68,7 @@ class PlayerPick(initial: String? = null) {
     /** The player to use, added now if new. Call [check] on both sides first. */
     fun resolve(repo: Repository): String {
         uid?.let { return it }
-        val who = Names.clean(first, last)
+        val who = Names.clean(first, last, repo.lastNameRequired)
         val made = repo.newId()
         repo.run(CreatePlayer(repo.newId(), made, who.whole, who.first, who.last, someoneNew))?.let { throw PickProblem(it) }
         choose(made)
@@ -81,7 +81,7 @@ class PickProblem(message: String?) : Exception(message)
 /** Both players of a match, new ones added only once every question about either side is settled. */
 fun resolveBoth(repo: Repository, p1: PlayerPick, p2: PlayerPick): Pair<String, String> {
     p1.check(repo); p2.check(repo)
-    if (p1.isNew && p2.isNew && Names.clean(p1.first, p1.last).whole.let { Names.same(it, Names.clean(p2.first, p2.last).whole) }) {
+    if (p1.isNew && p2.isNew && listOf(p1, p2).map { Names.clean(it.first, it.last, needLast = false).whole }.let { (a, b) -> Names.same(a, b) }) {
         throw PickProblem(t("Pick two different players."))
     }
     return p1.resolve(repo) to p2.resolve(repo)

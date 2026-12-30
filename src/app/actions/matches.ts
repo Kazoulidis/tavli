@@ -15,6 +15,8 @@ import {
   maybeSamePerson,
   opAddPastMatch,
   opAddRound,
+  opAnswerWaiting,
+  opCancelWaiting,
   opCreateMatch,
   opDeleteMatch,
   opDeleteRound,
@@ -30,6 +32,7 @@ import {
   opUpdateMatch,
   opUpdateRound,
   typedName,
+  wholeOf,
   type Tx,
 } from "@/lib/match-ops";
 
@@ -65,7 +68,7 @@ function readPick(tx: Tx, side: 1 | 2, picked: PickedPlayer) {
 function resolvePlayers(tx: Tx, player1: PickedPlayer, player2: PickedPlayer, viewerId: number) {
   const a = readPick(tx, 1, player1);
   const b = readPick(tx, 2, player2);
-  if (typeof a === "object" && typeof b === "object" && foldName(`${a.firstName} ${a.lastName}`) === foldName(`${b.firstName} ${b.lastName}`)) {
+  if (typeof a === "object" && typeof b === "object" && foldName(wholeOf(a)) === foldName(wholeOf(b))) {
     throw new UserError("Pick two different players.");
   }
   const add = (who: typeof a) => (typeof who === "object" ? insertPlayer(tx, who, viewerId) : who);
@@ -133,8 +136,8 @@ export async function logRound(input: {
   expectedRounds: number;
 }): Promise<ActionResult> {
   const result = await attempt(async () => {
-    await requireAction("player");
-    getDb().transaction((tx) => opLogRound(tx, input, Date.now()));
+    const viewer = await requireAction("player");
+    getDb().transaction((tx) => opLogRound(tx, viewer, input, Date.now()));
   });
   refresh(input.matchId);
   return result;
@@ -161,8 +164,8 @@ export async function setNextGame(matchId: number, game: string): Promise<Action
 export async function finishMatch(matchId: number): Promise<ActionResult> {
   let discarded = false;
   const result = await attempt(async () => {
-    await requireAction("player");
-    discarded = getDb().transaction((tx) => opFinishMatch(tx, matchId, Date.now()));
+    const viewer = await requireAction("player");
+    discarded = getDb().transaction((tx) => opFinishMatch(tx, viewer, matchId, Date.now()));
   });
   if (result.error) return result;
   refresh(matchId);
@@ -197,6 +200,29 @@ export async function extendMatch(matchId: number, newTarget: number): Promise<A
   return result;
 }
 
+// ---------------------------------------------------------------- approvals
+
+/** The answer to a question a match waits on. `asAdmin`: an admin settles it instead of the players. */
+export async function answerWaiting(input: { matchId: number; waitingId: string; approve: boolean; asAdmin?: boolean }): Promise<ActionResult> {
+  const result = await attempt(async () => {
+    const viewer = await requireAction("player");
+    getDb().transaction((tx) => opAnswerWaiting(tx, viewer, input, Date.now()));
+  });
+  refresh(input.matchId);
+  return result;
+}
+
+/** Whoever asked takes the question back, or has read that the answer was no. */
+export async function cancelWaiting(matchId: number, waitingId: string): Promise<ActionResult & { removed?: boolean }> {
+  let removed = false;
+  const result = await attempt(async () => {
+    const viewer = await requireAction("player");
+    removed = getDb().transaction((tx) => opCancelWaiting(tx, viewer, matchId, waitingId, Date.now()));
+  });
+  refresh(matchId);
+  return { ...result, removed };
+}
+
 // ---------------------------------------------------------------- round corrections
 
 export async function updateRound(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
@@ -217,7 +243,7 @@ export async function updateRound(_prev: ActionResult | null, formData: FormData
           points: formData.get("points"),
           gameType: formData.get("gameType"),
           durationSeconds: hasDuration ? minutes * 60 + seconds : null,
-        }),
+        }, Date.now()),
       ),
     );
   });
@@ -229,7 +255,7 @@ export async function deleteRound(roundId: number): Promise<ActionResult> {
   let matchId = 0;
   const result = await attempt(async () => {
     const viewer = await requireAction("player");
-    matchId = getDb().transaction((tx) => auditRound(tx, viewer, roundId, "Deleted round", () => opDeleteRound(tx, viewer, roundId)));
+    matchId = getDb().transaction((tx) => auditRound(tx, viewer, roundId, "Deleted round", () => opDeleteRound(tx, viewer, roundId, Date.now())));
   });
   refresh(matchId);
   return result;

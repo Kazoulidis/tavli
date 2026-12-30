@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, count, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, not, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { getDb, schema } from "@/db";
 import { GAME_TYPES, type GameType, type Match, type Round } from "@/db/schema";
@@ -176,7 +176,7 @@ const statsSince = keepUntilChange((since: number | null): Map<number, PlayerSta
   const active = db
     .select({ p1: matches.player1Id, p2: matches.player2Id })
     .from(matches)
-    .where(eq(matches.status, "active"))
+    .where(and(eq(matches.status, "active"), not(notStarted)))
     .all();
   const doneIds = new Set(done.map((m) => m.id));
   const roundList = db.select().from(rounds).all().filter((r) => doneIds.has(r.matchId));
@@ -341,10 +341,20 @@ const matchColumns = {
   player2Avatar: p2.avatarVersion,
 };
 
-type MatchFilter = { playerId?: number; pair?: readonly [number, number]; status?: "active" | "completed" };
+type MatchFilter = {
+  playerId?: number;
+  pair?: readonly [number, number];
+  status?: "active" | "completed";
+  /** Only matches that have not started, as someone still has to agree to join; every other list leaves them out. */
+  joining?: boolean;
+};
 
-const matchFilter = ({ playerId, pair, status }: MatchFilter) =>
+/** Asked for, but not agreed to by everyone yet: it has not started, so it is not in the lists. */
+const notStarted = sql`coalesce(json_extract(${matches.waiting}, '$.kind'), '') = 'join'`;
+
+const matchFilter = ({ playerId, pair, status, joining }: MatchFilter) =>
   and(
+    joining ? notStarted : not(notStarted),
     status ? eq(matches.status, status) : undefined,
     playerId ? or(eq(matches.player1Id, playerId), eq(matches.player2Id, playerId)) : undefined,
     pair

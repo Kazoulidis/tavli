@@ -52,9 +52,22 @@ private fun rememberAlertsEditor(repo: Repository, onRefused: () -> Unit = {}): 
     }
 }
 
+/** Asks Android to let the app show notifications and run in the background, for questions about matches. */
+@Composable
+fun rememberNotificationRequest(repo: Repository): () -> Unit {
+    val context = LocalContext.current
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) { repo.refreshAlerts(); askToRunInBackground(context, repo) }
+    }
+    return {
+        if (Build.VERSION.SDK_INT >= 33 && !canNotify(context)) ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+        else askToRunInBackground(context, repo)
+    }
+}
+
 /** Checked again whenever the user comes back, as the answer changes in the phone's own settings. */
 @Composable
-private fun rememberOnResume(check: (Context) -> Boolean): Boolean {
+fun rememberOnResume(check: (Context) -> Boolean): Boolean {
     val context = LocalContext.current
     var value by remember { mutableStateOf(check(context)) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { value = check(context) }
@@ -85,7 +98,7 @@ fun AlertBell(repo: Repository, on: Boolean, everyMatch: Boolean, open: (String)
 
 /** Notifications are on in the app, but Android blocks them. */
 @Composable
-private fun NotAllowed() {
+fun NotAllowed() {
     val context = LocalContext.current
     Spacer(Modifier.height(8.dp))
     ErrorText(t("The phone is not letting the app show notifications."))
@@ -96,9 +109,12 @@ private fun NotAllowed() {
 
 /** Without unrestricted battery use, the app only looks for matches now and then while it is closed. */
 @Composable
-private fun RunInBackground(repo: Repository) {
+fun RunInBackground(
+    repo: Repository,
+    why: String = t("To tell you about a match as soon as it starts, the app needs unrestricted battery use. Without it, the news can be 15 minutes late or more."),
+) {
     val context = LocalContext.current
-    Muted(t("To tell you about a match as soon as it starts, the app needs unrestricted battery use. Without it, the news can be 15 minutes late or more."), Modifier.padding(top = 6.dp), size = 13)
+    Muted(why, Modifier.padding(top = 6.dp), size = 13)
     SecondaryButton(t("Allow"), Modifier.fillMaxWidth().padding(top = 6.dp)) { askToRunInBackground(context, repo) }
 }
 

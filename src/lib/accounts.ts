@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, isNotNull, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import { getDb, schema } from "@/db";
 import type { User } from "@/db/schema";
@@ -7,7 +7,7 @@ import { UserError } from "./action-result";
 import { INVITE_DEAD, readLink, RESET_DEAD, spendLink } from "./links";
 import { parseTag, tidyName } from "./names";
 import { joinLimit, loginAttempt, loginSucceeded } from "./rate-limit";
-import { registrationOpen } from "./settings";
+import { lastNameRequired, registrationOpen } from "./settings";
 import { needsSetup } from "./setup";
 import { cleanNames } from "./user-ops";
 
@@ -30,7 +30,7 @@ export function checkPassword(password: string, confirm: string) {
 // ---------------------------------------------------------------- signing in
 
 export type Credentials = {
-  /** The usual way: both names. */
+  /** The usual way: both names, or the first one for someone without a last name. */
   firstName?: string;
   lastName?: string;
   /** Or a username, with or without the number: "antonis", "antonis#00001". */
@@ -55,8 +55,9 @@ function candidates(c: Credentials) {
     who = eq(users.username, tag.username);
   } else {
     const first = tidyName(c.firstName), last = tidyName(c.lastName);
-    if (!first || !last) return [];
-    who = and(sql`fold_name(${users.firstName}) = fold_name(${first})`, sql`fold_name(${users.lastName}) = fold_name(${last})`);
+    if (!first) return [];
+    // Someone without a last name leaves it empty; that never finds people who have one.
+    who = and(sql`fold_name(${users.firstName}) = fold_name(${first})`, last ? sql`fold_name(${users.lastName}) = fold_name(${last})` : isNull(users.lastName));
   }
   return db.select().from(users).where(and(isNotNull(users.passwordHash), who, number === null ? undefined : eq(users.id, number))).all();
 }
@@ -89,6 +90,11 @@ export async function signIn(c: Credentials, address: string): Promise<SignIn> {
   }
   return { error: c.username === undefined ? "Wrong name or password." : "Wrong username or password." };
 }
+
+/** Must the sign-in form have a last name? Not while someone with an account has none. */
+export const signInNeedsLastName = () =>
+  lastNameRequired() &&
+  !getDb().select({ id: users.id }).from(users).where(and(isNotNull(users.passwordHash), isNotNull(users.firstName), isNull(users.lastName))).get();
 
 /** Does anyone still sign in with a username from before 1.8, because their names are not filled in yet? */
 export const someNeedUsername = () =>

@@ -3,14 +3,14 @@ import { register, REGISTRATION_CLOSED } from "@/lib/accounts";
 import { UserError } from "@/lib/action-result";
 import { INVITE_DEAD, readLink, signTicket } from "@/lib/links";
 import { clientAddress } from "@/lib/rate-limit";
-import { registrationOpen } from "@/lib/settings";
+import { lastNameRequired, registrationOpen } from "@/lib/settings";
 import { needsSetup } from "@/lib/setup";
 
 const text = (v: unknown) => (typeof v === "string" ? v : "");
 
 /**
  * Registering from the Android app, as /join does on the website.
- *  - { action: "look", token? }: may this person register, and as whom? The ticket lets them finish the form
+ *  - { action: "look", token? }: may this person register, as whom, and with a last name? The ticket lets them finish the form
  *    even when the link runs out meanwhile.
  *  - { action: "join", firstName, lastName, password, confirm, token?, ticket? }: makes the account and signs in.
  */
@@ -23,7 +23,7 @@ export async function POST(req: Request) {
   }
   if (b.action === "look") {
     if (needsSetup()) return json({ error: "This server is not set up yet." }, 400);
-    if (!b.token) return registrationOpen() ? json({ ok: true, role: "player" }) : json({ error: REGISTRATION_CLOSED, closed: true }, 403);
+    if (!b.token) return registrationOpen() ? json({ ok: true, role: "player", lastNameRequired: lastNameRequired() }) : json({ error: REGISTRATION_CLOSED, closed: true }, 403);
     const invite = await readLink("invite", text(b.token));
     if (!invite) return json({ error: INVITE_DEAD }, 410);
     return json({
@@ -32,6 +32,7 @@ export async function POST(req: Request) {
       firstName: invite.person?.firstName ?? null,
       lastName: invite.person?.lastName ?? null,
       forPlayer: !!invite.person,
+      lastNameRequired: lastNameRequired(),
       ticket: await signTicket(invite),
     });
   }

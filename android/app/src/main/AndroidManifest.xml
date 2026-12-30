@@ -43,6 +43,7 @@
 
         <service android:name=".live.LiveWatchService" android:exported="false" />
         <receiver android:name=".live.DismissReceiver" android:exported="false" />
+        <receiver android:name=".live.AnswerReceiver" android:exported="false" />
         <receiver android:name=".live.RestartReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

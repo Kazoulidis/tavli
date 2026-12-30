@@ -1,12 +1,13 @@
 "use client";
 
 import { useActionState, useState, useSyncExternalStore, useTransition } from "react";
-import { setTheme, updateNames, updatePassword } from "@/app/actions/users";
+import { setTheme, updateApprovals, updateNames, updatePassword } from "@/app/actions/users";
 import type { ActionResult } from "@/lib/action-result";
 import { playDice, setSoundEnabled, soundEnabled, subscribeSound } from "@/lib/sounds";
 import { useT } from "@/components/i18n";
 import { NameFields } from "@/components/new-login-form";
 import { usernameFrom } from "@/lib/names";
+import type { ApprovalChoices } from "@/lib/approvals";
 
 function Result({ state, ok }: { state: ActionResult | null; ok: string }) {
   const t = useT();
@@ -18,7 +19,7 @@ function Result({ state, ok }: { state: ActionResult | null; ok: string }) {
   );
 }
 
-export function NameForm({ first, last, lastPublic, tag, username }: { first: string; last: string; lastPublic: boolean; tag: string; username: string }) {
+export function NameForm({ first, last, lastRequired, lastPublic, tag, username }: { first: string; last: string; lastRequired: boolean; lastPublic: boolean; tag: string; username: string }) {
   const t = useT();
   const [state, action, pending] = useActionState<ActionResult | null, FormData>(updateNames, null);
   const [typed, setTyped] = useState(first);
@@ -28,7 +29,7 @@ export function NameForm({ first, last, lastPublic, tag, username }: { first: st
       const el = e.target as unknown as HTMLInputElement;
       if (el.name === "firstName") setTyped(el.value);
     }}>
-      <NameFields first={first} last={last} />
+      <NameFields first={first} last={last} lastRequired={lastRequired} />
       <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-line p-3 text-sm">
         <input type="checkbox" name="lastNamePublic" defaultChecked={lastPublic} className="mt-0.5 h-5 w-5 accent-felt" />
         <span>
@@ -43,6 +44,41 @@ export function NameForm({ first, last, lastPublic, tag, username }: { first: st
       <Result state={state} ok={t("Saved.")} />
       <button className="btn-primary" disabled={pending}>{pending ? t("Saving…") : t("Save")}</button>
     </form>
+  );
+}
+
+/** Each choice is saved as soon as it is ticked. */
+export function ApprovalsForm({ choices }: { choices: ApprovalChoices }) {
+  const t = useT();
+  const [value, setValue] = useState(choices);
+  const [state, setState] = useState<ActionResult | null>(null);
+  const [pending, start] = useTransition();
+  const set = (key: keyof ApprovalChoices, on: boolean) => {
+    const next = { ...value, [key]: on };
+    setValue(next);
+    start(async () => {
+      const res = await updateApprovals(next);
+      setState(res);
+      if (res.error) setValue(value);
+    });
+  };
+  const choice = (key: keyof ApprovalChoices, label: string, note: string) => (
+    <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-line p-3 text-sm">
+      <input type="checkbox" checked={value[key]} disabled={pending} onChange={(e) => set(key, e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-felt" />
+      <span>
+        <span className="block font-semibold">{label}</span>
+        <span className="text-muted">{note}</span>
+      </span>
+    </label>
+  );
+  return (
+    <div className="space-y-2">
+      {choice("askJoin", t("Ask me before I'm added to a match"), t("The match starts once you agree. A request lapses after 15 minutes."))}
+      {choice("askFinal", t("Ask me to approve the final score"), t("Until then the match does not count. After 24 hours without an answer it does."))}
+      {choice("askPoints", t("Ask me to approve each point against me"), t("Also when one of my own points is taken back."))}
+      {choice("askMatch", t("Use my opponent's approval settings when they are stricter"), t("For points and the final score, so both of you play by the same rules."))}
+      <Result state={state} ok={t("Saved.")} />
+    </div>
   );
 }
 

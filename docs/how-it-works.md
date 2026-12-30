@@ -119,7 +119,8 @@ the profile. These are replayed round by round:
 | **Referee** | Start and score matches, but never plays, so is not listed among players |
 | **Guest** | Read only |
 
-**Names.** Everyone has a first and a last name, and is shown as "Antonis K." everywhere.
+**Names.** Everyone has a first and a last name, and is shown as "Antonis K." everywhere. An admin can make the
+last name optional; someone without one is shown as "Antonis".
 
 - The whole last name is shown only on someone's own profile page, and only if they switch that on under
   **Account**. Admins see whole names in the Admin Panel.
@@ -145,6 +146,9 @@ register (at most 5 new accounts an hour from one address).
 - Admins can limit how many people each player brings in, in total and in any 7 days. Off by default. People
   who joined and links that are still open both count.
 - The Admin Panel shows who invited whom.
+- A red asterisk marks what must be filled in. **Last name is required**, in the same place in the Admin Panel, decides
+  whether that includes the last name, here and wherever else a name is typed. On by default. People who left it out sign
+  in with the last name empty, or by username. If it is switched on again, the Admin Panel marks them until they have one.
 
 **People without an account** appear in matches but cannot sign in. Whoever added one, and the admins, see a
 red "!" next to them and can invite them from their profile; the account keeps the matches so far. "They don't
@@ -176,7 +180,7 @@ optionally end) time, target, and each round with winner, points, game and durat
 **In the Admin Panel:**
 
 - add people, fill in names, change roles, and make password reset links;
-- open or close registration, and limit invites;
+- open or close registration, decide whether a last name is required, and limit invites;
 - merge a duplicate player into another, moving all their matches;
 - back up, restore and merge backups;
 - **Rebuild stats**.

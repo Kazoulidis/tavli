@@ -3,8 +3,8 @@
  * invites, the Admin Panel, the Account page, quick-adding a player on New match, and a phone's sync.
  * The Android app has the same rules in domain/Names.kt; tests/fixtures/name-cases.json checks both.
  *
- * Everyone has a first and a last name. The last name is private: everywhere else people are shown
- * as "Antonis K.". The username is always the first name in plain letters, and the person's number
+ * Everyone has a first name, and a last name unless an admin made that optional. The last name is private:
+ * everywhere else people are shown as "Antonis K.", or as "Antonis" without one. The username is always the first name in plain letters, and the person's number
  * tells two of them apart, as in "antonis#00001".
  */
 

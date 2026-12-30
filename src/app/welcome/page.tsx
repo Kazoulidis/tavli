@@ -22,8 +22,8 @@ export default async function WelcomePage() {
         <p className="mt-1 break-all text-2xl font-bold tracking-tight text-felt">{tagOf(me.username, me.id)}</p>
       </div>
       <ul className="mt-5 space-y-3 text-sm">
-        <li>{t("Sign in with your first and last name, or with your username.")}</li>
-        <li>{t("Other players see you as “{0}”. Your account settings can also show your last name on your profile.", me.name)}</li>
+        <li>{me.lastName ? t("Sign in with your first and last name, or with your username.") : t("Sign in with your first name and the last name left empty, or with your username.")}</li>
+        <li>{me.lastName ? t("Other players see you as “{0}”. Your account settings can also show your last name on your profile.", me.name) : t("Other players see you as “{0}”.", me.name)}</li>
       </ul>
       <div className="mt-6 space-y-2">
         <Link href="/" className="btn-primary w-full">{t("Start")}</Link>

@@ -12,7 +12,7 @@ import { NOBODY, PickedInputs, PlayerPicker, type PickablePlayer } from "@/compo
 
 const TARGETS = [null, 3, 5, 7] as const;
 
-export function NewMatchForm({ players, defaultPlayer1 }: { players: PickablePlayer[]; defaultPlayer1?: number }) {
+export function NewMatchForm({ players, defaultPlayer1, lastRequired }: { players: PickablePlayer[]; defaultPlayer1?: number; lastRequired: boolean }) {
   const t = useT();
   const [state, action, pending] = useActionState<ActionResult | null, FormData>(createMatch, null);
   const known = players.some((p) => p.id === defaultPlayer1);
@@ -41,8 +41,8 @@ export function NewMatchForm({ players, defaultPlayer1 }: { players: PickablePla
       <div className="grid gap-4 sm:grid-cols-2">
         <PickedInputs side={1} value={p1} />
         <PickedInputs side={2} value={p2} />
-        <PlayerPicker side={1} players={players} value={p1} onChange={setP1} exclude={p2.id} same={state?.same?.side === 1 ? state.same.people : undefined} />
-        <PlayerPicker side={2} players={players} value={p2} onChange={setP2} exclude={p1.id} same={state?.same?.side === 2 ? state.same.people : undefined} />
+        <PlayerPicker side={1} players={players} value={p1} onChange={setP1} exclude={p2.id} same={state?.same?.side === 1 ? state.same.people : undefined} lastRequired={lastRequired} />
+        <PlayerPicker side={2} players={players} value={p2} onChange={setP2} exclude={p1.id} same={state?.same?.side === 2 ? state.same.people : undefined} lastRequired={lastRequired} />
       </div>
 
       <fieldset>

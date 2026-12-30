@@ -5,7 +5,8 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
-import { expireStaleMatches } from "./match-service";
+import { expireStaleMatches } from "./match-expiry";
+import { asksAnything } from "./approvals";
 import { needsSetup } from "./setup";
 import { tagOf } from "./names";
 import type { Role } from "@/db/schema";
@@ -26,6 +27,8 @@ export type Viewer = {
   anonymous: boolean;
   /** Their username ("antonis#00001") when it changed and they have not been told yet. */
   usernameNotice?: string | null;
+  /** Wants to be asked about something in their matches (src/lib/approvals.ts). */
+  asks?: boolean;
 };
 
 /**
@@ -64,12 +67,23 @@ export const getViewer = cache(async (): Promise<Viewer | null> => {
         passwordHash: schema.users.passwordHash,
         username: schema.users.username,
         notice: schema.users.usernameNotice,
+        askJoin: schema.users.askJoin,
+        askFinal: schema.users.askFinal,
+        askPoints: schema.users.askPoints,
+        askMatch: schema.users.askMatch,
       })
       .from(schema.users)
       .where(eq(schema.users.id, Number(session.sub)))
       .get();
     if (user && session.pv && passwordStamp(user.passwordHash) === session.pv) {
-      return { id: user.id, name: user.name, role: user.role, anonymous: false, usernameNotice: user.notice ? tagOf(user.username, user.id) : null };
+      return {
+        id: user.id,
+        name: user.name,
+        role: user.role,
+        anonymous: false,
+        usernameNotice: user.notice ? tagOf(user.username, user.id) : null,
+        asks: asksAnything(user),
+      };
     }
   }
   if (publicReadEnabled()) {

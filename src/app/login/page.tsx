@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { getT, getViewer } from "@/lib/auth";
 import { publicReadEnabled } from "@/lib/session-token";
 import { needsSetup } from "@/lib/setup";
-import { someNeedUsername } from "@/lib/accounts";
+import { signInNeedsLastName, someNeedUsername } from "@/lib/accounts";
 import { SIGN_IN_COOKIE } from "@/lib/sign-in-cookie";
 import { AuthShell } from "@/components/auth-shell";
 import { LoginForm } from "./login-form";
@@ -41,7 +41,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
         </div>
       }
     >
-      <LoginForm next={target} by={(await cookies()).get(SIGN_IN_COOKIE)?.value === "username" ? "username" : "name"} oldAccounts={someNeedUsername()} />
+      <LoginForm next={target} by={(await cookies()).get(SIGN_IN_COOKIE)?.value === "username" ? "username" : "name"} oldAccounts={someNeedUsername()} lastRequired={signInNeedsLastName()} />
     </AuthShell>
   );
 }

@@ -1,8 +1,12 @@
 package app.tavliscore
 
 import android.app.Application
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.ProcessLifecycleOwner
 import app.tavliscore.data.Repository
 import app.tavliscore.live.LiveNotifier
+import app.tavliscore.live.QuestionNotifier
 import app.tavliscore.live.LiveWatchService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -16,17 +20,25 @@ import kotlinx.coroutines.launch
 class TavliApp : Application() {
     val repository: Repository by lazy { Repository(this) }
     val notifier: LiveNotifier by lazy { LiveNotifier(this) }
+    val questions: QuestionNotifier by lazy { QuestionNotifier(this) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     override fun onCreate() {
         super.onCreate()
         // Live match notifications follow the data, whoever changed it: this phone's screens or a sync.
         scope.launch {
-            combine(repository.data, repository.settings) { d, s -> d to s }.conflate().collect { (d, s) -> notifier.update(d, s) }
+            combine(repository.data, repository.settings) { d, s -> d to s }.conflate().collect { (d, s) ->
+                notifier.update(d, s)
+                questions.update(d, s)
+            }
         }
+        // On screen the app asks by itself, so its question notifications go.
+        ProcessLifecycleOwner.get().lifecycle.addObserver(LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) scope.launch { questions.update(repository.data.value, repository.settings.value) }
+        })
         // Switched on, signed in, or another mode: the service may have to start (it stops by itself).
         scope.launch {
-            repository.settings.map { listOf(it.alerts.on, it.mode, it.server?.token) }.distinctUntilChanged()
+            repository.settings.map { listOf(it.alerts.on, it.asksMe, it.mode, it.server?.token) }.distinctUntilChanged()
                 .collect { LiveWatchService.update(this@TavliApp) }
         }
     }

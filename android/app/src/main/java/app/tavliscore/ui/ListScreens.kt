@@ -33,6 +33,9 @@ fun HomeScreen(repo: Repository, open: (String) -> Unit) {
     val range by repo.range.collectAsStateWithLifecycle()
     val board = rememberComputed(data, range) { Stats.leaderboard(data, range.start()) }
     val live = remember(data) { Stats.matches(data, status = MatchStatus.active) }
+    // Matches that start once everyone in them agrees: shown to those people and to whoever asked.
+    val me = repo.actor.uid
+    val joining = remember(data, me) { data.matches.values.filter { m -> m.notStarted && m.question != null && me != null && me in setOf(m.player1Uid, m.player2Uid, m.createdByUid) } }
     val recent = remember(data) { Stats.matches(data, status = MatchStatus.completed).take(6) }
     val rivalries = rememberComputed(data) { Stats.pairs(data).take(4) }
 
@@ -44,6 +47,16 @@ fun HomeScreen(repo: Repository, open: (String) -> Unit) {
         PageTitle(t("Tavli Score"), t("Portes · Plakoto · Fevga"))
         if (live.isEmpty() && recent.isEmpty()) {
             EmptyCard(if (repo.actor.canPlay) t("No matches yet. Tap New Match to start the first one.") else t("No matches yet."))
+        }
+        if (joining.isNotEmpty()) {
+            SectionTitle(t("Waiting to start"))
+            for (m in joining) TCard(Modifier.fillMaxWidth().padding(bottom = 8.dp), onClick = { open("match/${m.uid}") }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val (l, r) = data.sides(m)
+                    Text(t("{0} vs {1}", l.player.name, r.player.name), Modifier.weight(1f), fontWeight = FontWeight.SemiBold, color = T.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    StatusPill(m)
+                }
+            }
         }
         if (live.isNotEmpty()) {
             SectionTitle(t("Being played now"))
@@ -118,7 +131,7 @@ private fun LiveCard(data: TavliData, m: Match, onClick: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             StatusPill(m)
             Spacer(Modifier.weight(1f))
-            Muted(t("Round {0}", m.roundsPlayed + 1) + (m.targetScore?.let { " · " + t("to {0}", it) } ?: ""))
+            Muted(t("Round {0}", m.playingRound) + (m.targetScore?.let { " · " + t("to {0}", it) } ?: ""))
         }
         for (s in listOf(l, r)) Row(verticalAlignment = Alignment.CenterVertically) {
             Text(s.player.name, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, color = T.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -131,6 +144,7 @@ private fun LiveCard(data: TavliData, m: Match, onClick: () -> Unit) {
 fun StatusPill(m: Match) {
     val (text, bg, fg) = when {
         m.status == MatchStatus.completed -> Triple(t("Finished"), T.surface2, T.muted)
+        m.question != null || m.notStarted -> Triple(t("Waiting"), T.woodSoft, T.wood)
         m.pausedAt != null -> Triple(t("Paused"), T.woodSoft, T.wood)
         else -> Triple("● " + t("Live"), T.feltSoft, T.felt)
     }

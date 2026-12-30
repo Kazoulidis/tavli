@@ -6,7 +6,7 @@ import { NameFields } from "@/components/new-login-form";
 import { useT } from "@/components/i18n";
 
 /** Signing in by first and last name (the default) or by username. The number is only asked for when it is needed. */
-export function LoginForm({ next, by: first, oldAccounts }: { next: string; by: "name" | "username"; oldAccounts: boolean }) {
+export function LoginForm({ next, by: first, oldAccounts, lastRequired }: { next: string; by: "name" | "username"; oldAccounts: boolean; lastRequired: boolean }) {
   const t = useT();
   const [state, action, pending] = useActionState<LoginState, FormData>(login, {});
   const [by, setBy] = useState(first);
@@ -21,7 +21,7 @@ export function LoginForm({ next, by: first, oldAccounts }: { next: string; by: 
       <input type="hidden" name="next" value={next} />
       <input type="hidden" name="by" value={by} />
       {by === "name" ? (
-        <NameFields key={`${typed.first}|${typed.last}`} first={typed.first} last={typed.last} autoFocus={!typed.first} />
+        <NameFields key={`${typed.first}|${typed.last}`} first={typed.first} last={typed.last} autoFocus={!typed.first} lastRequired={lastRequired} />
       ) : (
         <label className="block" key={typed.username}>
           <span className="label">{t("Username")}</span>

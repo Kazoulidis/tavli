@@ -30,7 +30,7 @@ function Msg({ state, okText }: { state: ActionResult | null; okText: string }) 
   );
 }
 
-function Fields({ defaults }: { defaults?: PersonRow }) {
+function Fields({ defaults, lastRequired }: { defaults?: PersonRow; lastRequired: boolean }) {
   const t = useT();
   // An account from before 1.8: start from the name it has.
   const guess = defaults ? splitName(defaults.name) : { first: "", last: "" };
@@ -42,7 +42,7 @@ function Fields({ defaults }: { defaults?: PersonRow }) {
       </label>
       <label>
         <span className="label">{t("Last name")}</span>
-        <input name="lastName" className="input" defaultValue={defaults?.lastName ?? guess.last} maxLength={NAME_PART_MAX} required />
+        <input name="lastName" className="input" defaultValue={defaults?.lastName ?? (defaults?.firstName ? "" : guess.last)} maxLength={NAME_PART_MAX} required={lastRequired} />
       </label>
       <label>
         <span className="label">{t("Role")}</span>
@@ -60,7 +60,7 @@ function Fields({ defaults }: { defaults?: PersonRow }) {
   );
 }
 
-export function CreateUserForm() {
+export function CreateUserForm({ lastRequired }: { lastRequired: boolean }) {
   const t = useT();
   const [state, action, pending] = useActionState<ActionResult | null, FormData>(adminCreateUser, null);
   const ref = useRef<HTMLFormElement>(null);
@@ -69,7 +69,7 @@ export function CreateUserForm() {
   }, [state]);
   return (
     <form ref={ref} action={action} className="space-y-3">
-      <Fields />
+      <Fields lastRequired={lastRequired} />
       <p className="text-xs text-muted">
         {t("With a password the person can sign in straight away. Without one they only appear in matches, and can be invited later to make their own account.")}
       </p>
@@ -80,7 +80,7 @@ export function CreateUserForm() {
 }
 
 /** Everyone, those who still need names first, with a way to see only those. */
-export function PeopleList({ people, selfId }: { people: PersonRow[]; selfId: number }) {
+export function PeopleList({ people, selfId, lastRequired }: { people: PersonRow[]; selfId: number; lastRequired: boolean }) {
   const t = useT();
   const [only, setOnly] = useState(false);
   const toName = people.filter((p) => p.needsNames);
@@ -96,12 +96,12 @@ export function PeopleList({ people, selfId }: { people: PersonRow[]; selfId: nu
           ))}
         </div>
       )}
-      {list.map((p) => <UserRow key={p.id} user={p} isSelf={p.id === selfId} />)}
+      {list.map((p) => <UserRow key={p.id} user={p} isSelf={p.id === selfId} lastRequired={lastRequired} />)}
     </div>
   );
 }
 
-function UserRow({ user, isSelf }: { user: PersonRow; isSelf: boolean }) {
+function UserRow({ user, isSelf, lastRequired }: { user: PersonRow; isSelf: boolean; lastRequired: boolean }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [state, action, pending] = useActionState<ActionResult | null, FormData>(adminUpdateUser, null);
@@ -115,7 +115,7 @@ function UserRow({ user, isSelf }: { user: PersonRow; isSelf: boolean }) {
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold">
             <span className="min-w-0 break-words">{user.fullName}</span>
             {isSelf && <span className="text-xs font-normal text-muted">{t("(you)")}</span>}
-            {user.needsNames && <span className="rounded-full bg-danger px-2 py-0.5 text-xs font-bold text-white">{t("Needs first and last name")}</span>}
+            {user.needsNames && <span className="rounded-full bg-danger px-2 py-0.5 text-xs font-bold text-white">{user.firstName ? t("Needs a last name") : t("Needs first and last name")}</span>}
             {user.needsAccount && <NoAccountMark />}
           </div>
           <div className="text-xs text-muted">
@@ -152,7 +152,7 @@ function UserRow({ user, isSelf }: { user: PersonRow; isSelf: boolean }) {
         <div className="mt-4 space-y-4 border-t border-line pt-4">
           <form action={action} className="space-y-3" key={`${user.fullName}|${user.role}|${user.hasPassword}`}>
             <input type="hidden" name="id" value={user.id} />
-            <Fields defaults={user} />
+            <Fields defaults={user} lastRequired={lastRequired} />
             {user.hasPassword && !isSelf && (
               <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" name="removeLogin" className="h-5 w-5 accent-danger" />

@@ -1,6 +1,6 @@
 import { getApiActor, json } from "@/lib/api-auth";
 import { waitForChange } from "@/lib/changes";
-import { expireStaleMatches } from "@/lib/match-service";
+import { expireStaleMatches } from "@/lib/match-expiry";
 
 /** Kept under a minute: reverse proxies usually give up on a silent request after 60 seconds. */
 const HOLD_MS = 45_000;

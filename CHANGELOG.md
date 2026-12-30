@@ -1,8 +1,31 @@
 # Changelog
 
 Versions follow `MAJOR.MINOR.PATCH`. The server image is tagged with the same number on
-`ghcr.io/kazoulidis/tavli` (`:1.8.1`, `:1.8`, `:latest`), and the Android app's `versionName` matches it.
+`ghcr.io/kazoulidis/tavli` (`:1.9.0`, `:1.9`, `:latest`), and the Android app's `versionName` matches it.
 The APK is attached to each GitHub release.
+
+## 1.9.0 — 2026-12-30
+
+Server and Android app (1.9.0, versionCode 19). Update both together: the 1.8 app still works with the new server, but
+does not show that a match is waiting for an answer. The database is converted at the first start, after a full backup.
+
+- **Approvals.** Four new choices per person, on the Account page and in the app's settings, all off at first:
+  - *Ask me before I'm added to a match.* It starts once they agree; a request lapses after 15 minutes.
+  - *Ask me to approve the final score.* Until then the match does not count. A no lets play go on, and without an
+    answer the score counts after 24 hours.
+  - *Ask me to approve each point against me*, and each of their own points that is taken back or changed.
+  - *Use my opponent's approval settings when they are stricter*, for points and the final score.
+- The question pops up on the website and in the app, and comes as a notification with Approve and Refuse while the app
+  is closed. Whoever entered it sees who is being waited for, can cancel it, and is told about a no.
+- A match keeps the rules it started with. Entering a point against yourself is your approval, the last point and
+  the final score are one question, and an admin can decide for someone who does not answer.
+- **The last name can be optional.** Admin Panel → Registration & invites has a new switch, *Last name is required*, on
+  as before. With it off, only the first name is needed, and people without a last name are shown as "Antonis". Switched
+  back on, the Admin Panel marks those who still need one; they can sign in as before.
+- A red asterisk marks the fields that must be filled in when making an account, on the website and in the app.
+- Android app: **Check now** in the settings looks for a new version right away, and the icons at the top no longer sit
+  lower on Head-to-Head and in the Admin Panel.
+- API: a match has `waiting` while something needs an answer, and `cancel` takes it back.
 
 ## 1.8.1 — 2026-12-30
 

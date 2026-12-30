@@ -132,6 +132,7 @@ fun SettingsScreen(repo: Repository, open: (String) -> Unit) {
         settings.server?.me?.takeIf { settings.mode == Mode.server }?.let { me ->
             OwnName(repo, me)
             if (me.role in app.tavliscore.model.PLAYER_ROLES) {
+                ApprovalsCard(repo, me)
                 SectionTitle(t("Invite someone"))
                 TCard(Modifier.fillMaxWidth()) { InviteSomeone(repo) }
             }
@@ -160,6 +161,7 @@ fun SettingsScreen(repo: Repository, open: (String) -> Unit) {
             }
             Toggle(t("Tell me about new versions"), settings.updates) { repo.setUpdates(it) }
             Muted(t("Looks on GitHub about once a day. No names or matches are sent."))
+            CheckForUpdates(repo)
         }
 
         AlertsCard(repo, open)
@@ -222,11 +224,33 @@ fun Toggle(label: String, value: Boolean, onChange: (Boolean) -> Unit) {
 
 /** The app comes from GitHub, so nothing else tells people that there is a newer one. */
 @Composable
-private fun NewVersion(version: String) {
+private fun NewVersion(version: String) = TCard(Modifier.fillMaxWidth()) { NewVersionText(version) }
+
+/** Looks for a new version now, and says what came of it right below the button. */
+@Composable
+private fun CheckForUpdates(repo: Repository) {
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var done by remember { mutableStateOf(false) }
+    var latest by remember { mutableStateOf<String?>(null) }
+    SecondaryButton(if (busy) t("Checking…") else t("Check now"), Modifier.fillMaxWidth().padding(top = 6.dp), enabled = !busy) {
+        busy = true; done = false
+        scope.launch { latest = repo.checkForUpdatesNow(); busy = false; done = true }
+    }
+    val found = latest
+    if (!done) return
+    Spacer(Modifier.height(8.dp))
+    if (found == null) ErrorText(t("GitHub did not answer. Check your connection and try again in a while."))
+    else if (AppUpdates.isNewer(found, BuildConfig.VERSION_NAME)) NewVersionText(found)
+    else Text(t("You have the newest version ({0}).", BuildConfig.VERSION_NAME), color = T.felt, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+}
+
+@Composable
+private fun NewVersionText(version: String) {
     val context = LocalContext.current
     var failed by remember { mutableStateOf(false) }
     val browse: (String) -> Unit = { url -> failed = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }.isFailure }
-    TCard(Modifier.fillMaxWidth()) {
+    Column {
         Text(t("Version {0} is available", version), fontWeight = FontWeight.Bold, color = T.ink)
         Muted(t("You have {0}. Download the new one and open the file to install it over this app. Your data stays.", BuildConfig.VERSION_NAME), size = 13)
         if (failed) ErrorText(t("No browser on this phone could open the page."))
@@ -243,7 +267,7 @@ private fun OwnName(repo: Repository, me: app.tavliscore.model.Player) {
     val scope = rememberCoroutineScope()
     val guess = remember(me) { Names.split(me.name) } // an account from before 1.8, to start with
     var first by remember(me) { mutableStateOf(me.firstName ?: guess.first) }
-    var last by remember(me) { mutableStateOf(me.lastName ?: guess.second) }
+    var last by remember(me) { mutableStateOf(me.lastName ?: if (me.firstName == null) guess.second else "") }
     var public by remember(me) { mutableStateOf(me.lastNamePublic) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -258,7 +282,7 @@ private fun OwnName(repo: Repository, me: app.tavliscore.model.Player) {
         if (first.isNotBlank() && me.username != null && becomes != me.username) Muted(t("becomes {0} when you save", becomes), size = 13)
         ErrorText(error)
         val changed = first != (me.firstName ?: "") || last != (me.lastName ?: "") || public != me.lastNamePublic
-        if (changed) PrimaryButton(if (busy) t("Saving…") else t("Save"), Modifier.fillMaxWidth().padding(top = 8.dp), enabled = !busy && first.isNotBlank() && last.isNotBlank()) {
+        if (changed) PrimaryButton(if (busy) t("Saving…") else t("Save"), Modifier.fillMaxWidth().padding(top = 8.dp), enabled = !busy && first.isNotBlank() && (last.isNotBlank() || !repo.lastNameRequired)) {
             busy = true; error = null
             scope.launch {
                 try { repo.saveNames(first, last, public) } catch (e: app.tavliscore.data.ApiException) { error = e.message }
@@ -325,7 +349,7 @@ private fun PlayerManagement(repo: Repository, data: app.tavliscore.model.TavliD
     renaming?.let { p ->
         val guess = Names.split(p.name)
         var first by remember(p.uid) { mutableStateOf(p.firstName ?: guess.first) }
-        var last by remember(p.uid) { mutableStateOf(p.lastName ?: guess.second) }
+        var last by remember(p.uid) { mutableStateOf(p.lastName ?: if (p.firstName == null) guess.second else "") }
         AlertDialog(
             onDismissRequest = { renaming = null },
             title = { Text(t("Rename {0}", p.name)) },

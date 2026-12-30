@@ -9,6 +9,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import app.tavliscore.BuildConfig
 import app.tavliscore.TavliApp
+import app.tavliscore.domain.ApprovalChoices
 import app.tavliscore.domain.DomainException
 import app.tavliscore.domain.History
 import app.tavliscore.domain.LiveAlerts
@@ -161,10 +162,13 @@ class Repository(private val context: Context) {
     fun setDark(on: Boolean?) = updateSettings { it.copy(dark = on) }
     fun setLanguage(code: String?) = updateSettings { it.copy(language = code) }
     fun setAlerts(f: (LiveAlerts) -> LiveAlerts) = updateSettings { it.copy(alerts = f(it.alerts)) }
-    /** Looks again at what to notify about, after the user allowed notifications. */
+    /** Looks again at what to notify about: the app came on screen, or the user allowed notifications. */
     fun refreshAlerts() {
         val tavli = context.applicationContext as? TavliApp ?: return
-        scope.launch { tavli.notifier.update(_data.value, _settings.value) }
+        scope.launch {
+            tavli.notifier.update(_data.value, _settings.value)
+            tavli.questions.update(_data.value, _settings.value)
+        }
         LiveWatchService.update(tavli)
     }
     fun setUpdates(on: Boolean) {
@@ -183,8 +187,15 @@ class Repository(private val context: Context) {
         fun recent(at: Long, ms: Long) = at <= now && now - at < ms
         if (BuildConfig.DEBUG || !s.updates || recent(s.updatesCheckedAt, AppUpdates.CHECK_EVERY_MS) || recent(updatesTriedAt, AppUpdates.RETRY_MS)) return
         updatesTriedAt = now
-        scope.launch(Dispatchers.IO) { runCatching { AppUpdates.latest() }.getOrNull()?.let(::foundVersion) }
+        scope.launch(Dispatchers.IO) { runCatching { latestVersion() }.getOrNull()?.let(::foundVersion) }
     }
+
+    @androidx.annotation.VisibleForTesting
+    var latestVersion: () -> String? = AppUpdates::latest
+
+    /** Looks right away, also with the daily check off. The newest version, or null when GitHub gave no answer. */
+    suspend fun checkForUpdatesNow(): String? =
+        withContext(Dispatchers.IO) { runCatching { latestVersion() }.getOrNull() }?.also(::foundVersion)
 
     fun foundVersion(version: String) = updateSettings { it.copy(latestVersion = version, updatesCheckedAt = now()) }
 
@@ -193,6 +204,9 @@ class Repository(private val context: Context) {
     /** Back to how a new phone starts. */
     @androidx.annotation.VisibleForTesting
     fun forgetModeForTests() { updateSettings { it.copy(mode = null, server = null) }; openStore() }
+
+    /** Does a new player, or your own name, need a last name? Offline always. */
+    val lastNameRequired: Boolean get() = _settings.value.let { it.mode != Mode.server || it.server?.lastNameRequired != false }
 
     fun useOffline() {
         updateSettings { it.copy(mode = Mode.offline) }
@@ -514,7 +528,8 @@ class Repository(private val context: Context) {
                     store = store.copy(server = merge(store.server, pull), sent = emptyList(), cursor = pull.cursor, rowsVersion = ROWS_VERSION, lastSyncAt = System.currentTimeMillis())
                     save()
                     // Role changes on the server take effect here too.
-                    if (pull.me != account.me) updateSettings { it.copy(server = account.copy(me = pull.me)) }
+                    val now = account.copy(me = pull.me, lastNameRequired = pull.lastNameRequired)
+                    if (now != account) updateSettings { it.copy(server = now) }
                     publish()
                 }
                 downloadAvatars(api, account)
@@ -649,6 +664,7 @@ class Repository(private val context: Context) {
     suspend fun cancelInvite(id: Int): Invites = online { it.cancelInvite(id) }
     suspend fun setNoAccount(uid: String, on: Boolean) { online { it.setNoAccount(uid, on) }; sync() }
     suspend fun saveNames(first: String, last: String, lastPublic: Boolean) { online { it.saveNames(first, last, lastPublic) }; sync() }
+    suspend fun saveApprovals(c: ApprovalChoices) { online { it.saveApprovals(c) }; sync() }
     /** The "your username is now …" message was read. */
     suspend fun usernameSeen() { online { it.usernameSeen() }; sync() }
 

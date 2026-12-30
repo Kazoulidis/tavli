@@ -4,13 +4,14 @@ import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import { getDb, schema } from "@/db";
-import { createUser, deleteUser, mergePlayers, updateOwnNames, updateUser, type UserInput } from "@/lib/user-ops";
+import { createUser, deleteUser, mergePlayers, updateOwnApprovals, updateOwnNames, updateUser, type UserInput } from "@/lib/user-ops";
 import { ADMIN_TOOLS_COOKIE, THEME_COOKIE, requireAction, setPreferenceCookie, startSession } from "@/lib/auth";
 import { attempt, int, str, UserError, type ActionResult } from "@/lib/action-result";
 import { LANG_COOKIE, parseLang } from "@/lib/i18n";
 import { checkPassword } from "@/lib/accounts";
+import type { ApprovalChoices } from "@/lib/approvals";
 import { cancelLink, makeInvite, makeReset, mayInviteFor } from "@/lib/links";
-import { setInviteLimits, setRegistrationOpen } from "@/lib/settings";
+import { setInviteLimits, setLastNameRequired, setRegistrationOpen } from "@/lib/settings";
 
 const { users, avatars } = schema;
 
@@ -49,6 +50,16 @@ export async function adminDeleteUser(id: number): Promise<ActionResult> {
   const result = await attempt(async () => {
     const viewer = await requireAction("admin");
     deleteUser(viewer.id, id);
+  });
+  revalidatePath("/", "layout");
+  return result;
+}
+
+/** What the signed-in person wants to be asked in their matches. */
+export async function updateApprovals(c: ApprovalChoices): Promise<ActionResult> {
+  const result = await attempt(async () => {
+    const viewer = await requireAction("player");
+    updateOwnApprovals(viewer.id, { askJoin: c.askJoin === true, askFinal: c.askFinal === true, askPoints: c.askPoints === true, askMatch: c.askMatch === true });
   });
   revalidatePath("/", "layout");
   return result;
@@ -151,6 +162,15 @@ export async function adminSetRegistration(open: boolean): Promise<ActionResult>
   const result = await attempt(async () => {
     await requireAction("admin");
     setRegistrationOpen(open);
+  });
+  revalidatePath("/", "layout");
+  return result;
+}
+
+export async function adminSetLastNameRequired(on: boolean): Promise<ActionResult> {
+  const result = await attempt(async () => {
+    await requireAction("admin");
+    setLastNameRequired(on);
   });
   revalidatePath("/", "layout");
   return result;

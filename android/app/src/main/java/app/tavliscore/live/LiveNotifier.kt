@@ -36,12 +36,14 @@ private const val CHANNEL = "live"
 /** Quiet, and apart from the live matches: Android bundles the two otherwise, which hides the running clock. */
 private const val RESULTS = "results"
 private const val NOTE_ID = 1
-private const val FELT = 0xFF1F6B4A.toInt()
+internal const val FELT = 0xFF1F6B4A.toInt()
 
 /** May the app show notifications? Android 13 and later ask the user first; anyone can switch them off later. */
 fun canNotify(context: Context): Boolean =
     NotificationManagerCompat.from(context).areNotificationsEnabled() &&
         (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
+
+internal fun onScreen() = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
 
 /** The app's language also outside its screens, where TavliRoot has not set it. */
 fun applyLanguage(context: Context, settings: Settings) {
@@ -104,8 +106,6 @@ class LiveNotifier(private val context: Context) {
         drawn -= uid
         remember()
     }
-
-    private fun onScreen() = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
 
     private fun remember() {
         prefs.edit().putStringSet("shown", shown.toSet()).putStringSet("dismissed", dismissed.toSet()).apply()

@@ -111,6 +111,16 @@ One match, with its rounds. `?rounds=0` leaves the rounds out.
 - `status` is `live` or `finished`. `paused`, `round` (the one being played) and `game` (what it is played
   as: `portes`, `plakoto` or `fevga`) are only there while it is live.
 - `winner` is a player's id, or `null` for a draw or a match still on.
+- `waiting` is only there while a player still has to approve something, as people can ask for in their settings:
+
+  ```json
+  "waiting": { "for": ["b7…"], "what": "round", "winner": "a1…", "points": 2, "game": "portes", "last": false }
+  ```
+
+  `for` lists who has yet to agree. `what` is `join` (the match starts once they do), `round`, `undo`, `edit` (a
+  round changed on a phone or the website) or `finish` (the final score). `winner`, `points` and `game` are there for
+  `round` and `edit`; `last` says that the round also ends the match. The score does not include any of it yet.
+  Until it is answered, scoring is refused with 400; `cancel` takes it back. They answer in the app or on the website.
 - `clock` is worked out at `now`. While `running`, add the seconds since you asked to keep it ticking.
 
 ### `GET /api/v1/wait?since=<cursor>`
@@ -135,6 +145,9 @@ there is no need to read it again.
 
 Starts a live match. `target` (first to that many points, 1 to 99) and `game` (the first round's game) may
 be left out: no target, Portes.
+
+If one of the players wants to be asked first, the match comes back with `waiting`, and is in no list until they
+agree. It is gone when nobody has answered 30 minutes later.
 
 ### `POST /api/v1/matches/<id>/rounds`
 
@@ -162,6 +175,7 @@ Reaching the target finishes the match.
 | `game` | `{ "game": "plakoto" }` | Sets what the next round is played as |
 | `undo` | `{ "expect": 4 }` (optional) | Takes back the last round, also within 2 minutes of the match ending |
 | `finish` | | Ends the match now; level points are a draw. A match with no rounds is removed: `{ "match": null, "removed": true }` |
+| `cancel` | | Takes back what waits for an answer (see `waiting`), if the key's owner entered it. A match that has not started is removed, as above |
 
 ## Examples
 

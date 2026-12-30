@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState, useTransition } from "react";
-import { adminSetInviteLimits, adminSetRegistration } from "@/app/actions/users";
+import { adminSetInviteLimits, adminSetLastNameRequired, adminSetRegistration } from "@/app/actions/users";
 import type { ActionResult } from "@/lib/action-result";
 import { useT } from "@/components/i18n";
 
@@ -23,6 +23,23 @@ export function RegistrationSwitch({ open }: { open: boolean }) {
         </span>
       </span>
       <input type="checkbox" role="switch" checked={open} disabled={pending} onChange={() => start(async () => void (await adminSetRegistration(!open)))} className={SWITCH} />
+    </label>
+  );
+}
+
+/** Whether a last name must be given, when registering and wherever else a name is typed. */
+export function LastNameSwitch({ required }: { required: boolean }) {
+  const t = useT();
+  const [pending, start] = useTransition();
+  return (
+    <label className="flex cursor-pointer items-center justify-between gap-4">
+      <span className="text-sm">
+        <span className="block font-semibold">{t("Last name is required")}</span>
+        <span className="text-muted">
+          {required ? t("Everyone gives a first and a last name.") : t("People can leave their last name out, and are then shown by their first name only.")}
+        </span>
+      </span>
+      <input type="checkbox" role="switch" checked={required} disabled={pending} onChange={() => start(async () => void (await adminSetLastNameRequired(!required)))} className={SWITCH} />
     </label>
   );
 }

@@ -6,6 +6,7 @@ import { formatDuration, pct } from "@/lib/format";
 import { eloDelta, eloText } from "@/lib/elo";
 import { parseRange, rangeStart, RANGE_LABEL } from "@/lib/ranges";
 import { RangeTabs } from "@/components/range-tabs";
+import { openWaiting } from "@/lib/approvals";
 import { NoAccountMark } from "@/components/invite";
 import { needAccountFor } from "@/lib/links";
 import { MatchList } from "@/components/match-list";
@@ -15,6 +16,10 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   const viewer = await requirePage("guest");
   const range = parseRange((await searchParams).range);
   const live = listMatches({ status: "active" });
+  // Matches that start once everyone in them agrees: shown to those people and to whoever asked.
+  const joining = viewer.id
+    ? listMatches({ joining: true }).filter((m) => openWaiting(m) && [m.player1Id, m.player2Id, m.createdById].includes(viewer.id!))
+    : [];
   const recent = listMatches({ status: "completed", limit: 6 });
   const board = getLeaderboard(rangeStart(range)).filter((p) => p.matchesPlayed > 0);
   const rivalries = listPairs().slice(0, 4);
@@ -41,13 +46,26 @@ export default async function Home({ searchParams }: PageProps<"/">) {
         </Empty>
       )}
 
+      {joining.length > 0 && (
+        <Section title={t("Waiting to start")}>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {joining.map((m) => (
+              <Link key={m.id} href={`/matches/${m.id}`} className="card flex items-center justify-between gap-2 p-4 transition hover:border-felt">
+                <span className="min-w-0 truncate font-semibold">{t("{0} vs {1}", m.player1Name, m.player2Name)}</span>
+                <StatusBadge status="active" waiting />
+              </Link>
+            ))}
+          </div>
+        </Section>
+      )}
+
       {live.length > 0 && (
         <Section title={t("Being played now")}>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {live.map((m) => (
               <Link key={m.id} href={`/matches/${m.id}`} className="card block p-4 transition hover:border-felt">
                 <div className="mb-2 flex items-center justify-between text-xs text-muted">
-                  <StatusBadge status="active" paused={!!m.pausedAt} />
+                  <StatusBadge status="active" paused={!!m.pausedAt} waiting={!!openWaiting(m)} />
                   <span>{t("Round {0}", m.roundsPlayed + 1)}{m.targetScore ? ` · ${t("to {0}", m.targetScore)}` : ""}</span>
                 </div>
                 <div className="flex items-center justify-between gap-2 font-semibold">

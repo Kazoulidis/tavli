@@ -5,11 +5,13 @@ import { getDb, schema } from "@/db";
 import type { Role } from "@/db/schema";
 import { UserError } from "@/lib/action-result";
 import { changeCursor } from "@/lib/changes";
-import { expireStaleMatches, reviveExpiredMatch } from "@/lib/match-service";
+import { expireStaleMatches, reviveExpiredMatch } from "@/lib/match-expiry";
 import {
   insertPlayer,
   opAddPastMatch,
   opAddRound,
+  opAnswerWaiting,
+  opCancelWaiting,
   opCreateMatch,
   opDeleteMatch,
   opDeleteRound,
@@ -29,8 +31,10 @@ import {
   type Tx,
 } from "@/lib/match-ops";
 import type { ApiActor } from "@/lib/api-auth";
+import { parseWaiting, type Waiting } from "@/lib/approvals";
 import { mayInviteFor } from "@/lib/links";
 import { needsNames } from "@/lib/user-ops";
+import { lastNameRequired } from "@/lib/settings";
 import { auditMatch, auditPastMatch, auditRound } from "@/lib/admin-history";
 
 /**
@@ -57,11 +61,24 @@ const u2 = alias(users, "u2");
 const uw = alias(users, "uw");
 const uc = alias(users, "uc");
 
+/** What someone wants to be asked; without an account there is nobody to ask. */
+export const choicesJson = (u: typeof users.$inferSelect) => {
+  const on = !!u.passwordHash;
+  return { askJoin: on && u.askJoin, askFinal: on && u.askFinal, askPoints: on && u.askPoints, askMatch: on && u.askMatch };
+};
+
+/** A match's question with people by sync id, as phones know them. */
+function waitingJson(w: Waiting, uidOf: (id: number | null | undefined) => string | null) {
+  const { by, ask, winnerId, refusedBy, ...rest } = w;
+  return { ...rest, byUid: uidOf(by), askUids: ask.map(uidOf).filter((u) => u !== null), winnerUid: uidOf(winnerId), refusedByUid: uidOf(refusedBy) };
+}
+
 /**
  * People as `viewer`'s phone gets them. A private last name never leaves the server; the marks for "no account
  * yet" and "names missing" only go to those who can do something about them.
  */
 function userRows(viewer: ApiActor, where?: ReturnType<typeof inArray>) {
+  const needLast = lastNameRequired();
   return getDb()
     .select()
     .from(users)
@@ -77,13 +94,17 @@ function userRows(viewer: ApiActor, where?: ReturnType<typeof inArray>) {
       role: u.role,
       hasLogin: !!u.passwordHash,
       avatarVersion: u.avatarVersion,
+      // So a phone without signal knows the rules of a match it starts.
+      ...choicesJson(u),
       mayInvite: mayInviteFor(viewer, u),
       needsAccount: mayInviteFor(viewer, u) && !u.noAccount,
-      needsNames: viewer.role === "admin" && needsNames(u),
+      needsNames: viewer.role === "admin" && needsNames(u, needLast),
     }));
 }
 
 function matchRows(where?: ReturnType<typeof inArray>) {
+  const uids = new Map(getDb().select({ id: users.id, uid: users.uid }).from(users).all().map((u) => [u.id, u.uid]));
+  const uidOf = (id: number | null | undefined) => uids.get(id ?? -1) ?? null;
   return getDb()
     .select({
       m: matches,
@@ -99,7 +120,8 @@ function matchRows(where?: ReturnType<typeof inArray>) {
     .leftJoin(uc, eq(uc.id, matches.createdById))
     .where(where)
     .all()
-    .map(({ m, ...refs }) => ({
+    .map(({ m, ...refs }) => ({ m, w: parseWaiting(m.waiting), refs }))
+    .map(({ m, w, refs }) => ({
       uid: m.uid,
       ...refs,
       status: m.status,
@@ -117,6 +139,11 @@ function matchRows(where?: ReturnType<typeof inArray>) {
       roundStartedAt: m.roundStartedAt.getTime(),
       roundPausedMs: m.roundPausedMs,
       nextGameType: m.nextGameType,
+      player1AskPoints: m.player1AskPoints,
+      player2AskPoints: m.player2AskPoints,
+      player1AskFinal: m.player1AskFinal,
+      player2AskFinal: m.player2AskFinal,
+      waiting: w && waitingJson(w, uidOf),
       createdAt: m.createdAt.getTime(),
     }));
 }
@@ -149,7 +176,7 @@ export function pull(viewer: ApiActor, since: number) {
   // A cursor ahead of the server means the server's data was replaced (restored
   // or rebuilt): start over with a full copy.
   const full = since <= 0 || since > cursor;
-  const base = { version: SYNC_VERSION, cursor, full, serverNow: Date.now() };
+  const base = { version: SYNC_VERSION, cursor, full, serverNow: Date.now(), lastNameRequired: lastNameRequired() };
   if (full) {
     return { ...base, users: userRows(viewer), matches: matchRows(), rounds: roundRows(), deleted: [] as { tbl: string; uid: string }[], avatars: [] as string[] };
   }
@@ -199,7 +226,7 @@ const numOrNull = (v: unknown) => (v === null || v === undefined || v === "" ? n
 const MAX_PHOTO_BYTES = 600 * 1024;
 
 /** Live-match actions a phone may have recorded offline after the server gave up on the match. */
-const PLAY_ACTIONS = new Set(["logRound", "setPaused", "setNextGame", "finishMatch", "undoLastRound"]);
+const PLAY_ACTIONS = new Set(["logRound", "setPaused", "setNextGame", "finishMatch", "undoLastRound", "answerWaiting", "cancelWaiting"]);
 
 function apply(tx: Tx, actor: ApiActor, c: Command, now: number) {
   if (PLAY_ACTIONS.has(c.type) && typeof c.matchUid === "string" && RANK[actor.role] >= RANK.player) {
@@ -230,6 +257,7 @@ function apply(tx: Tx, actor: ApiActor, c: Command, now: number) {
           player2Id: userId(tx, c.player2Uid),
           targetScore: numOrNull(c.targetScore),
           gameType: c.gameType,
+          waitingId: c.id,
         },
         now,
       );
@@ -238,6 +266,7 @@ function apply(tx: Tx, actor: ApiActor, c: Command, now: number) {
       need(actor, "player");
       opLogRound(
         tx,
+        actor,
         {
           matchId: matchId(tx, c.matchUid),
           uid: uidOrUndefined(c.roundUid),
@@ -245,6 +274,7 @@ function apply(tx: Tx, actor: ApiActor, c: Command, now: number) {
           points: c.points,
           gameType: c.gameType,
           expectedRounds: num(c.expectedRounds),
+          waitingId: c.id,
         },
         now,
       );
@@ -259,11 +289,24 @@ function apply(tx: Tx, actor: ApiActor, c: Command, now: number) {
       return;
     case "finishMatch":
       need(actor, "player");
-      opFinishMatch(tx, matchId(tx, c.matchUid), now);
+      opFinishMatch(tx, actor, matchId(tx, c.matchUid), now, c.id);
       return;
     case "undoLastRound":
       need(actor, "player");
-      opUndoLastRound(tx, actor, matchId(tx, c.matchUid), num(c.expectedRounds), now);
+      opUndoLastRound(tx, actor, matchId(tx, c.matchUid), num(c.expectedRounds), now, c.id);
+      return;
+    case "answerWaiting":
+      need(actor, "player");
+      opAnswerWaiting(
+        tx,
+        actor,
+        { matchId: matchId(tx, c.matchUid), waitingId: String(c.waitingId), approve: c.approve === true, asAdmin: c.asAdmin === true },
+        now,
+      );
+      return;
+    case "cancelWaiting":
+      need(actor, "player");
+      opCancelWaiting(tx, actor, matchId(tx, c.matchUid), String(c.waitingId), now);
       return;
     case "resumeMatch":
       need(actor, "player");
@@ -283,14 +326,15 @@ function apply(tx: Tx, actor: ApiActor, c: Command, now: number) {
           points: c.points,
           gameType: c.gameType,
           durationSeconds: numOrNull(c.durationSeconds),
-        }),
+          waitingId: c.id,
+        }, now),
       );
       return;
     }
     case "deleteRound": {
       need(actor, "player");
       const id = roundId(tx, c.roundUid);
-      auditRound(tx, actor, id, "Deleted round", () => opDeleteRound(tx, actor, id));
+      auditRound(tx, actor, id, "Deleted round", () => opDeleteRound(tx, actor, id, now, c.id));
       return;
     }
     case "addRound": {

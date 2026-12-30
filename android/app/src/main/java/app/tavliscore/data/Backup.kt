@@ -1,5 +1,6 @@
 package app.tavliscore.data
 
+import app.tavliscore.domain.notStarted
 import app.tavliscore.model.*
 import kotlinx.serialization.json.*
 import java.time.Instant
@@ -29,7 +30,7 @@ object Backup {
             putJsonArray("users") {
                 for (p in d.players.values) addJsonObject {
                     put("id", userIds.getValue(p.uid)); put("uid", p.uid); put("name", p.name)
-                    put("firstName", if (p.lastName != null) p.firstName else null); put("lastName", if (p.firstName != null) p.lastName else null)
+                    put("firstName", if (p.lastName != null || p.firstOnly) p.firstName else null); put("lastName", if (p.firstName != null) p.lastName else null)
                     put("username", null as String?); put("passwordHash", null as String?)
                     put("role", p.role.name)
                     put("avatarVersion", if (photos.containsKey(p.uid)) (p.avatarVersion ?: 1) else null)
@@ -46,7 +47,8 @@ object Backup {
                 }
             }
             putJsonArray("matches") {
-                for (m in d.matches.values) addJsonObject {
+                // One that still waits to start is not a match yet.
+                for (m in d.matches.values) if (!m.notStarted) addJsonObject {
                     put("id", matchIds.getValue(m.uid)); put("uid", m.uid)
                     put("player1Id", userIds[m.player1Uid]); put("player2Id", userIds[m.player2Uid])
                     put("status", m.status.name); put("targetScore", m.targetScore)
@@ -97,7 +99,7 @@ object Backup {
             val role = u.str("role")?.let { runCatching { Role.valueOf(it) }.getOrNull() } ?: Role.player
             // No logins on the phone: everyone who plays is just a player; others are kept as they are.
             val first = u.str("firstName"); val last = u.str("lastName")
-            Player(uid = uid, name = u.str("name") ?: bad("player"), firstName = first.takeIf { last != null }, lastName = last.takeIf { first != null }, role = if (role in PLAYER_ROLES) Role.player else role, avatarVersion = u.int("avatarVersion"))
+            Player(uid = uid, name = u.str("name") ?: bad("player"), firstName = first.takeIf { last != null || first == u.str("name") }, lastName = last.takeIf { first != null }, role = if (role in PLAYER_ROLES) Role.player else role, avatarVersion = u.int("avatarVersion"))
         }
         val matchUid = mutableMapOf<Int, String>()
         val matches = list("matches").map { m ->

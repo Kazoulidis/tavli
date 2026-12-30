@@ -28,10 +28,12 @@ object Ops {
         return when (c) {
             is CreatePlayer -> createPlayer(d, c)
             is CreateMatch -> createMatch(d, actor, c)
-            is LogRound -> logRound(d, c)
+            is LogRound -> logRound(d, actor, c)
             is SetPaused -> setPaused(d, c)
             is SetNextGame -> setNextGame(d, c)
-            is FinishMatch -> finishMatch(d, c)
+            is FinishMatch -> finishMatch(d, actor, c)
+            is AnswerWaiting -> answerWaiting(d, actor, c)
+            is CancelWaiting -> cancelWaiting(d, actor, c)
             is UndoLastRound -> undoLastRound(d, actor, c)
             is ResumeMatch -> resumeMatch(d, actor, c)
             is ExtendMatch -> extendMatch(d, actor, c)
@@ -109,6 +111,7 @@ object Ops {
             endedAt = now,
             durationSeconds = (matchElapsedMs(t.copy(pausedAt = null), now) / 1000.0).roundToInt(),
             pausedAt = null,
+            waiting = null,
         )
     }
 
@@ -141,10 +144,66 @@ object Ops {
         return out
     }
 
+    // ------------------------------------------------------------ approvals
+
+    /** One question at a time: until it is answered, nothing else about the score may change. */
+    private fun assertNothingWaiting(m: Match) {
+        if (m.question != null) fail("Something in this match is still waiting for an answer.")
+        if (m.notStarted) fail("This match did not start.")
+    }
+
+    /** Puts a question to the players in [ask]. The board is done after some of them, so the clock stops then. */
+    private fun askPlayers(m: Match, w: Waiting) = m.copy(waiting = w, pausedAt = if (w.stopsClock) w.at else m.pausedAt)
+
+    /** The clock runs again; the time a question kept it still counts as a pause. */
+    private fun restartClock(m: Match, now: Long): Match {
+        val paused = m.pausedAt ?: return m
+        val gap = max(0, now - paused)
+        return m.copy(pausedAt = null, pausedMs = m.pausedMs + gap, roundPausedMs = m.roundPausedMs + gap)
+    }
+
+    /** Everyone agreed: does what was waiting. */
+    private fun applyWaiting(d: TavliData, m: Match, w: Waiting, now: Long): TavliData {
+        val free = m.copy(waiting = null)
+        return when (w.kind) {
+            // The match starts now, not when it was asked for.
+            WaitingKind.join -> d.put(free.copy(startedAt = now, roundStartedAt = now, pausedAt = null, pausedMs = 0, roundPausedMs = 0))
+            WaitingKind.round -> enterRound(d, m, w.roundUid!!, w.winnerUid!!, w.points!!, w.gameType!!, w.at, w.roundPausedMs, w.ends)
+            WaitingKind.finish -> recompute(d.put(complete(m, w.at)), m.uid)
+            WaitingKind.undo -> d.rounds[w.roundUid]?.let { takeBack(d, free, it, now) } ?: d.put(free)
+            WaitingKind.edit -> d.rounds[w.roundUid]?.let {
+                recompute(d.put(free).put(it.copy(winnerUid = w.winnerUid!!, points = w.points!!, gameType = w.gameType!!, durationSeconds = w.durationSeconds ?: it.durationSeconds)), m.uid)
+            } ?: d.put(free)
+        }
+    }
+
+    private fun answerWaiting(d: TavliData, actor: Actor, c: AnswerWaiting): TavliData {
+        val m = d.match(c.matchUid)
+        val w = m.question?.takeIf { it.id == c.waitingId } ?: fail("That question has been answered already.")
+        val all = c.asAdmin && actor.isAdmin
+        if (!all && actor.uid !in w.askUids) fail("This question is for someone else.")
+        if (!c.approve) {
+            val on = if (w.isFinal) restartClock(m, c.at) else m
+            // An abandoned match was ended by nobody, so there is nobody to tell.
+            return d.put(on.copy(waiting = if (w.byUid == null) null else w.copy(closedAt = c.at, refusedByUid = actor.uid)))
+        }
+        val left = if (all) emptyList() else w.askUids - actor.uid!!
+        return if (left.isNotEmpty()) d.put(m.copy(waiting = w.copy(askUids = left))) else applyWaiting(d, m, w, c.at)
+    }
+
+    private fun cancelWaiting(d: TavliData, actor: Actor, c: CancelWaiting): TavliData {
+        val m = d.match(c.matchUid)
+        val w = m.waiting?.takeIf { it.id == c.waitingId } ?: fail("That question has been answered already.")
+        if ((w.byUid == null || w.byUid != actor.uid) && !actor.isAdmin) fail("Only whoever entered it can cancel it.")
+        if (w.kind == WaitingKind.join) return deleteMatch(d, m.uid)
+        return d.put((if (w.closedAt == null && w.isFinal) restartClock(m, c.at) else m).copy(waiting = null))
+    }
+
     // ------------------------------------------------------------ players
 
-    private fun isNamed(p: Player, who: Names.Typed) = who.first != null && who.last != null && p.firstName != null && p.lastName != null &&
-        Names.same(p.firstName, who.first) && Names.same(p.lastName, who.last)
+    private fun isNamed(p: Player, who: Names.Typed) =
+        if (who.first != null && who.last != null) p.firstName != null && p.lastName != null && Names.same(p.firstName, who.first) && Names.same(p.lastName, who.last)
+        else p.firstOnly && Names.same(p.name, who.shown)
 
     /** A player from before 1.8 whose one name is this. */
     private fun isCalled(p: Player, name: String) = p.firstName == null && Names.same(p.name, name)
@@ -160,7 +219,7 @@ object Ops {
      * mostly private, so on a server everyone shown the same way counts; the server knows the whole names.
      */
     fun maybeSame(d: TavliData, who: Names.Typed): List<Player> = plays(d).filter {
-        isNamed(it, who) || isCalled(it, who.whole) || (who.first != null && isCalled(it, who.first)) ||
+        isNamed(it, who) || isCalled(it, who.whole) || (who.first != null && (isCalled(it, who.first) || (it.firstOnly && Names.same(it.name, who.first)))) ||
             (it.firstName != null && it.lastName == null && Names.same(it.name, who.shown))
     }
 
@@ -208,9 +267,11 @@ object Ops {
     private fun createMatch(d: TavliData, actor: Actor, c: CreateMatch): TavliData {
         val target = c.targetScore
         if (target != null && target !in 1..99) fail("Target score must be between 1 and 99.")
-        assertPlayer(d, c.player1Uid)
-        assertPlayer(d, c.player2Uid)
+        val one = assertPlayer(d, c.player1Uid).choices
+        val two = assertPlayer(d, c.player2Uid).choices
         if (c.player1Uid == c.player2Uid) fail("Pick two different players.")
+        val rules1 = rulesFor(one, two)
+        val rules2 = rulesFor(two, one)
         val m = Match(
             uid = c.matchUid,
             player1Uid = c.player1Uid,
@@ -221,39 +282,59 @@ object Ops {
             nextGameType = gameOrFail(c.gameType),
             createdByUid = actor.uid,
             createdAt = c.at,
+            player1AskPoints = rules1.points,
+            player2AskPoints = rules2.points,
+            player1AskFinal = rules1.final,
+            player2AskFinal = rules2.final,
         )
-        return d.put(m)
+        val ask = listOfNotNull(c.player1Uid.takeIf { one.askJoin }, c.player2Uid.takeIf { two.askJoin }) - setOfNotNull(actor.uid)
+        return d.put(if (ask.isEmpty()) m else askPlayers(m, Waiting(c.id, WaitingKind.join, at = c.at, asked = c.at, byUid = actor.uid, askUids = ask)))
     }
 
-    private fun logRound(d: TavliData, c: LogRound): TavliData {
+    private fun logRound(d: TavliData, actor: Actor, c: LogRound): TavliData {
         val pts = pointsOrFail(c.points)
-        val m = d.match(c.matchUid)
-        if (m.status != MatchStatus.active) fail("This match is already finished.")
-        if (m.roundsPlayed != c.expectedRounds) fail("Someone else just logged a round. The board has been refreshed.")
-        assertPlayerOf(m, c.winnerUid)
-        val now = c.at
-        val t = settlePause(m, now)
-        val duration = (roundElapsedMs(m, now) / 1000.0).roundToInt()
+        val game = gameOrFail(c.gameType)
+        val loaded = d.match(c.matchUid)
+        if (loaded.status != MatchStatus.active) fail("This match is already finished.")
+        assertNothingWaiting(loaded)
+        if (loaded.roundsPlayed != c.expectedRounds) fail("Someone else just logged a round. The board has been refreshed.")
+        assertPlayerOf(loaded, c.winnerUid)
+        // Counts a pause that is still on, so this moment can be the end of a round while the match stays paused.
+        val m = settlePause(loaded, c.at)
+        val goal = m.targetScore
+        val score = pts + if (c.winnerUid == m.player1Uid) m.player1Score else m.player2Score
+        val ends = goal != null && maxOf(score, m.player1Score, m.player2Score) >= goal
+        val ask = mustAgree(m, worseFor(m, null, c.winnerUid to pts), ends, actor.uid)
+        if (ask.isEmpty()) return enterRound(d, m, c.roundUid, c.winnerUid, pts, game, c.at, m.roundPausedMs, false)
+        return d.put(askPlayers(m, Waiting(
+            c.id, WaitingKind.round, at = c.at, asked = c.at, byUid = actor.uid, askUids = ask,
+            winnerUid = c.winnerUid, points = pts, gameType = game, roundUid = c.roundUid, roundPausedMs = m.roundPausedMs, ends = ends,
+        )))
+    }
+
+    /** Adds the round that ended at [at], and finishes the match when that was the last one. */
+    private fun enterRound(d: TavliData, m: Match, uid: String, winner: String, points: Int, game: GameType, at: Long, roundPausedMs: Long, ends: Boolean): TavliData {
         var out = d.put(
             Round(
-                uid = c.roundUid,
+                uid = uid,
                 matchUid = m.uid,
                 roundNumber = m.roundsPlayed + 1,
-                gameType = gameOrFail(c.gameType),
-                winnerUid = c.winnerUid,
-                points = pts,
+                gameType = game,
+                winnerUid = winner,
+                points = points,
                 startedAt = m.roundStartedAt,
-                endedAt = now,
-                durationSeconds = duration,
+                endedAt = at,
+                durationSeconds = (max(0, at - m.roundStartedAt - roundPausedMs) / 1000.0).roundToInt(),
             ),
         )
-        // The end of this round is the start of the next; every round starts as Portes.
-        out = out.put(t.copy(roundStartedAt = now, roundPausedMs = 0, nextGameType = GameType.portes))
+        // The end of this round is the start of the next; every round starts as Portes. Pauses since then, while
+        // the round waited to be approved, belong to the next one.
+        out = out.put(m.copy(roundStartedAt = at, roundPausedMs = max(0, m.roundPausedMs - roundPausedMs), nextGameType = GameType.portes, waiting = null))
         out = recompute(out, m.uid)
         val updated = out.matches.getValue(m.uid)
         val goal = updated.targetScore
-        if (goal != null && max(updated.player1Score, updated.player2Score) >= goal) {
-            out = recompute(out.put(complete(updated, now)), m.uid)
+        if (ends || (goal != null && max(updated.player1Score, updated.player2Score) >= goal)) {
+            out = recompute(out.put(complete(updated, at)), m.uid)
         }
         return out
     }
@@ -261,6 +342,7 @@ object Ops {
     private fun setPaused(d: TavliData, c: SetPaused): TavliData {
         val m = d.match(c.matchUid)
         if (m.status != MatchStatus.active) fail("This match is already finished.")
+        if (m.waiting?.stopsClock == true) assertNothingWaiting(m)
         val paused = m.pausedAt
         return when {
             c.paused && paused == null -> d.put(m.copy(pausedAt = c.at))
@@ -274,38 +356,51 @@ object Ops {
 
     private fun setNextGame(d: TavliData, c: SetNextGame): TavliData {
         val m = d.matches[c.matchUid] ?: return d
+        assertNothingWaiting(m)
         if (m.status != MatchStatus.active) return d
         return d.put(m.copy(nextGameType = gameOrFail(c.gameType)))
     }
 
     /** Ends the match; a level score is a draw; a match without rounds is discarded. */
-    private fun finishMatch(d: TavliData, c: FinishMatch): TavliData {
+    private fun finishMatch(d: TavliData, actor: Actor, c: FinishMatch): TavliData {
         val m = d.match(c.matchUid)
         if (m.status != MatchStatus.active) fail("This match is already finished.")
+        assertNothingWaiting(m)
         if (m.roundsPlayed == 0) return deleteMatch(d, m.uid)
+        val ask = mustAgree(m, null, true, actor.uid)
+        if (ask.isNotEmpty()) return d.put(askPlayers(settlePause(m, c.at), Waiting(c.id, WaitingKind.finish, at = c.at, asked = c.at, byUid = actor.uid, askUids = ask)))
         return recompute(d.put(complete(m, c.at)), m.uid)
     }
 
     private fun undoLastRound(d: TavliData, actor: Actor, c: UndoLastRound): TavliData {
-        var m = d.match(c.matchUid)
+        val m = d.match(c.matchUid)
+        assertNothingWaiting(m)
         if (m.roundsPlayed != c.expectedRounds || m.roundsPlayed == 0) {
             fail("The rounds changed in the meantime. The board has been refreshed.")
         }
-        var out = d
         if (m.status == MatchStatus.completed) {
             val recent = m.endedAt != null && c.at - m.endedAt < Rules.UNDO_WINDOW_MS
             if (!recent && !actor.isAdmin) fail("Too late to undo; ask an admin.")
-            m = reopen(m, c.at)
-            out = out.put(m)
         }
-        val last = out.roundsOf(m.uid).last()
-        out = removeRound(out, last, m)
-        return recompute(out, m.uid)
+        return askOrTakeBack(d, actor, m, d.roundsOf(m.uid).last(), c.at, c.id)
+    }
+
+    /** Removes a round, unless the player who loses its points wants to be asked first. */
+    private fun askOrTakeBack(d: TavliData, actor: Actor, m: Match, r: Round, now: Long, id: String): TavliData {
+        val ask = mustAgree(m, worseFor(m, r.result, null), false, actor.uid)
+        if (ask.isEmpty()) return takeBack(d, m.copy(waiting = null), r, now)
+        return d.put(askPlayers(m, Waiting(id, WaitingKind.undo, at = now, asked = now, byUid = actor.uid, askUids = ask, roundUid = r.uid)))
+    }
+
+    private fun takeBack(d: TavliData, m: Match, r: Round, now: Long): TavliData {
+        val live = if (m.status == MatchStatus.completed) reopen(m, now) else m
+        return recompute(removeRound(d.put(live), r, live), m.uid)
     }
 
     private fun resumeMatch(d: TavliData, actor: Actor, c: ResumeMatch): TavliData {
         val m = d.match(c.matchUid)
         if (m.status != MatchStatus.completed) fail("This match is still going.")
+        assertNothingWaiting(m)
         val recent = m.endedAt != null && c.at - m.endedAt < Rules.UNDO_WINDOW_MS
         if (!recent && !actor.isAdmin) fail("Too late to resume; ask an admin.")
         return recompute(d.put(reopen(m, c.at)), m.uid)
@@ -314,6 +409,7 @@ object Ops {
     private fun extendMatch(d: TavliData, actor: Actor, c: ExtendMatch): TavliData {
         val m = d.match(c.matchUid)
         if (m.status != MatchStatus.completed || m.targetScore == null) fail("Only a finished match with a target can be extended.")
+        assertNothingWaiting(m)
         val recent = m.endedAt != null && c.at - m.endedAt < Rules.EXTEND_WINDOW_MS
         if (!recent && !actor.isAdmin) fail("Too late to extend this match; start a new one.")
         val leading = max(m.player1Score, m.player2Score)
@@ -328,11 +424,18 @@ object Ops {
         val r = d.round(c.roundUid)
         val m = d.match(r.matchUid)
         assertCanEdit(actor, m)
+        assertNothingWaiting(m)
         assertPlayerOf(m, c.winnerUid)
         val duration = if (actor.isAdmin && c.durationSeconds != null) {
             if (c.durationSeconds < 0) fail("Check the round duration.")
             c.durationSeconds
         } else r.durationSeconds
+        // A finished match is an admin's correction, which nobody is asked about.
+        val ask = if (m.status == MatchStatus.active) mustAgree(m, worseFor(m, r.result, c.winnerUid to pts), false, actor.uid) else emptyList()
+        if (ask.isNotEmpty()) return d.put(askPlayers(m, Waiting(
+            c.id, WaitingKind.edit, at = System.currentTimeMillis(), asked = System.currentTimeMillis(), byUid = actor.uid, askUids = ask,
+            winnerUid = c.winnerUid, points = pts, gameType = gameOrFail(c.gameType), roundUid = r.uid, durationSeconds = duration,
+        )))
         return recompute(
             d.put(r.copy(winnerUid = c.winnerUid, points = pts, gameType = gameOrFail(c.gameType), durationSeconds = duration)),
             m.uid,
@@ -343,6 +446,8 @@ object Ops {
         val r = d.round(c.roundUid)
         val m = d.match(r.matchUid)
         assertCanEdit(actor, m)
+        assertNothingWaiting(m)
+        if (m.status == MatchStatus.active) return askOrTakeBack(d, actor, m, r, System.currentTimeMillis(), c.id)
         return recompute(removeRound(d, r, m), m.uid)
     }
 
@@ -351,6 +456,7 @@ object Ops {
     private fun addRound(d: TavliData, c: AddRound): TavliData {
         val pts = pointsOrFail(c.points)
         val m = d.match(c.matchUid)
+        assertNothingWaiting(m)
         assertPlayerOf(m, c.winnerUid)
         if (c.durationSeconds < 0) fail("Check the round duration.")
         val list = d.roundsOf(m.uid)
@@ -374,6 +480,7 @@ object Ops {
     private fun updateMatch(d: TavliData, c: UpdateMatch): TavliData {
         if (c.endedAt != null && c.endedAt < c.startedAt) fail("End time is before the start time.")
         val m = d.match(c.matchUid)
+        assertNothingWaiting(m)
         val completed = m.status == MatchStatus.completed
         if (completed && c.endedAt == null) fail("A finished match needs an end time.")
         if (c.targetScore != null && c.targetScore !in 1..99) fail("Target score must be between 1 and 99.")
@@ -394,6 +501,7 @@ object Ops {
     private fun reopenMatch(d: TavliData, c: ReopenMatch): TavliData {
         val m = d.match(c.matchUid)
         if (m.status != MatchStatus.completed) fail("Match is not finished.")
+        assertNothingWaiting(m)
         return recompute(d.put(reopen(m, c.at).copy(roundStartedAt = c.at, roundPausedMs = 0)), m.uid)
     }
 
@@ -452,6 +560,8 @@ object Ops {
         var out = d
         for (m in d.matches.values) {
             if (m.status != MatchStatus.active) continue
+            // Questions, their time limits, and who still has to agree are the server's business.
+            if (m.waiting?.stopsClock == true || m.question != null || mustAgree(m, null, true, null).isNotEmpty()) continue
             val pausedTooLong = m.pausedAt != null && now - m.pausedAt > Rules.MAX_PAUSE_MS
             if (roundElapsedMs(m, now) <= Rules.MAX_ROUND_MS && !pausedTooLong) continue
             if (m.roundsPlayed == 0) {
@@ -466,6 +576,7 @@ object Ops {
                 pausedAt = null,
                 pausedMs = pausedBefore,
                 roundPausedMs = 0,
+                waiting = null,
             )
             out = recompute(out.put(ended), m.uid)
         }

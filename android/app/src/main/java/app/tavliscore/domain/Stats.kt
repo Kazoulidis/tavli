@@ -171,7 +171,7 @@ object Stats {
             avgRoundSeconds = if (roundsPlayed == 0) null else roundSeconds.toDouble() / roundsPlayed,
             lastPlayedAt = mine.lastOrNull()?.endedAt,
             activeMatches = d.matches.values.count {
-                it.status == MatchStatus.active && (it.player1Uid == p.uid || it.player2Uid == p.uid)
+                it.status == MatchStatus.active && !it.notStarted && (it.player1Uid == p.uid || it.player2Uid == p.uid)
             },
             elo = elo,
             eloLast = elo.history.lastOrNull()?.let { ratings.matches[it.matchUid]?.get(p.uid) },
@@ -253,10 +253,10 @@ object Stats {
     fun alphabetical(x: Player, y: Player): Pair<Player, Player> =
         if (Names.fold(x.name) <= Names.fold(y.name)) x to y else y to x
 
-    /** Matches newest first, optionally only one player's or one pair's. */
+    /** Matches newest first, optionally only one player's or one pair's. Without those that still wait to start. */
     fun matches(d: TavliData, playerUid: String? = null, status: MatchStatus? = null): List<Match> =
         d.matches.values
-            .filter { status == null || it.status == status }
+            .filter { !it.notStarted && (status == null || it.status == status) }
             .filter { playerUid == null || it.player1Uid == playerUid || it.player2Uid == playerUid }
             .sortedWith(compareByDescending<Match> { it.startedAt }.thenByDescending { it.createdAt })
 }

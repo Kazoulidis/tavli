@@ -5,7 +5,7 @@ import { getT, getViewer } from "@/lib/auth";
 import { needsSetup } from "@/lib/setup";
 import { REGISTRATION_CLOSED } from "@/lib/accounts";
 import { INVITE_DEAD, readLink, signTicket } from "@/lib/links";
-import { registrationOpen } from "@/lib/settings";
+import { lastNameRequired, registrationOpen } from "@/lib/settings";
 import { join } from "@/app/actions/auth";
 import { AuthShell } from "@/components/auth-shell";
 import { NewLoginForm } from "@/components/new-login-form";
@@ -58,6 +58,7 @@ export default async function JoinPage({ searchParams }: PageProps<"/join">) {
         submit={t("Create account")}
         hidden={invite && token ? { token, ticket: await signTicket(invite) } : undefined}
         names={person ? { first: person.firstName, last: person.lastName } : undefined}
+        lastRequired={lastNameRequired()}
       />
     </AuthShell>
   );

@@ -97,6 +97,52 @@ try {
   assert.equal((await signIn({ username: first, number: String(twin.body.user.number), password: PASS })).status, 401, "the number does not replace the password");
   step("namesakes: the password decides, and only when it fits both is the number asked for");
 
+  // --- the last name may be left out, when an admin allows it
+  const lastField = async (path) => /<label[^>]*>(?:(?!<\/label>).)*name="lastName"(?:(?!<\/label>).)*<\/label>/s.exec((await call(path)).text)[0];
+  await admin("setLastNameRequired", { on: true });
+  assert.equal((await look()).body.lastNameRequired, true);
+  assert.match(await lastField("/join"), / \*<\/span>.*required=""/s, "marked and required");
+  assert.equal((await admin("createUser", { firstName: first, lastName: "", role: "player" })).status, 400);
+  assert.equal((await post("/api/admin", { action: "setLastNameRequired", on: false }, ada.body.token)).status, 403, "only admins decide");
+  assert.equal((await admin("setLastNameRequired", { on: false })).status, 200);
+  assert.equal((await panel()).settings.lastNameRequired, false);
+  assert.equal((await look()).body.lastNameRequired, false);
+  assert.doesNotMatch(await lastField("/join"), /\*<|required=""/, "neither marked nor required");
+  const soloName = cap(letters(8));
+  assert.equal((await join(names("", "Only"))).status, 400, "the first name stays mandatory");
+  const solo = await join(names(soloName, " "));
+  assert.equal(solo.status, 200, JSON.stringify(solo.body));
+  assert.deepEqual([solo.body.user.name, solo.body.user.lastName, solo.body.user.username], [soloName, null, soloName.toLowerCase()]);
+  assert.equal((await signIn({ firstName: soloName, lastName: "", password: PASS })).body.user?.uid, solo.body.user.uid);
+  assert.equal((await signIn({ username: soloName, password: PASS })).status, 200);
+  assert.equal((await signIn({ firstName: soloName, lastName: "Guess", password: PASS })).status, 401);
+  assert.equal((await signIn({ firstName: first, lastName: "", password: OTHER })).status, 401, "leaving it out does not find people who have one");
+  assert.equal((await person(solo.body.user.uid)).needsNames, false);
+  // A phone's quick-add: the same first name alone is the same person, a full name is somebody else.
+  const soloAgain = randomUUID(), soloFull = randomUUID();
+  await push(ada.body.token, cmd("createPlayer", { playerUid: soloAgain, firstName: soloName, name: soloName }), cmd("createPlayer", { playerUid: soloFull, firstName: soloName, lastName: "Full", name: `${soloName} Full` }));
+  made.push(soloFull);
+  assert.equal((await panel()).people.filter((p) => p.firstName === soloName).length, 2);
+  // Required again: they are marked, phones hear of it, they can still sign in, and a phone's match is not lost.
+  const seen = (await call("/api/sync?since=0", { token })).body;
+  assert.equal(seen.lastNameRequired, false);
+  assert.equal((await admin("setLastNameRequired", { on: true })).status, 200);
+  const news = (await call(`/api/sync?since=${seen.cursor}`, { token })).body;
+  assert.equal(news.lastNameRequired, true);
+  assert.equal(news.users.find((u) => u.uid === solo.body.user.uid)?.needsNames, true);
+  assert.equal((await person(solo.body.user.uid)).needsNames, true);
+  assert.equal((await signIn({ firstName: soloName, lastName: "", password: PASS })).status, 200);
+  assert.doesNotMatch(await lastField("/login"), /required=""/, "so the sign-in form lets them leave it out");
+  assert.equal((await post("/api/account", { firstName: soloName, lastName: "" }, solo.body.token)).status, 400);
+  const late = randomUUID();
+  assert.ok((await push(ada.body.token, cmd("createPlayer", { playerUid: late, firstName: cap(letters(9)) })))[0].ok);
+  made.push(late);
+  // Merging keeps the more complete name.
+  assert.equal((await admin("mergePlayers", { fromUid: soloFull, intoUid: solo.body.user.uid })).status, 200);
+  const whole = await person(solo.body.user.uid);
+  assert.deepEqual([whole.fullName, whole.name, whole.needsNames], [`${soloName} Full`, `${soloName} F.`, false]);
+  step("an admin can make the last name optional; people without one sign in, sync, merge and are marked once it is required again");
+
   // --- an invite for someone new: tracked, once only
   await admin("setRegistration", { on: false });
   const adaToken = ada.body.token;
@@ -219,6 +265,7 @@ try {
   step(`the history can be cleared${fresh ? ", and a saved backup deleted" : " (backup deletion not tried: today's backup was here before this test)"}`);
 } finally {
   await admin("setRegistration", { on: before.registrationOpen });
+  await admin("setLastNameRequired", { on: before.lastNameRequired });
   await admin("setInviteLimits", before.inviteLimits);
   for (const uid of made) await admin("deleteUser", { uid });
 }

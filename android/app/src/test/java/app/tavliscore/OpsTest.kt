@@ -154,11 +154,32 @@ class OpsTest {
         d = Ops.apply(d, me, CreatePlayer(id(), id(), "x".repeat(60)))
         assertTrue("a long old name is shortened, not refused", d.players.values.any { it.name == "x".repeat(40) })
         val long = "x".repeat(Names.PART_MAX + 1)
-        for ((first, last) in listOf(long to "Rossi", "Anna" to long, "Anna" to "", "" to "Rossi", "Anna" to "7", "?" to "Rossi")) {
+        for ((first, last) in listOf(long to "Rossi", "Anna" to long, "" to "Rossi", "Anna" to "7", "?" to "Rossi")) {
             assertThrows(DomainException::class.java) { Ops.apply(d, me, CreatePlayer(id(), id(), "$first $last", first, last)) }
         }
         d = Ops.apply(d, me, RenamePlayer(id(), a, "Kyra Rossi", "Kyra", "Rossi"))
         assertEquals("Kyra R.", d.players.getValue(a).name)
+    }
+
+    @Test
+    fun `someone without a last name, where the server allows it`() {
+        assertThrows(DomainException::class.java) { Names.clean("Antonis", " ") }
+        assertThrows(DomainException::class.java) { Names.clean("", "Karas", needLast = false) }
+        val only = Names.clean(" Antonis ", "", needLast = false)
+        assertEquals(listOf("Antonis", null, "Antonis", "Antonis"), listOf(only.first, only.last, only.shown, only.whole))
+        val a = id()
+        var d = Ops.apply(TavliData(), me, CreatePlayer(id(), a, only.whole, only.first, only.last))
+        assertTrue(d.players.getValue(a).firstOnly)
+        // The same first name alone is the same person; with a last name it is someone else, but worth asking about.
+        d = Ops.apply(d, me, CreatePlayer(id(), id(), "ANTONIS", "ANTONIS", null))
+        assertEquals(setOf(a), d.players.keys)
+        assertEquals(listOf(a), Ops.maybeSame(d, only).map { it.uid })
+        assertEquals(listOf(a), Ops.maybeSame(d, Names.clean("Antonis", "Karas")).map { it.uid })
+        val b = id()
+        d = Ops.apply(d, me, CreatePlayer(id(), b, "Antonis Karas", "Antonis", "Karas"))
+        assertEquals(setOf(a, b), d.players.keys)
+        // A private last name is not a missing one.
+        assertFalse(Player("c", "Antonis K.", firstName = "Antonis").firstOnly)
     }
 
     @Test

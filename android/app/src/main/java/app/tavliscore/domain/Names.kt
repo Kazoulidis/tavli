@@ -59,24 +59,26 @@ object Names {
         return if (words.size < 2) words[0] to "" else words.dropLast(1).joinToString(" ") to words.last()
     }
 
-    /** A checked first and last name, or (players from before 1.8) only the name that is shown. */
+    /** A checked name; [last] is null for someone without one, and [first] too for a player from before 1.8. */
     data class Typed(val first: String?, val last: String?, val shown: String) {
         val whole get() = if (first != null && last != null) "$first $last" else shown
     }
 
     private val LETTER = Regex("\\p{L}")
 
-    fun clean(first: String?, last: String?): Typed {
+    /** [needLast] is an admin's choice on a server; offline both names are needed. */
+    fun clean(first: String?, last: String?, needLast: Boolean = true): Typed {
         val f = tidy(first); val l = tidy(last)
-        if (f.isEmpty() || l.isEmpty()) throw DomainException("Enter both a first and a last name.")
+        if (needLast && (f.isEmpty() || l.isEmpty())) throw DomainException("Enter both a first and a last name.")
+        if (f.isEmpty()) throw DomainException("Enter a first name.")
         if (f.length > PART_MAX || l.length > PART_MAX) throw DomainException("Names are at most 40 characters each.")
-        if (!LETTER.containsMatchIn(f) || !LETTER.matchesAt(l, 0)) throw DomainException("Names need letters, and a last name starts with one.")
-        return Typed(f, l, short(f, l))
+        if (!LETTER.containsMatchIn(f) || (l.isNotEmpty() && !LETTER.matchesAt(l, 0))) throw DomainException("Names need letters, and a last name starts with one.")
+        return Typed(f, l.ifEmpty { null }, short(f, l))
     }
 
     /** As the server's typedName: both names, or one whole name from an action made before 1.8. */
     fun typed(first: String?, last: String?, name: String): Typed {
-        if (!first.isNullOrEmpty() || !last.isNullOrEmpty()) return clean(first, last)
+        if (!first.isNullOrEmpty() || !last.isNullOrEmpty()) return clean(first, last, needLast = false)
         val whole = tidy(name).take(MAX).trim()
         if (whole.isEmpty()) throw DomainException("Type a name for the new player.")
         val (f, l) = split(whole)

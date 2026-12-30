@@ -10,10 +10,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -63,13 +66,20 @@ fun FirstRun(repo: Repository) {
 
 private enum class Way { signIn, invite, register }
 
+/** A field's label, with a red asterisk when it must be filled in. */
+@Composable
+private fun Label(text: String, marked: Boolean) = Text(buildAnnotatedString {
+    append(text)
+    if (marked) withStyle(SpanStyle(color = T.danger)) { append(" *") }
+})
+
 /** First and last name, side by side. */
 @Composable
-fun NameFields(first: String, last: String, onFirst: (String) -> Unit, onLast: (String) -> Unit) {
+fun NameFields(first: String, last: String, onFirst: (String) -> Unit, onLast: (String) -> Unit, markFirst: Boolean = false, markLast: Boolean = false) {
     val words = KeyboardOptions(capitalization = KeyboardCapitalization.Words)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(first, { onFirst(it.take(Names.PART_MAX)) }, Modifier.weight(1f), label = { Text(t("First name")) }, singleLine = true, keyboardOptions = words)
-        OutlinedTextField(last, { onLast(it.take(Names.PART_MAX)) }, Modifier.weight(1f), label = { Text(t("Last name")) }, singleLine = true, keyboardOptions = words)
+        OutlinedTextField(first, { onFirst(it.take(Names.PART_MAX)) }, Modifier.weight(1f), label = { Label(t("First name"), markFirst) }, singleLine = true, keyboardOptions = words)
+        OutlinedTextField(last, { onLast(it.take(Names.PART_MAX)) }, Modifier.weight(1f), label = { Label(t("Last name"), markLast) }, singleLine = true, keyboardOptions = words)
     }
 }
 
@@ -176,7 +186,7 @@ fun ConnectScreen(repo: Repository, back: (() -> Unit)? = null, done: () -> Unit
                     }
                     Spacer(Modifier.height(8.dp))
                     ErrorText(error)
-                    val named = if (byUsername) user.isNotBlank() else first.isNotBlank() && last.isNotBlank()
+                    val named = if (byUsername) user.isNotBlank() else first.isNotBlank() // someone may have no last name
                     PrimaryButton(if (busy) t("Signing in…") else t("Sign in"), Modifier.fillMaxWidth().padding(top = 6.dp),
                         enabled = !busy && url.isNotBlank() && named && password.text.isNotEmpty() && (!needNumber || number.isNotBlank())) {
                         ask {
@@ -198,15 +208,15 @@ fun ConnectScreen(repo: Repository, back: (() -> Unit)? = null, done: () -> Unit
                     if (ready.role == Role.referee) Muted(t("You are joining as a referee: you can start and score matches."), Modifier.padding(top = 4.dp), size = 13)
                     if (ready.role == Role.guest) Muted(t("You are joining as a guest: you can look but not score."), Modifier.padding(top = 4.dp), size = 13)
                     Spacer(Modifier.height(6.dp))
-                    NameFields(first, last, { first = it }, { last = it })
+                    NameFields(first, last, { first = it }, { last = it }, markFirst = true, markLast = ready.lastNameRequired)
                     Muted(t("Other players see your first name and the first letter of your last name."))
-                    OutlinedSecureTextField(password, Modifier.fillMaxWidth(), label = { Text(t("Password")) })
+                    OutlinedSecureTextField(password, Modifier.fillMaxWidth(), label = { Label(t("Password"), true) })
                     Muted(t("At least 8 characters."))
-                    OutlinedSecureTextField(confirm, Modifier.fillMaxWidth(), label = { Text(t("Repeat password")) })
+                    OutlinedSecureTextField(confirm, Modifier.fillMaxWidth(), label = { Label(t("Repeat password"), true) })
                     Spacer(Modifier.height(8.dp))
                     ErrorText(error)
                     PrimaryButton(if (busy) t("Saving…") else t("Create account"), Modifier.fillMaxWidth().padding(top = 6.dp),
-                        enabled = !busy && first.isNotBlank() && last.isNotBlank() && password.text.length >= 8 && confirm.text.isNotEmpty()) {
+                        enabled = !busy && first.isNotBlank() && (last.isNotBlank() || !ready.lastNameRequired) && password.text.length >= 8 && confirm.text.isNotEmpty()) {
                         ask {
                             repo.join(url, NewAccount(first, last, password.text.toString(), confirm.text.toString()), invite, ready.ticket)
                             done()
@@ -248,8 +258,16 @@ fun NewAccountDialog(me: Player, onClose: () -> Unit) = AlertDialog(
         Column {
             Muted(t("Your username and number"), size = 14)
             Text(me.tag.orEmpty(), Modifier.padding(vertical = 6.dp), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = T.felt)
-            Muted(t("Sign in with your first and last name, or with your username."), size = 14)
-            Muted(t("Other players see you as “{0}”. Your account settings can also show your last name on your profile.", me.name), Modifier.padding(top = 6.dp), size = 14)
+            Muted(
+                if (me.firstOnly) t("Sign in with your first name and the last name left empty, or with your username.")
+                else t("Sign in with your first and last name, or with your username."),
+                size = 14,
+            )
+            Muted(
+                if (me.firstOnly) t("Other players see you as “{0}”.", me.name)
+                else t("Other players see you as “{0}”. Your account settings can also show your last name on your profile.", me.name),
+                Modifier.padding(top = 6.dp), size = 14,
+            )
         }
     },
     confirmButton = { TextButton(onClose) { Text(t("Start"), color = T.felt) } },

@@ -5,6 +5,7 @@ import type { MatchRow } from "@/lib/stats";
 import { formatDuration } from "@/lib/format";
 import { Empty, StatusBadge } from "./ui";
 import { useT } from "./i18n";
+import { openWaiting } from "@/lib/approvals";
 
 /** Responsive match history: a table on wide screens, cards on phones. */
 export function MatchList({ matches, empty = "No matches yet." }: { matches: MatchRow[]; empty?: string }) {
@@ -40,7 +41,7 @@ export function MatchList({ matches, empty = "No matches yet." }: { matches: Mat
                   </Link>
                 </td>
                 <td className="td">
-                  {m.status === "active" ? <StatusBadge status="active" paused={!!m.pausedAt} /> : <span className={m.winnerId ? "font-bold" : "text-muted"}>{winnerName(m)}</span>}
+                  {m.status === "active" ? <StatusBadge status="active" paused={!!m.pausedAt} waiting={!!openWaiting(m)} /> : <span className={m.winnerId ? "font-bold" : "text-muted"}>{winnerName(m)}</span>}
                 </td>
                 <td className="td text-center font-bold tabular-nums">
                   {m.player1Score} – {m.player2Score}
@@ -61,7 +62,7 @@ export function MatchList({ matches, empty = "No matches yet." }: { matches: Mat
             <Link href={`/matches/${m.id}`} className="card block p-4 active:bg-surface-2">
               <div className="flex items-center justify-between gap-2 text-xs text-muted">
                 <span>{t.date(m.startedAt)}</span>
-                {m.status === "active" ? <StatusBadge status="active" paused={!!m.pausedAt} /> : <span>{formatDuration(m.durationSeconds)}</span>}
+                {m.status === "active" ? <StatusBadge status="active" paused={!!m.pausedAt} waiting={!!openWaiting(m)} /> : <span>{formatDuration(m.durationSeconds)}</span>}
               </div>
               <div className="mt-2 flex items-center justify-between gap-3">
                 <div className="min-w-0">

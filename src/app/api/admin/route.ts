@@ -8,7 +8,7 @@ import { clearAdminChanges, listAdminChanges, revertAdminChange } from "@/lib/ad
 import { deleteBackupFile, keepCount, listBackupFiles, runAutoBackup } from "@/lib/auto-backup";
 import { linkForApp } from "@/lib/link-for-app";
 import { makeReset } from "@/lib/links";
-import { inviteLimits, registrationOpen, setInviteLimits, setRegistrationOpen } from "@/lib/settings";
+import { inviteLimits, lastNameRequired, registrationOpen, setInviteLimits, setLastNameRequired, setRegistrationOpen } from "@/lib/settings";
 
 /**
  * The Android app's Admin Panel: people and logins, merging duplicates,
@@ -26,7 +26,7 @@ export async function GET(req: Request) {
   if (!(await admin(req))) return json({ error: "Only an admin can open the Admin Panel." }, 403);
   return json({
     people: listPeople().map(({ id, hasPassword, ...p }) => ({ ...p, number: id, hasLogin: hasPassword })),
-    settings: { registrationOpen: registrationOpen(), inviteLimits: inviteLimits() },
+    settings: { registrationOpen: registrationOpen(), lastNameRequired: lastNameRequired(), inviteLimits: inviteLimits() },
     changes: listAdminChanges(),
     backups: { keep: keepCount(), files: listBackupFiles() },
   });
@@ -108,6 +108,9 @@ export async function POST(req: Request) {
         break;
       case "setRegistration":
         setRegistrationOpen(b.on === true);
+        break;
+      case "setLastNameRequired":
+        setLastNameRequired(b.on === true);
         break;
       case "setInviteLimits":
         setInviteLimits({ on: b.on, total: b.total, week: b.week });
