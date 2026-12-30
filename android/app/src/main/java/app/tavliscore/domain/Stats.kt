@@ -244,8 +244,8 @@ object Stats {
     }
 
     /** Every pairing with a finished match, most played first. */
-    fun pairs(d: TavliData): List<PairStats> =
-        completedInOrder(d).groupBy { LiveAlerts.pairKey(it.player1Uid, it.player2Uid) }.values
+    fun pairs(d: TavliData, since: Long? = null): List<PairStats> =
+        completedInOrder(d, since).groupBy { LiveAlerts.pairKey(it.player1Uid, it.player2Uid) }.values
             .mapNotNull { list -> pair(d, list[0].player1Uid, list[0].player2Uid, list) }
             .sortedWith(compareByDescending<PairStats> { it.matchesPlayed }.thenByDescending { it.lastPlayedAt ?: 0 })
 

@@ -1,9 +1,12 @@
 package app.tavliscore
 
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -17,12 +20,15 @@ import app.tavliscore.data.AppUpdates
 import app.tavliscore.data.Mode
 import app.tavliscore.data.Repository
 import app.tavliscore.domain.LiveAlerts
+import app.tavliscore.domain.Stats
+import app.tavliscore.domain.TimeRange
 import app.tavliscore.domain.plural
 import app.tavliscore.domain.t
 import app.tavliscore.ui.PickProblem
 import app.tavliscore.ui.PlayerPick
 import app.tavliscore.ui.resolveBoth
 import app.tavliscore.model.CreateMatch
+import app.tavliscore.model.CreatePlayer
 import app.tavliscore.model.FinishMatch
 import app.tavliscore.model.GameType
 import app.tavliscore.model.Match
@@ -32,6 +38,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -72,6 +79,7 @@ class ScreenshotTest {
         repo.setDark(dark)
         repo.setLanguage(if (greek) "el" else "en")
         repo.setSound(false)
+        repo.range.value = TimeRange.all; repo.rivalRange.value = TimeRange.all
         repo.setAlerts { LiveAlerts() }
         repo.setScreenOn(true); repo.setUpdates(true); repo.foundVersion(BuildConfig.VERSION_NAME)
         RuntimeEnvironment.setFontScale(fontScale)
@@ -166,6 +174,10 @@ class ScreenshotTest {
         compose.waitForIdle()
         compose.onNode(hasText(t("? Fewer than {0} matches, so this rating can still change a lot.", 10))).performScrollTo()
         shot("16-new-players")
+        // The rivalries have a period of their own; the made-up club last played in November.
+        compose.onAllNodes(hasText(t("This month")) and hasClickAction()).onLast().performScrollTo().performClick()
+        compose.onNodeWithText(t("No finished matches {0}.", t("This month").lowercase())).assertExists()
+        assertEquals(TimeRange.all to TimeRange.month, app.repository.range.value to app.repository.rivalRange.value)
     }
 
     @Test fun newPlayersLight() = newPlayers("light")
@@ -195,8 +207,52 @@ class ScreenshotTest {
         tap(t("Head-to-Head"))
         tap(t("Player…")); tap(t("Search players")); type(t("Last name"), "p"); shot("19-compare-search")
         compose.onAllNodes(hasText("Nikos P.") and hasText(t("Search players")).not() and hasClickAction()).onFirst().performScrollTo().performClick()
-        compose.waitForIdle()
+        // One player picked leaves their pairings, two leave theirs together, and "All players" clears a side.
+        fun cards(n: Int, of: String) = assertEquals(n + 1, compose.onAllNodes(hasText(of) and hasClickAction()).fetchSemanticsNodes().size)
+        fun pairsOf(name: String) = Stats.pairs(app.repository.data.value).count { name in listOf(it.a.name, it.b.name) }
+        compose.waitForIdle(); cards(pairsOf("Nikos P."), "Nikos P.")
         shot("20-compare-picked")
+        tap(t("Player…")); tap("Eleni D."); cards(1, "Eleni D."); cards(1, "Nikos P.")
+        tap("Nikos P."); tap(t("All players")); cards(pairsOf("Eleni D."), "Eleni D.")
+
+        app.repository.setAlerts { LiveAlerts(on = true, all = false) }
+        compose.onNodeWithContentDescription(t("Settings")).performClick()
+        tap(t("Choose matches")); tap(t("Player…")); shot("21-add-rivalry")
+        for (who in listOf("Nikos P.", "Eleni D.")) {
+            compose.onAllNodes(hasText(who) and hasClickAction()).onLast().performScrollTo().performClick(); compose.waitForIdle()
+            if (who == "Nikos P.") tap(t("Player…"))
+        }
+        tap(t("Add rivalry"))
+        assertEquals(setOf(LiveAlerts.pairKey(uid("Nikos P."), uid("Eleni D."))), app.repository.settings.value.alerts.pairs.toSet())
+        back()
+
+        // Merging asks first: Cancel changes nothing and keeps the choice, Merge moves the matches.
+        val repo = app.repository
+        val (dup, live) = repo.newId() to repo.newId()
+        assertNull(repo.run(CreatePlayer(repo.newId(), dup, "Zoe Z.")))
+        assertNull(repo.run(CreateMatch(repo.newId(), live, dup, uid("Nikos P."), null, GameType.portes, System.currentTimeMillis())))
+        compose.waitForIdle()
+        fun pick(who: String) {
+            compose.onAllNodes(hasText(t("Player…")) and hasClickAction()).onFirst().performScrollTo().performClick(); compose.waitForIdle()
+            compose.onAllNodes(hasText(who) and hasClickAction()).onLast().performScrollTo().performClick(); compose.waitForIdle()
+        }
+        fun merge(from: String, into: String, answer: String) {
+            tap(t("Merge")); compose.onNodeWithText(t("Merge {0} into {1}?", from, into)).assertExists()
+            compose.onNode(hasText(answer) and hasClickAction() and hasAnyAncestor(isDialog())).performClick(); compose.waitForIdle()
+        }
+        pick("Zoe Z."); pick("Maria K.")
+        merge("Zoe Z.", "Maria K.", t("Cancel")); assertTrue(dup in repo.data.value.players)
+        merge("Zoe Z.", "Maria K.", t("Merge"))
+        repo.data.value.let { d ->
+            assertFalse(dup in d.players)
+            assertEquals(everyone + 1, d.matches.size)
+            assertTrue(uid("Maria K.") in d.matches.getValue(live).let { listOf(it.player1Uid, it.player2Uid) })
+        }
+        // People who have met are two people: refused, with the reason on the page.
+        val before = repo.data.value
+        pick("Kostas R."); pick("Maria K."); merge("Kostas R.", "Maria K.", t("Merge"))
+        assertEquals(before, repo.data.value)
+        compose.onNodeWithText(t("Kostas R. and Maria K. have played each other; delete those matches first.")).assertExists()
     }
 
     @Test fun searchingLight() = searching("light")

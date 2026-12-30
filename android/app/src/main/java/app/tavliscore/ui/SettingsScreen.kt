@@ -305,6 +305,9 @@ private fun PlayerManagement(repo: Repository, data: app.tavliscore.model.TavliD
     var renaming by remember { mutableStateOf<app.tavliscore.model.Player?>(null) }
     var mergeFrom by remember { mutableStateOf<String?>(null) }
     var mergeInto by remember { mutableStateOf<String?>(null) }
+    var merging by remember { mutableStateOf(false) }
+    /** Said by the Merge button: the top of the card may be far above it. */
+    var mergeError by remember { mutableStateOf<String?>(null) }
     /** Runs an action with a checked first and last name; the rule's message, or null when it went well. */
     fun named(first: String, last: String, action: (Names.Typed) -> app.tavliscore.model.Command): String? =
         try { repo.run(action(Names.clean(first, last))) } catch (e: DomainException) { e.message }
@@ -335,15 +338,18 @@ private fun PlayerManagement(repo: Repository, data: app.tavliscore.model.TavliD
             HorizontalDivider(color = T.line, modifier = Modifier.padding(vertical = 10.dp))
             Text(t("Merge duplicates"), fontWeight = FontWeight.Bold, color = T.ink)
             Muted(t("Every match of the duplicate moves to the player you keep; the duplicate is deleted."))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
-                PlayerPicker(players, mergeFrom, mergeInto, Modifier.weight(1f)) { mergeFrom = it }
-                Muted(t("into"))
-                PlayerPicker(players, mergeInto, mergeFrom, Modifier.weight(1f)) { mergeInto = it }
-            }
-            SecondaryButton(t("Merge"), Modifier.fillMaxWidth().padding(top = 6.dp), enabled = mergeFrom != null && mergeInto != null, danger = true) {
-                error = repo.run(MergePlayers(repo.newId(), mergeFrom!!, mergeInto!!))
-                if (error == null) { mergeFrom = null; mergeInto = null }
-            }
+            Spacer(Modifier.height(6.dp))
+            TwoPlayers(repo, mergeFrom, mergeInto, t("into")) { from, into -> mergeFrom = from; mergeInto = into; mergeError = null }
+            ErrorText(mergeError)
+            SecondaryButton(t("Merge"), Modifier.fillMaxWidth().padding(top = 6.dp), enabled = mergeFrom != null && mergeInto != null, danger = true) { merging = true }
+        }
+    }
+    val duplicate = data.players[mergeFrom]
+    val kept = data.players[mergeInto]
+    if (merging && duplicate != null && kept != null) {
+        MergeDialog(duplicate, kept, { matchCounts[it.uid] ?: 0 }, t("Recent changes"), onDismiss = { merging = false }) {
+            mergeError = repo.run(MergePlayers(repo.newId(), duplicate.uid, kept.uid))
+            if (mergeError == null) { mergeFrom = null; mergeInto = null }
         }
     }
     renaming?.let { p ->

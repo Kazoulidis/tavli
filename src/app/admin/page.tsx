@@ -4,6 +4,7 @@ import { openInvites } from "@/lib/links";
 import { tagOf } from "@/lib/names";
 import { inviteLimits, lastNameRequired, registrationOpen } from "@/lib/settings";
 import { listPeople } from "@/lib/user-ops";
+import { playersToPick } from "@/lib/stats";
 import { InviteSomeone } from "@/components/invite";
 import { InviteLimitsForm, LastNameSwitch, RegistrationSwitch } from "./registration";
 import { PageHeader, Section } from "@/components/ui";
@@ -21,6 +22,7 @@ export default async function AdminPage() {
   const viewer = await requirePage("admin");
   const t = await getT();
   const people = listPeople();
+  const met = new Map(playersToPick(viewer.id).map((p) => [p.id, p]));
   const toName = people.filter((p) => p.needsNames).length;
   const lastRequired = lastNameRequired();
   const actor = { id: viewer.id!, role: viewer.role };
@@ -84,7 +86,10 @@ export default async function AdminPage() {
             selfId={viewer.id!}
             people={people
               .filter((u) => u.role !== "guest" || u.hasPassword)
-              .map((u) => ({ id: u.id, name: u.fullName, tag: tagOf(u.username, u.id), matches: u.matches, account: u.hasPassword }))}
+              .map((u) => ({
+                id: u.id, name: u.fullName, publicLastName: null, tag: tagOf(u.username, u.id), avatar: met.get(u.id)?.avatar ?? null,
+                together: met.get(u.id)?.together ?? 0, lastMet: met.get(u.id)?.lastMet ?? 0, me: u.id === viewer.id, matches: u.matches, account: u.hasPassword,
+              }))}
           />
         </div>
       </Section>

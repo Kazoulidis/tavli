@@ -80,7 +80,8 @@ and rivalries.
   **This month** (in the server's timezone). A season counts only matches that finished in it, and Elo
   restarts at 1500 for it.
 - **Head-to-Head** ranks every pairing by matches played. It shows match, round, point, gammon and
-  backgammon totals and each player's best point streak. You can also compare any two players.
+  backgammon totals and each player's best point streak. Pick one player to see only their pairings, or
+  two to compare them.
 
 ## Elo rating
 

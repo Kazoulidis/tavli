@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -26,24 +27,20 @@ import app.tavliscore.model.MatchStatus
 @Composable
 fun HeadToHeadScreen(repo: Repository, open: (String) -> Unit) {
     val data by repo.data.collectAsStateWithLifecycle()
-    val pairs = rememberComputed(data) { Stats.pairs(data) }
-    var a by remember { mutableStateOf<String?>(null) }
-    var b by remember { mutableStateOf<String?>(null) }
-    /** Which of the two is being chosen, 1 or 2. */
-    var side by remember { mutableIntStateOf(0) }
+    // Kept while a pairing is open, so coming back finds the same list.
+    var pickedA by rememberSaveable { mutableStateOf<String?>(null) }
+    var pickedB by rememberSaveable { mutableStateOf<String?>(null) }
+    val a = pickedA?.takeIf { it in data.players }
+    val b = pickedB?.takeIf { it in data.players }
+    val every = rememberComputed(data) { Stats.pairs(data) }
+    val pairs = every.filter { p -> listOfNotNull(a, b).all { it == p.a.uid || it == p.b.uid } }
 
     Page {
         PageTitle(t("Head-to-Head"), t("Every pairing that has finished a match, most played first."))
         TCard(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
             Muted(t("COMPARE"), size = 11)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                ChoiceChip(a?.let { data.playerName(it) } ?: t("Player…"), a != null || side == 1, Modifier.weight(1f)) { side = if (side == 1) 0 else 1 }
-                Muted(t("vs"))
-                ChoiceChip(b?.let { data.playerName(it) } ?: t("Player…"), b != null || side == 2, Modifier.weight(1f)) { side = if (side == 2) 0 else 2 }
-            }
-            if (side != 0) key(side) {
-                PlayerMenu(repo, exclude = if (side == 1) b else a) { if (side == 1) a = it else b = it; side = 0 }
-            }
+            TwoPlayers(repo, a, b, t("vs"), clearable = true) { x, y -> pickedA = x; pickedB = y }
+            if (a == null && b == null) Muted(t("Pick just one to see only their pairings."), Modifier.padding(top = 6.dp))
             Spacer(Modifier.height(6.dp))
             PrimaryButton(t("Show"), Modifier.fillMaxWidth(), enabled = a != null && b != null) { open("pair/$a/$b") }
         }
@@ -78,22 +75,6 @@ fun HeadToHeadScreen(repo: Repository, open: (String) -> Unit) {
                         " · " + t("{0} played", formatDuration(p.totalDurationSeconds)) + " · " + t("last {0}", formatDate(p.lastPlayedAt)),
                 )
             }
-        }
-    }
-}
-
-@Composable
-fun PlayerPicker(players: List<app.tavliscore.model.Player>, value: String?, exclude: String?, modifier: Modifier = Modifier, onPick: (String) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box(modifier) {
-        ChoiceChip(players.firstOrNull { it.uid == value }?.name ?: t("Player…"), value != null, Modifier.fillMaxWidth()) { open = true }
-        DropdownMenu(open, { open = false }) {
-            for (p in players) if (p.uid != exclude) DropdownMenuItem({
-                Column {
-                    Text(p.name)
-                    tellApart(p, players)?.let { Muted(it, size = 11) }
-                }
-            }, { onPick(p.uid); open = false })
         }
     }
 }

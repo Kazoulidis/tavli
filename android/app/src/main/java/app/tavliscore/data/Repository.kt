@@ -73,6 +73,8 @@ class Repository(private val context: Context) {
 
     /** Leaderboard and stats period, shared by the screens that offer it. */
     val range = MutableStateFlow(TimeRange.all)
+    /** The same for the top rivalries on the home page, which have their own. */
+    val rivalRange = MutableStateFlow(TimeRange.all)
 
     private val _photoTick = MutableStateFlow(0)
     /** Goes up whenever photos are downloaded, so photo views reload their files. */

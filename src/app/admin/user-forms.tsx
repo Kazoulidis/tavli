@@ -8,6 +8,7 @@ import { ROLE_NAME, ROLES, type Role } from "@/lib/constants";
 import { useT } from "@/components/i18n";
 import { NoAccountMark } from "@/components/invite";
 import { OneTimeLink } from "@/components/one-time-link";
+import { TwoPlayers, type PickablePlayer, type PlayerDetail, type TwoIds } from "@/components/player-search";
 import { N_ } from "@/lib/n";
 import { NAME_PART_MAX, splitName, tagOf } from "@/lib/names";
 import type { PersonRow } from "@/lib/user-ops";
@@ -227,56 +228,39 @@ export function AdminToolsToggle({ on }: { on: boolean }) {
   );
 }
 
-type Person = { id: number; name: string; tag: string; matches: number; account: boolean };
+type Person = PickablePlayer & { matches: number; account: boolean };
 
 /** Merge a duplicate profile into the person who stays; their stats follow. */
 export function MergePlayersForm({ people, selfId }: { people: Person[]; selfId: number }) {
   const t = useT();
   const [state, action, pending] = useActionState<ActionResult | null, FormData>(adminMergePlayers, null);
-  const [fromId, setFromId] = useState("");
-  const [intoId, setIntoId] = useState("");
-  const from = people.find((p) => String(p.id) === fromId);
-  const into = people.find((p) => String(p.id) === intoId);
-  const label = (p: Person) => `${p.name} · ${p.tag} · ${t.plural(p.matches, "match", "matches")}${p.account ? ` · ${t("has an account")}` : ""}`;
+  const [ids, setIds] = useState<TwoIds>([null, null]);
+  const [from, into] = ids.map((id) => people.find((p) => p.id === id));
+  // Duplicates often share a name: then the username says which one is meant.
+  const [fromName, intoName] = [from, into].map((p) => p && (from?.name === into?.name ? `${p.name} (${p.tag})` : p.name));
+  // Which of two namesakes to keep: how much each has played, and who has an account.
+  const detail: PlayerDetail = (p) => {
+    const { tag, matches, account } = people.find((x) => x.id === p.id)!;
+    return { under: account ? `${tag} · ${t("has an account")}` : tag, end: t.plural(matches, "match", "matches") };
+  };
 
   return (
     <form
       action={action}
       onSubmit={(e) => {
-        if (!confirm(t("Merge {0} into {1}? {0} will be deleted. You can undo it under Recent admin changes.", from?.name, into?.name))) {
+        if (!confirm(t("Merge {0} into {1}? {0} will be deleted. You can undo it under Recent admin changes.", fromName, intoName))) {
           e.preventDefault();
         }
       }}
       className="space-y-3"
     >
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label>
-          <span className="label">{t("Duplicate (will be removed)")}</span>
-          <select name="fromId" className="input" value={fromId} onChange={(e) => setFromId(e.target.value)} required>
-            <option value="" disabled>{t("Choose…")}</option>
-            {people.map((p) => (
-              <option key={p.id} value={p.id} disabled={p.id === selfId || String(p.id) === intoId}>
-                {label(p)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          <span className="label">{t("Keep")}</span>
-          <select name="intoId" className="input" value={intoId} onChange={(e) => setIntoId(e.target.value)} required>
-            <option value="" disabled>{t("Choose…")}</option>
-            {people.map((p) => (
-              <option key={p.id} value={p.id} disabled={String(p.id) === fromId}>
-                {label(p)}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
+      <input type="hidden" name="fromId" value={from?.id ?? ""} />
+      <input type="hidden" name="intoId" value={into?.id ?? ""} />
+      <TwoPlayers players={people} value={[from?.id ?? null, into?.id ?? null]} onChange={setIds} labels={[t("Duplicate (will be removed)"), t("Keep")]} showLabels between="→" never={selfId} detail={detail} />
       {from && into && (
         <p className="rounded-lg bg-surface-2 px-3 py-2 text-sm">
-          {t("{0} gets all {1} of {2}'s matches and rounds, and {2} is deleted.", into.name, from.matches, from.name)}
-          {!into.account && from.account && ` ${t("{0} also takes over the account.", into.name)}`}
+          {t("{0} gets all {1} of {2}'s matches and rounds, and {2} is deleted.", intoName, from.matches, fromName)}
+          {!into.account && from.account && ` ${t("{0} also takes over the account.", intoName)}`}
         </p>
       )}
       {state?.error && <p className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{t(state.error)}</p>}

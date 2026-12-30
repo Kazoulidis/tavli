@@ -67,6 +67,18 @@ class ServerScreensTest {
                 wait(t("Merge duplicate players"))
                 compose.onNodeWithText(t("The server can be updated to {0}", "99.0.0")).assertExists()
                 shot("$language-admin")
+                // Merging shows who has an account, as two people may share a name.
+                compose.onAllNodes(hasText(t("Player…")) and hasClickAction()).onLast().performScrollTo().performClick()
+                wait(t("has an account"))
+                shot("$language-admin-merge")
+                compose.onAllNodes(hasText(t("has an account"), substring = true) and hasClickAction()).onLast().performScrollTo().performClick()
+                compose.onAllNodes(hasText(t("Player…")) and hasClickAction()).onLast().performScrollTo().performClick()
+                compose.waitForIdle()
+                compose.onAllNodes(hasText("#0", substring = true) and hasClickAction()).onLast().performScrollTo().performClick()
+                compose.onAllNodes(hasText(t("Merge")) and hasClickAction()).onLast().performScrollTo().performClick()
+                wait(t("Cancel"))
+                compose.onAllNodes(isRoot()).onLast().captureRoboImage("build/server-screens/$language-admin-merge-question.png")
+                compose.onAllNodes(hasText(t("Cancel")) and hasClickAction()).onLast().performClick()
                 val marked = repo.data.value.players.values.first { p -> p.needsAccount }
                 it.onActivity { a -> a.onBackPressedDispatcher.onBackPressed() }
                 compose.onAllNodes(hasText(t("Players")) and hasClickAction()).onFirst().performClick()

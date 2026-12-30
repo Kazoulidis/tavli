@@ -54,7 +54,7 @@ are whole seconds.
 Which server this is and whose key it is. A cheap first request to test a key.
 
 ```json
-{ "api": 1, "server": "1.9.2", "me": { "id": "a1…", "name": "Eleni K.", "role": "admin", "scope": "score" } }
+{ "api": 1, "server": "1.9.3", "me": { "id": "a1…", "name": "Eleni K.", "role": "admin", "scope": "score" } }
 ```
 
 `me` is `null` when a server that lets anyone read is asked without a key.

@@ -11,17 +11,21 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getT())("Head-to-Head") };
 }
 
-export default async function OpponentsPage() {
+export default async function OpponentsPage({ searchParams }: PageProps<"/opponents">) {
   const viewer = await requirePage("guest");
-  const pairs = listPairs();
+  const sp = await searchParams;
   const players = playersToPick(viewer.id);
+  const picked = [sp.a, sp.b].map((v) => players.find((p) => String(p.id) === v)?.id ?? null) as [number | null, number | null];
+  if (picked[0] === picked[1]) picked[1] = null;
+  const [one, other] = picked[0] ? picked : [picked[1], null];
+  const pairs = listPairs(one ?? undefined).filter((p) => !other || p.playerAId === other || p.playerBId === other);
   const t = await getT();
 
   return (
     <div className="mx-auto max-w-2xl">
       <PageHeader title={t("Head-to-Head")} subtitle={t("Every pairing that has finished a match, most played first.")} />
       <div className="card mb-6 p-4">
-        <ComparePicker players={players} />
+        <ComparePicker players={players} picked={picked} />
       </div>
       {pairs.length === 0 ? (
         <Empty>{t("No finished matches yet.")}</Empty>

@@ -300,6 +300,8 @@ val GREEK: Map<String, String> = mapOf(
     // Head-to-Head.
     "Every pairing that has finished a match, most played first." to "Κάθε ζευγάρι με τελειωμένο αγώνα, πρώτα όσα έπαιξαν περισσότερο.",
     "COMPARE" to "ΣΥΓΚΡΙΣΗ",
+    "Pick just one to see only their pairings." to "Διάλεξε μόνο έναν για να δεις μόνο τα δικά του ζευγάρια.",
+    "has an account" to "έχει λογαριασμό",
     "vs" to "με",
     "Show" to "Προβολή",
     "No finished matches yet." to "Κανένας τελειωμένος αγώνας ακόμη.",
@@ -455,6 +457,8 @@ val GREEK: Map<String, String> = mapOf(
     "Add" to "Προσθήκη",
     "Rename" to "Μετονομασία",
     "Merge duplicates" to "Συγχώνευση διπλών",
+    "Merge {0} into {1}?" to "Συγχώνευση: {0} → {1};",
+    "{0} will be deleted, and all their matches move to {1}. You can undo it under {2}." to "Ο παίκτης {0} θα διαγραφεί και όλοι οι αγώνες του θα περάσουν στον παίκτη {1}. Αναιρείται από: {2}.",
     "Every match of the duplicate moves to the player you keep; the duplicate is deleted." to "Όλοι οι αγώνες του διπλού πάνε στον παίκτη που μένει· το διπλό διαγράφεται.",
     "Recent changes" to "Πρόσφατες αλλαγές",
     "Corrections such as deleted or edited matches, and renamed, deleted or merged players. Undo puts them back as they were, as long as nothing has changed them since." to "Διορθώσεις όπως διαγραμμένοι ή αλλαγμένοι αγώνες και παίκτες που μετονομάστηκαν, διαγράφηκαν ή συγχωνεύτηκαν. Η αναίρεση τα επαναφέρει, αν δεν έχουν αλλάξει από τότε.",

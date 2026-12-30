@@ -60,6 +60,8 @@ fun AdminScreen(repo: Repository, onHideTab: () -> Unit) {
     var loadError by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
+    /** Said by the Merge button: the top of the page is far above it. */
+    var mergeError by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<AdminPerson?>(null) }
     var adding by remember { mutableStateOf(false) }
@@ -81,10 +83,10 @@ fun AdminScreen(repo: Repository, onHideTab: () -> Unit) {
 
     /** Runs one server action; on success shows [done] and reloads the list. */
     fun act(done: String, action: String, fields: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit = {}, after: () -> Unit = {}) {
-        busy = true; error = null; message = null
+        busy = true; error = null; message = null; mergeError = null
         scope.launch {
             val err = repo.admin(action, fields)
-            if (err == null) { message = done; after(); reload() } else error = err
+            if (err == null) { message = done; after(); reload() } else if (action == "mergePlayers") mergeError = err else error = err
             busy = false
         }
     }
@@ -213,7 +215,7 @@ fun AdminScreen(repo: Repository, onHideTab: () -> Unit) {
             }
         }
 
-        if (list != null && list.size >= 2) MergeCard(list, me, busy) { from, into ->
+        if (list != null && list.size >= 2) MergeCard(repo, list, me, busy, mergeError) { from, into ->
             act(t("Merged."), "mergePlayers", { put("fromUid", from); put("intoUid", into) })
         }
 
@@ -336,21 +338,33 @@ fun AdminScreen(repo: Repository, onHideTab: () -> Unit) {
 }
 
 @Composable
-private fun MergeCard(people: List<AdminPerson>, me: String?, busy: Boolean, onMerge: (String, String) -> Unit) {
+private fun MergeCard(repo: Repository, people: List<AdminPerson>, me: String?, busy: Boolean, error: String?, onMerge: (String, String) -> Unit) {
     var from by remember { mutableStateOf<String?>(null) }
     var into by remember { mutableStateOf<String?>(null) }
     // The pickers take players; the account you are signed in with cannot be merged away.
-    val all = people.map { Player(uid = it.uid, name = it.fullName, role = it.role, username = it.username, number = it.number) }
+    val data by repo.data.collectAsStateWithLifecycle()
+    val all = remember(people, data) {
+        people.map { Player(uid = it.uid, name = it.fullName, role = it.role, username = it.username, number = it.number, avatarVersion = data.players[it.uid]?.avatarVersion) }
+    }
+    val byUid = remember(people) { people.associateBy { it.uid } }
+    var asking by remember { mutableStateOf(false) }
     SectionTitle(t("Merge duplicate players"))
     TCard(Modifier.fillMaxWidth()) {
         Muted(t("Someone ended up with two profiles? Pick the duplicate and the one to keep. Every match and round moves to the kept profile, its stats are recalculated, and the duplicate is deleted."), size = 13)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-            PlayerPicker(all.filter { it.uid != me }, from, into, Modifier.weight(1f)) { from = it }
-            Muted(t("into"))
-            PlayerPicker(all, into, from, Modifier.weight(1f)) { into = it }
-        }
-        SecondaryButton(t("Merge"), Modifier.fillMaxWidth().padding(top = 6.dp), enabled = !busy && from != null && into != null, danger = true) {
-            onMerge(from!!, into!!); from = null; into = null
+        Spacer(Modifier.height(8.dp))
+        // Which of two namesakes to keep: how much each has played, and who has an account.
+        TwoPlayers(repo, from, into, t("into"), never = me, people = all, detail = { p ->
+            val x = byUid.getValue(p.uid)
+            listOfNotNull(x.tag, if (x.hasLogin) t("has an account") else null).joinToString(" · ") to plural(x.matches, "match", "matches")
+        }) { x, y -> from = x; into = y }
+        ErrorText(error)
+        SecondaryButton(t("Merge"), Modifier.fillMaxWidth().padding(top = 6.dp), enabled = !busy && from != null && into != null, danger = true) { asking = true }
+    }
+    val duplicate = all.firstOrNull { it.uid == from }
+    val kept = all.firstOrNull { it.uid == into }
+    if (asking && duplicate != null && kept != null) {
+        MergeDialog(duplicate, kept, { byUid.getValue(it.uid).matches }, t("Recent admin changes"), onDismiss = { asking = false }) {
+            onMerge(duplicate.uid, kept.uid); from = null; into = null
         }
     }
 }

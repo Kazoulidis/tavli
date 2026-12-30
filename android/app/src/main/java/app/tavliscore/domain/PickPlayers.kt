@@ -12,8 +12,9 @@ object PickPlayers {
     /**
      * Before any searching: the person themselves, the 4 they played last, the 4 they play most, and others
      * while there is room. Offline nobody is signed in, so [me] is null and everyone's matches count.
+     * [people] are those to pick from.
      */
-    fun sections(d: TavliData, me: String?, exclude: String?): Sections {
+    fun sections(d: TavliData, me: String?, exclude: String?, people: List<Player> = Stats.players(d)): Sections {
         val times = mutableMapOf<String, Int>()
         val last = mutableMapOf<String, Long>()
         for (m in d.matches.values) {
@@ -25,7 +26,7 @@ object PickPlayers {
             }
             for (uid in people) { times[uid] = (times[uid] ?: 0) + 1; last[uid] = maxOf(last[uid] ?: 0, m.startedAt) }
         }
-        val free = Stats.players(d).filter { it.uid != exclude }
+        val free = people.filter { it.uid != exclude }
         val others = free.filter { it.uid != me }
         val met = others.filter { it.uid in times }
         val recent = met.sortedByDescending { last[it.uid] }.take(EACH)

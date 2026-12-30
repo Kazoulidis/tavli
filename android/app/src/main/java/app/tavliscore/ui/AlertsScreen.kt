@@ -171,7 +171,7 @@ fun AlertsScreen(repo: Repository) {
                     for (p in players) Toggle(p.name, p.uid in alerts.players) { on -> edit { it.withPlayer(p.uid, on) } }
                 }
                 SectionTitle(t("Rivalries"))
-                Rivalries(alerts, data, players, edit)
+                Rivalries(repo, alerts, data, edit)
             }
 
             SectionTitle(t("When a match ends"))
@@ -187,9 +187,9 @@ fun AlertsScreen(repo: Repository) {
 
 @Composable
 private fun Rivalries(
+    repo: Repository,
     alerts: LiveAlerts,
     data: app.tavliscore.model.TavliData,
-    players: List<app.tavliscore.model.Player>,
     edit: ((LiveAlerts) -> LiveAlerts) -> Unit,
 ) {
     var a by remember { mutableStateOf<String?>(null) }
@@ -204,11 +204,7 @@ private fun Rivalries(
                 TextButton({ edit { it.withPair(x.uid, y.uid, false) } }) { Text(t("Remove"), color = T.danger) }
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            PlayerPicker(players, a, b, Modifier.weight(1f)) { a = it }
-            Muted(t("vs"))
-            PlayerPicker(players, b, a, Modifier.weight(1f)) { b = it }
-        }
+        TwoPlayers(repo, a, b, t("vs")) { x, y -> a = x; b = y }
         SecondaryButton(t("Add rivalry"), Modifier.fillMaxWidth().padding(top = 6.dp), enabled = a != null && b != null) {
             val x = a!!; val y = b!!
             edit { it.withPair(x, y, true) }

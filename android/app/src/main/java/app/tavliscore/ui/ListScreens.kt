@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -37,7 +38,8 @@ fun HomeScreen(repo: Repository, open: (String) -> Unit) {
     val me = repo.actor.uid
     val joining = remember(data, me) { data.matches.values.filter { m -> m.notStarted && m.question != null && me != null && me in setOf(m.player1Uid, m.player2Uid, m.createdByUid) } }
     val recent = remember(data) { Stats.matches(data, status = MatchStatus.completed).take(6) }
-    val rivalries = rememberComputed(data) { Stats.pairs(data).take(4) }
+    val rivalRange by repo.rivalRange.collectAsStateWithLifecycle()
+    val rivalries = rememberComputed(data, rivalRange) { Stats.pairs(data, rivalRange.start()).take(4) }
 
     // Phones narrower than 400dp leave the player's name too little room next to five columns, so
     // Gammons is left out there, as the website does.
@@ -93,8 +95,10 @@ fun HomeScreen(repo: Repository, open: (String) -> Unit) {
         if (board.any { Elo.isProvisional(it.elo.played) }) {
             Muted(t("? Fewer than {0} matches, so this rating can still change a lot.", Elo.PROVISIONAL), Modifier.padding(top = 6.dp), size = 11)
         }
-        if (rivalries.isNotEmpty()) {
+        if (recent.isNotEmpty()) {
             SectionTitle(t("Top rivalries"), action = { TextButton({ open("h2h") }) { Text(t("Head-to-Head →"), color = T.felt) } })
+            RangeChips(rivalRange, Modifier.fillMaxWidth().padding(bottom = 8.dp)) { repo.rivalRange.value = it }
+            if (rivalries.isEmpty()) EmptyCard(t("No finished matches {0}.", rivalRange.label.lowercase()))
             for (r in rivalries) {
                 TCard(Modifier.fillMaxWidth().padding(bottom = 8.dp), onClick = { open("pair/${r.a.uid}/${r.b.uid}") }) {
                     // Equal side widths keep the score centred, however long either name is.
@@ -186,8 +190,10 @@ fun MatchRow(data: TavliData, m: Match, onClick: () -> Unit) {
 fun HistoryScreen(repo: Repository, open: (String) -> Unit) {
     val data by repo.data.collectAsStateWithLifecycle()
     val settings by repo.settings.collectAsStateWithLifecycle()
-    var status by remember { mutableStateOf<MatchStatus?>(null) }
-    var player by remember { mutableStateOf<String?>(null) }
+    // Kept while a match is open, so coming back finds the same list.
+    var status by rememberSaveable { mutableStateOf<MatchStatus?>(null) }
+    var picked by rememberSaveable { mutableStateOf<String?>(null) }
+    val player = picked?.takeIf { it in data.players }
     var menu by remember { mutableStateOf(false) }
     val list = remember(data, status, player) { Stats.matches(data, player, status) }
     val tools = settings.tools && repo.actor.isAdmin
@@ -206,7 +212,7 @@ fun HistoryScreen(repo: Repository, open: (String) -> Unit) {
             ChoiceChip(player?.let { data.playerName(it) } ?: t("All players"), player != null) { menu = !menu }
         }
         if (menu) Box(Modifier.padding(bottom = 10.dp)) {
-            PlayerMenu(repo, onEveryone = if (player == null) null else { { player = null; menu = false } }) { player = it; menu = false }
+            PlayerMenu(repo, onEveryone = if (player == null) null else { { picked = null; menu = false } }) { picked = it; menu = false }
         }
         if (list.isEmpty()) EmptyCard(t("No matches match this filter."))
         for (m in list) MatchRow(data, m) { open("match/${m.uid}") }

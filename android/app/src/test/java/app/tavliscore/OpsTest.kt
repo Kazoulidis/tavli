@@ -128,6 +128,8 @@ class OpsTest {
         val pair = Stats.pair(d, a, b)!!
         assertEquals("Antonis", pair.a.name) // alphabetical, though Vasilis was player 1
         assertEquals(2 to 0, pair.aMatchWins to pair.bMatchWins)
+        assertEquals("a period counts only what ended in it", listOf(3, 1), listOf(null, 150 * min).map { Stats.pairs(d, it).single().matchesPlayed })
+        assertTrue(Stats.pairs(d, 400 * min).isEmpty())
         val (left, right) = d.sides(d.matches.values.first())
         assertEquals("Antonis" to "Vasilis", left.player.name to right.player.name)
     }

@@ -115,26 +115,85 @@ fun PlayerChooser(label: String, repo: Repository, pick: PlayerPick, exclude: St
     }
 }
 
-/** The people to pick from: the ones played with last and most, then a search through everyone. */
+/** Asks before [from] is merged into [into]. Namesakes are told apart by username, or by how much each has played. */
 @Composable
-fun PlayerMenu(repo: Repository, exclude: String? = null, onEveryone: (() -> Unit)? = null, onNew: (() -> Unit)? = null, onPick: (String) -> Unit) {
+fun MergeDialog(from: Player, into: Player, matches: (Player) -> Int, undo: String, onDismiss: () -> Unit, onMerge: () -> Unit) {
+    fun label(p: Player) = when {
+        from.name != into.name -> p.name
+        p.tag != null -> "${p.name} (${p.tag})"
+        from.wholeName != into.wholeName -> p.wholeName
+        else -> "${p.name} (${plural(matches(p), "match", "matches")})"
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(t("Merge {0} into {1}?", label(from), label(into))) },
+        text = { Text(t("{0} will be deleted, and all their matches move to {1}. You can undo it under {2}.", label(from), label(into), undo)) },
+        confirmButton = { TextButton({ onDismiss(); onMerge() }) { Text(t("Merge"), color = T.danger) } },
+        dismissButton = { TextButton(onDismiss) { Text(t("Cancel")) } },
+    )
+}
+
+/**
+ * Two players side by side, with one list under them for whichever is being chosen. Neither can be picked twice.
+ * With [clearable], a side can go back to nobody; [never] is someone the first side cannot be.
+ */
+@Composable
+fun TwoPlayers(
+    repo: Repository, a: String?, b: String?, between: String, clearable: Boolean = false, never: String? = null,
+    people: List<Player>? = null, detail: ((Player) -> Pair<String?, String>)? = null, onPick: (String?, String?) -> Unit,
+) {
+    val data by repo.data.collectAsStateWithLifecycle()
+    val all = people ?: remember(data) { Stats.players(data) }
+    var side by remember { mutableIntStateOf(0) }
+    fun put(uid: String?) { if (side == 1) onPick(uid, b) else onPick(a, uid); side = 0 }
+    @Composable fun RowScope.Side(n: Int, uid: String?) {
+        val chosen = all.firstOrNull { it.uid == uid }
+        val namesake = chosen != null && all.any { it.uid != uid && it.name == chosen.name }
+        ChoiceChip(chosen?.name ?: t("Player…"), chosen != null || side == n, Modifier.weight(1f), sub = if (namesake) tellApart(chosen, all) else null) { side = if (side == n) 0 else n }
+    }
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Side(1, a)
+            Muted(between)
+            Side(2, b)
+        }
+        if (side != 0) key(side) {
+            val now = if (side == 1) a else b
+            PlayerMenu(
+                repo, exclude = if (side == 1) b else a, people = if (side == 1 && never != null) all.filter { it.uid != never } else all, detail = detail,
+                onEveryone = if (clearable && now != null) { { put(null) } } else null,
+            ) { put(it) }
+        }
+    }
+}
+
+/**
+ * The people to pick from: the ones played with last and most, then a search through everyone. [detail] is what
+ * stands under a name and at the end of its row, instead of the username and the matches together.
+ */
+@Composable
+fun PlayerMenu(
+    repo: Repository, exclude: String? = null, onEveryone: (() -> Unit)? = null, onNew: (() -> Unit)? = null,
+    people: List<Player>? = null, detail: ((Player) -> Pair<String?, String>)? = null, onPick: (String) -> Unit,
+) {
     val data by repo.data.collectAsStateWithLifecycle()
     var search by remember { mutableStateOf<SearchBy?>(null) }
     var first by remember { mutableStateOf("") }
     var last by remember { mutableStateOf("") }
     var user by remember { mutableStateOf("") }
     val shape = RoundedCornerShape(12.dp)
-    val free = remember(data, exclude) { Stats.players(data).filter { it.uid != exclude } }
-    val lists = remember(data, exclude) { PickPlayers.sections(data, repo.actor.uid, exclude) }
+    val all = people ?: remember(data) { Stats.players(data) }
+    val free = remember(all, exclude) { all.filter { it.uid != exclude } }
+    val lists = remember(data, all, exclude) { PickPlayers.sections(data, repo.actor.uid, exclude, all) }
     @Composable fun PlayerRow(p: Player) {
         HorizontalDivider(color = T.line)
         Row(Modifier.fillMaxWidth().clickable { onPick(p.uid) }.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Avatar(repo, p, 32.dp)
             Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                 Text(p.name + if (p.uid == repo.actor.uid) t(" (you)") else "", color = T.ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                tellApart(p, free)?.let { Muted(it) }
+                (if (detail != null) detail(p).first else tellApart(p, free))?.let { Muted(it) }
             }
-            lists.met[p.uid]?.let { Muted(plural(it, "match", "matches")) }
+            (if (detail != null) detail(p).second else lists.met[p.uid]?.let { plural(it, "match", "matches") })?.let { Muted(it) }
         }
     }
     @Composable fun Heading(text: String) = Text(text.caps(), Modifier.fillMaxWidth().background(T.surface2).padding(horizontal = 10.dp, vertical = 4.dp), color = T.muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)

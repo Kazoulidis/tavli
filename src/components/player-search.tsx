@@ -65,8 +65,11 @@ export function PlayerMenuButton({ open, onClick, children, ...label }: { open: 
   );
 }
 
+/** What stands under a name and at the end of its row, instead of the username and the matches with the viewer. */
+export type PlayerDetail = (p: PickablePlayer) => { under: string; end: string };
+
 /** The people to pick from: the ones played with last and most, then a search through everyone. */
-export function PlayerMenu({ players, onPick, before, after }: { players: PickablePlayer[]; onPick: (id: number) => void; before?: ReactNode; after?: ReactNode }) {
+export function PlayerMenu({ players, onPick, before, after, detail }: { players: PickablePlayer[]; onPick: (id: number) => void; before?: ReactNode; after?: ReactNode; detail?: PlayerDetail }) {
   const t = useT();
   const [search, setSearch] = useState<Search | null>(null);
   const found = search && findPlayers(players, search);
@@ -99,9 +102,9 @@ export function PlayerMenu({ players, onPick, before, after }: { players: Pickab
                       <Avatar id={p.id} name={p.name} version={p.avatar} size="sm" />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-semibold">{p.name}{p.me && ` ${t("(you)")}`}</span>
-                        <span className="block truncate text-xs text-muted">{p.tag}</span>
+                        <span className="block truncate text-xs text-muted">{detail?.(p).under ?? p.tag}</span>
                       </span>
-                      {p.together > 0 && <span className="shrink-0 text-xs text-muted">{t.plural(p.together, "match", "matches")}</span>}
+                      {(detail || p.together > 0) && <span className="shrink-0 text-xs text-muted">{detail?.(p).end ?? t.plural(p.together, "match", "matches")}</span>}
                     </button>
                   </li>
                 ))}
@@ -116,6 +119,61 @@ export function PlayerMenu({ players, onPick, before, after }: { players: Pickab
           {canSearch && <button type="button" className="btn-secondary w-full" onClick={() => setSearch(NO_SEARCH)}>{t("Search players")}</button>}
           {after}
         </div>
+      )}
+    </div>
+  );
+}
+
+export type TwoIds = [number | null, number | null];
+
+/** Two players side by side, with one list under them for whichever is being chosen. Neither can be picked twice. */
+export function TwoPlayers({ players, value, onChange, labels, showLabels, between, clearable, never, detail }: {
+  players: PickablePlayer[];
+  value: TwoIds;
+  onChange: (v: TwoIds) => void;
+  labels: [string, string];
+  /** Written above each side, instead of only read out. */
+  showLabels?: boolean;
+  between: string;
+  /** A side can go back to nobody. */
+  clearable?: boolean;
+  /** Someone the first side cannot be. */
+  never?: number;
+  detail?: PlayerDetail;
+}) {
+  const t = useT();
+  const [side, setSide] = useState<0 | 1 | null>(null);
+  const put = (id: number | null) => {
+    onChange(side === 0 ? [id, value[1]] : [value[0], id]);
+    setSide(null);
+  };
+  const button = (i: 0 | 1) => {
+    const chosen = players.find((p) => p.id === value[i]);
+    const namesake = chosen && players.some((p) => p.id !== chosen.id && p.name === chosen.name);
+    return (
+      <div className="min-w-0">
+        {showLabels && <span className="label" aria-hidden>{labels[i]}</span>}
+        <PlayerMenuButton open={side === i} onClick={() => setSide(side === i ? null : i)} aria-label={`${labels[i]}: ${chosen ? (namesake ? `${chosen.name}, ${chosen.tag}` : chosen.name) : t("Choose a player…")}`}>
+          {chosen ? <>{chosen.name}{namesake && <span className="block truncate text-xs text-muted">{chosen.tag}</span>}</> : <span className="text-muted">{t("Player…")}</span>}
+        </PlayerMenuButton>
+      </div>
+    );
+  };
+  return (
+    <div className="space-y-2">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-2">
+        {button(0)}
+        <span className="self-end py-2.5 text-sm font-semibold text-muted">{between}</span>
+        {button(1)}
+      </div>
+      {side !== null && (
+        <PlayerMenu
+          key={side}
+          players={players.filter((p) => p.id !== value[side === 0 ? 1 : 0] && !(side === 0 && p.id === never))}
+          onPick={put}
+          before={clearable && value[side] !== null && <button type="button" className="btn-secondary w-full" onClick={() => put(null)}>{t("All players")}</button>}
+          detail={detail}
+        />
       )}
     </div>
   );

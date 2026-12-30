@@ -1,8 +1,22 @@
 # Changelog
 
 Versions follow `MAJOR.MINOR.PATCH`. The server image is tagged with the same number on
-`ghcr.io/kazoulidis/tavli` (`:1.9.2`, `:1.9`, `:latest`), and the Android app's `versionName` matches it.
+`ghcr.io/kazoulidis/tavli` (`:1.9.3`, `:1.9`, `:latest`), and the Android app's `versionName` matches it.
 The APK is attached to each GitHub release.
+
+## 1.9.3 — 2026-12-30
+
+Server and Android app (1.9.3, versionCode 22). They can be updated in any order; the database does not change.
+
+- **Head-to-Head of one player.** Pick just one of the two players to see only their pairings; pick both to compare
+  them as before. Website and app.
+- **The player search in the last places without it:** merging two players (website and app) and adding a rivalry to the
+  match notifications (app). When merging, each person shows their matches and whether they have an account.
+- App: merging two players asks first, naming who is deleted and who stays. It used to happen at once.
+  If the merge is refused, the reason stands by the button.
+- Website: two players with the same name are told apart by their username when merging.
+- App: **Top rivalries** on Home has its own All time / This year / This month, as on the website.
+- App: Match History and Head-to-Head keep the players you picked when you open a match or pairing and come back.
 
 ## 1.9.2 — 2026-12-30
 
