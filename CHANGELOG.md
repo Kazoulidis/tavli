@@ -1,8 +1,27 @@
 # Changelog
 
 Versions follow `MAJOR.MINOR.PATCH`. The server image is tagged with the same number on
-`ghcr.io/kazoulidis/tavli` (`:1.9.1`, `:1.9`, `:latest`), and the Android app's `versionName` matches it.
+`ghcr.io/kazoulidis/tavli` (`:1.9.2`, `:1.9`, `:latest`), and the Android app's `versionName` matches it.
 The APK is attached to each GitHub release.
+
+## 1.9.2 — 2026-12-30
+
+Server and Android app (1.9.2, versionCode 21). Update them together: until both are updated they show different
+per-game ratings. Ratings are worked out again from the matches, so nothing is converted.
+
+- **Calmer ratings per game.** The Portes, Plakoto and Fevga ratings move a third less with each round, as lucky runs
+  weighed too much. Everyone's per-game ratings change a little.
+- **A win never costs rating.** When a big favourite only just wins, neither player's rating moves. The Elo rating is
+  otherwise the same.
+- **New players are marked on the leaderboard:** a rating from fewer than 10 matches has a question mark, as in "1520?".
+- Website: **Top rivalries** shows as many pairs as fit beside the leaderboard and ends level with it. It has
+  its own All time / This year / This month.
+- **The same player search everywhere.** Match History, Players and Head-to-Head find people as New Match does: by first
+  and last name or by username, with the ones you played last and play most at the top.
+  Website and app.
+- The sign-in page no longer has a name as an example in the username field.
+- The sign-in, sync, approvals, API and admin tests now run on GitHub too, before a server image is published.
+  `npm run test:server` runs them on your own build.
 
 ## 1.9.1 — 2026-12-30
 

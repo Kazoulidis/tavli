@@ -72,7 +72,7 @@ fun HomeScreen(repo: Repository, open: (String) -> Unit) {
                 Row(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
                     Muted("#", Modifier.width(22.dp), size = 11)
                     Muted(t("PLAYER"), Modifier.weight(1f), size = 11)
-                    Muted(t("ELO"), Modifier.width(46.dp), size = 11, align = TextAlign.Center)
+                    Muted(t("ELO"), Modifier.width(54.dp), size = 11, align = TextAlign.Center)
                     Muted(t("W–L"), Modifier.width(52.dp), size = 11, align = TextAlign.Center)
                     Muted(t("POINTS"), Modifier.width(60.dp), size = 11, align = TextAlign.Center)
                     if (wide) Muted(t("GAMMONS"), Modifier.width(60.dp), size = 11, align = TextAlign.Center)
@@ -82,13 +82,16 @@ fun HomeScreen(repo: Repository, open: (String) -> Unit) {
                     Row(Modifier.fillMaxWidth().clickable { open("player/${p.player.uid}") }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("${i + 1}", Modifier.width(22.dp), color = T.muted, fontWeight = FontWeight.Bold)
                         PlayerName(p.player, Modifier.weight(1f).padding(end = 4.dp))
-                        CountWithShare(Elo.text(p.elo.rating), p.eloLast?.let { Elo.delta(it) } ?: "", Modifier.width(46.dp))
+                        CountWithShare(Elo.text(p.elo.rating) + if (Elo.isProvisional(p.elo.played)) "?" else "", p.eloLast?.let { Elo.delta(it) } ?: "", Modifier.width(54.dp))
                         CountWithShare("${p.matchesWon}–${p.matchesLost}", pct(p.matchesWon, p.matchesWon + p.matchesLost), Modifier.width(52.dp))
                         CountWithShare("${p.pointsFor}–${p.pointsAgainst}", pct(p.pointsFor, p.pointsFor + p.pointsAgainst), Modifier.width(60.dp))
                         if (wide) CountWithShare("${p.gammonsWon}", pct(p.gammonsWon, p.roundsWon), Modifier.width(60.dp))
                     }
                 }
             }
+        }
+        if (board.any { Elo.isProvisional(it.elo.played) }) {
+            Muted(t("? Fewer than {0} matches, so this rating can still change a lot.", Elo.PROVISIONAL), Modifier.padding(top = 6.dp), size = 11)
         }
         if (rivalries.isNotEmpty()) {
             SectionTitle(t("Top rivalries"), action = { TextButton({ open("h2h") }) { Text(t("Head-to-Head →"), color = T.felt) } })
@@ -200,13 +203,10 @@ fun HistoryScreen(repo: Repository, open: (String) -> Unit) {
             ChoiceChip(t("All"), status == null) { status = null }
             ChoiceChip(t("Live"), status == MatchStatus.active) { status = MatchStatus.active }
             ChoiceChip(t("Finished"), status == MatchStatus.completed) { status = MatchStatus.completed }
-            Box {
-                ChoiceChip(player?.let { data.playerName(it) } ?: t("All players"), player != null) { menu = true }
-                DropdownMenu(menu, { menu = false }) {
-                    DropdownMenuItem({ Text(t("All players")) }, { player = null; menu = false })
-                    for (p in Stats.players(data)) DropdownMenuItem({ Text(p.name) }, { player = p.uid; menu = false })
-                }
-            }
+            ChoiceChip(player?.let { data.playerName(it) } ?: t("All players"), player != null) { menu = !menu }
+        }
+        if (menu) Box(Modifier.padding(bottom = 10.dp)) {
+            PlayerMenu(repo, onEveryone = if (player == null) null else { { player = null; menu = false } }) { player = it; menu = false }
         }
         if (list.isEmpty()) EmptyCard(t("No matches match this filter."))
         for (m in list) MatchRow(data, m) { open("match/${m.uid}") }

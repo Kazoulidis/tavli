@@ -27,18 +27,22 @@ import app.tavliscore.model.MatchStatus
 fun HeadToHeadScreen(repo: Repository, open: (String) -> Unit) {
     val data by repo.data.collectAsStateWithLifecycle()
     val pairs = rememberComputed(data) { Stats.pairs(data) }
-    val players = remember(data) { Stats.players(data) }
     var a by remember { mutableStateOf<String?>(null) }
     var b by remember { mutableStateOf<String?>(null) }
+    /** Which of the two is being chosen, 1 or 2. */
+    var side by remember { mutableIntStateOf(0) }
 
     Page {
         PageTitle(t("Head-to-Head"), t("Every pairing that has finished a match, most played first."))
         TCard(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
             Muted(t("COMPARE"), size = 11)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                PlayerPicker(players, a, b, Modifier.weight(1f)) { a = it }
+                ChoiceChip(a?.let { data.playerName(it) } ?: t("Player…"), a != null || side == 1, Modifier.weight(1f)) { side = if (side == 1) 0 else 1 }
                 Muted(t("vs"))
-                PlayerPicker(players, b, a, Modifier.weight(1f)) { b = it }
+                ChoiceChip(b?.let { data.playerName(it) } ?: t("Player…"), b != null || side == 2, Modifier.weight(1f)) { side = if (side == 2) 0 else 2 }
+            }
+            if (side != 0) key(side) {
+                PlayerMenu(repo, exclude = if (side == 1) b else a) { if (side == 1) a = it else b = it; side = 0 }
             }
             Spacer(Modifier.height(6.dp))
             PrimaryButton(t("Show"), Modifier.fillMaxWidth(), enabled = a != null && b != null) { open("pair/$a/$b") }

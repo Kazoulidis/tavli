@@ -25,7 +25,7 @@ export function LoginForm({ next, by: first, oldAccounts, lastRequired }: { next
       ) : (
         <label className="block" key={typed.username}>
           <span className="label">{t("Username")}</span>
-          <input name="username" className="input" defaultValue={typed.username} autoComplete="username" autoCapitalize="none" placeholder="Antonis" required autoFocus={!typed.username} />
+          <input name="username" className="input" defaultValue={typed.username} autoComplete="username" autoCapitalize="none" required autoFocus={!typed.username} />
         </label>
       )}
       {state.needNumber && (

@@ -61,7 +61,7 @@ All screenshots show made-up players.
 - **History and calendar.** Every match with its rounds, and a calendar per player and per pairing.
 - **Invites.** Anyone who plays can invite someone with a link or QR code that works once, for 15 minutes.
   Admins see who invited whom, can set limits, and can open registration to everyone.
-- **Private last names.** People appear as "Antonis K."; a whole last name shows only on the profile of
+- **Private last names.** People appear as "Maria K."; a whole last name shows only on the profile of
   someone who wants that. Admins can make last names optional.
 - **Roles.** Admins, players, referees and read-only guests.
 - **Corrections.** Admins can fix or add past matches, and undo any correction.
@@ -174,6 +174,7 @@ On Windows, double-click `start-tavli.bat` instead. It installs everything and r
 | Command | Does |
 | --- | --- |
 | `npm test` | Unit tests |
+| `npm run test:server` | Sign-in, sync, approvals, API and admin tests on a finished build, with throwaway databases |
 | `npm run lint` | Linter |
 | `npm run db:generate` | A migration after editing `src/db/schema.ts` |
 | `build-image.bat` | The Docker image without Docker (`scripts/build-image.mjs`) |

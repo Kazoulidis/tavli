@@ -94,12 +94,7 @@ private enum class SearchBy { fullName, username }
 fun PlayerChooser(label: String, repo: Repository, pick: PlayerPick, exclude: String?) {
     val data by repo.data.collectAsStateWithLifecycle()
     var open by remember { mutableStateOf(false) }
-    var search by remember { mutableStateOf<SearchBy?>(null) }
-    var first by remember { mutableStateOf("") }
-    var last by remember { mutableStateOf("") }
-    var user by remember { mutableStateOf("") }
     val shape = RoundedCornerShape(12.dp)
-    fun close() { open = false; search = null; first = ""; last = ""; user = "" }
 
     Column(Modifier.fillMaxWidth()) {
         Muted(label.caps(), size = 11)
@@ -115,62 +110,76 @@ fun PlayerChooser(label: String, repo: Repository, pick: PlayerPick, exclude: St
             }
             return@Column
         }
-        ChoiceChip(pick.uid?.let { data.playerName(it) } ?: t("Choose a player…"), pick.uid != null, Modifier.fillMaxWidth()) { if (open) close() else open = true }
-        if (!open) return@Column
+        ChoiceChip(pick.uid?.let { data.playerName(it) } ?: t("Choose a player…"), pick.uid != null, Modifier.fillMaxWidth()) { open = !open }
+        if (open) PlayerMenu(repo, exclude, onNew = { pick.startNew(); open = false }) { pick.choose(it); open = false }
+    }
+}
 
-        val free = remember(data, exclude) { Stats.players(data).filter { it.uid != exclude } }
-        val lists = remember(data, exclude) { PickPlayers.sections(data, repo.actor.uid, exclude) }
-        @Composable fun PlayerRow(p: Player) {
-            HorizontalDivider(color = T.line)
-            Row(Modifier.fillMaxWidth().clickable { pick.choose(p.uid); close() }.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Avatar(repo, p, 32.dp)
-                Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                    Text(p.name + if (p.uid == repo.actor.uid) t(" (you)") else "", color = T.ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    tellApart(p, free)?.let { Muted(it) }
-                }
-                lists.met[p.uid]?.let { Muted(plural(it, "match", "matches")) }
+/** The people to pick from: the ones played with last and most, then a search through everyone. */
+@Composable
+fun PlayerMenu(repo: Repository, exclude: String? = null, onEveryone: (() -> Unit)? = null, onNew: (() -> Unit)? = null, onPick: (String) -> Unit) {
+    val data by repo.data.collectAsStateWithLifecycle()
+    var search by remember { mutableStateOf<SearchBy?>(null) }
+    var first by remember { mutableStateOf("") }
+    var last by remember { mutableStateOf("") }
+    var user by remember { mutableStateOf("") }
+    val shape = RoundedCornerShape(12.dp)
+    val free = remember(data, exclude) { Stats.players(data).filter { it.uid != exclude } }
+    val lists = remember(data, exclude) { PickPlayers.sections(data, repo.actor.uid, exclude) }
+    @Composable fun PlayerRow(p: Player) {
+        HorizontalDivider(color = T.line)
+        Row(Modifier.fillMaxWidth().clickable { onPick(p.uid) }.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Avatar(repo, p, 32.dp)
+            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                Text(p.name + if (p.uid == repo.actor.uid) t(" (you)") else "", color = T.ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                tellApart(p, free)?.let { Muted(it) }
             }
+            lists.met[p.uid]?.let { Muted(plural(it, "match", "matches")) }
         }
-        @Composable fun Heading(text: String) = Text(text.caps(), Modifier.fillMaxWidth().background(T.surface2).padding(horizontal = 10.dp, vertical = 4.dp), color = T.muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+    }
+    @Composable fun Heading(text: String) = Text(text.caps(), Modifier.fillMaxWidth().background(T.surface2).padding(horizontal = 10.dp, vertical = 4.dp), color = T.muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
 
-        // Opened, the list scrolls up far enough that its buttons are clear of the round + button below.
-        val intoView = remember { BringIntoViewRequester() }
-        var size by remember { mutableStateOf(IntSize.Zero) }
-        val clear = with(LocalDensity.current) { 64.dp.toPx() }
-        LaunchedEffect(size != IntSize.Zero) {
-            if (size != IntSize.Zero) intoView.bringIntoView(Rect(0f, 0f, size.width.toFloat(), size.height + clear))
-        }
-        Column(Modifier.bringIntoViewRequester(intoView).onSizeChanged { size = it }.fillMaxWidth().padding(top = 6.dp).clip(shape).background(T.surface).border(1.dp, T.line, shape)) {
-            when (val by = search) {
-                null -> {
-                    for (p in lists.me) PlayerRow(p)
-                    if (lists.recent.isNotEmpty()) { Heading(t("Played recently")); for (p in lists.recent) PlayerRow(p) }
-                    if (lists.top.isNotEmpty()) { Heading(t("Play most often")); for (p in lists.top) PlayerRow(p) }
-                    if (lists.rest.isNotEmpty()) { if (lists.recent.isNotEmpty()) Heading(t("Other players")); for (p in lists.rest) PlayerRow(p) }
-                    if (free.isEmpty()) Muted(t("No players yet."), Modifier.padding(12.dp), size = 14)
-                }
-                else -> {
-                    Column(Modifier.padding(10.dp)) {
-                        // Usernames come from a server; offline there are only names.
-                        if (repo.mode == Mode.server) Row(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            ChoiceChip(t("By name"), by == SearchBy.fullName, Modifier.weight(1f)) { search = SearchBy.fullName }
-                            ChoiceChip(t("By username"), by == SearchBy.username, Modifier.weight(1f)) { search = SearchBy.username }
-                        }
-                        if (by == SearchBy.fullName) NameFields(first, last, { first = it }, { last = it })
-                        else OutlinedTextField(user, { user = it }, Modifier.fillMaxWidth(), label = { Text(t("Username or number")) }, singleLine = true,
-                            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, capitalization = KeyboardCapitalization.None))
+    // Opened, the list scrolls up far enough that its buttons are clear of the round + button below.
+    val intoView = remember { BringIntoViewRequester() }
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    val clear = with(LocalDensity.current) { 64.dp.toPx() }
+    LaunchedEffect(size != IntSize.Zero) {
+        if (size != IntSize.Zero) intoView.bringIntoView(Rect(0f, 0f, size.width.toFloat(), size.height + clear))
+    }
+    Column(Modifier.bringIntoViewRequester(intoView).onSizeChanged { size = it }.fillMaxWidth().padding(top = 6.dp).clip(shape).background(T.surface).border(1.dp, T.line, shape)) {
+        when (val by = search) {
+            null -> {
+                if (onEveryone != null) SecondaryButton(t("All players"), Modifier.fillMaxWidth().padding(8.dp)) { onEveryone() }
+                for (p in lists.me) PlayerRow(p)
+                if (lists.recent.isNotEmpty()) { Heading(t("Played recently")); for (p in lists.recent) PlayerRow(p) }
+                if (lists.top.isNotEmpty()) { Heading(t("Play most often")); for (p in lists.top) PlayerRow(p) }
+                if (lists.rest.isNotEmpty()) { if (lists.recent.isNotEmpty()) Heading(t("Other players")); for (p in lists.rest) PlayerRow(p) }
+                if (free.isEmpty()) Muted(t("No players yet."), Modifier.padding(12.dp), size = 14)
+            }
+            else -> {
+                Column(Modifier.padding(10.dp)) {
+                    // Usernames come from a server; offline there are only names.
+                    if (repo.mode == Mode.server) Row(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ChoiceChip(t("By name"), by == SearchBy.fullName, Modifier.weight(1f)) { search = SearchBy.fullName }
+                        ChoiceChip(t("By username"), by == SearchBy.username, Modifier.weight(1f)) { search = SearchBy.username }
                     }
-                    val found = if (by == SearchBy.fullName) PickPlayers.byName(free, first, last) else PickPlayers.byUsername(free, user)
-                    // A longer list than this is searched further, not scrolled.
-                    for (p in found.take(MOST_FOUND)) PlayerRow(p)
-                    if (found.isEmpty()) Muted(t("Nobody found."), Modifier.padding(12.dp), size = 14)
-                    if (found.size > MOST_FOUND) Muted(t("{0} more: type more of the name.", found.size - MOST_FOUND), Modifier.padding(12.dp), size = 13)
+                    if (by == SearchBy.fullName) NameFields(first, last, { first = it }, { last = it })
+                    else OutlinedTextField(user, { user = it }, Modifier.fillMaxWidth(), label = { Text(t("Username or number")) }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, capitalization = KeyboardCapitalization.None))
                 }
+                val found = if (by == SearchBy.fullName) PickPlayers.byName(free, first, last) else PickPlayers.byUsername(free, user)
+                // A longer list than this is searched further, not scrolled.
+                for (p in found.take(MOST_FOUND)) PlayerRow(p)
+                if (found.isEmpty()) Muted(t("Nobody found."), Modifier.padding(12.dp), size = 14)
+                if (found.size > MOST_FOUND) Muted(t("{0} more: type more of the name.", found.size - MOST_FOUND), Modifier.padding(12.dp), size = 13)
             }
+        }
+        val canSearch = search == null && free.isNotEmpty()
+        if (canSearch || onNew != null) {
             HorizontalDivider(color = T.line)
             Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (search == null && free.isNotEmpty()) SecondaryButton(t("Search players"), Modifier.fillMaxWidth()) { search = SearchBy.fullName }
-                SecondaryButton(t("+ New player"), Modifier.fillMaxWidth()) { pick.startNew(); close() }
+                if (canSearch) SecondaryButton(t("Search players"), Modifier.fillMaxWidth()) { search = SearchBy.fullName }
+                if (onNew != null) SecondaryButton(t("+ New player"), Modifier.fillMaxWidth()) { onNew() }
             }
         }
     }

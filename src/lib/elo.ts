@@ -12,7 +12,8 @@
  *
  * The rating moves by K × (score − expected score), where the expected score
  * comes from the rating gap: beating a stronger player gains a lot, beating a
- * weaker one little (only a big favourite scraping through can lose rating).
+ * weaker one little. A big favourite who scrapes through did worse than
+ * expected, but a win never costs rating: then nobody's rating moves.
  * Everyone starts at 1500, and new players move faster (K 40 for their first
  * 10 matches, then 20) so a newcomer reaches their level quickly and settled
  * ratings stay steady.
@@ -40,6 +41,10 @@ export const ELO_MAX_WEIGHT = 2;
 /** How much a match counts, by its length: √(points played ÷ 5), at most 2. */
 export const lengthWeight = (score1: number, score2: number) =>
   Math.min(ELO_MAX_WEIGHT, Math.sqrt((score1 + score2) / ELO_REFERENCE_POINTS));
+
+/** The winner did so much worse than expected of them that the win would cost rating. */
+const winWouldCost = (score1: number, score2: number, expected1: number) =>
+  (score1 - score2) * (matchScore(score1, score2) - expected1) < 0;
 
 export type EloMatch<Id> = {
   /** Used only to break ties between matches that ended at the same moment. */
@@ -91,7 +96,7 @@ export function computeElo<Id>(list: EloMatch<Id>[]) {
     const b = get(m.player2);
     const scoreA = matchScore(m.score1, m.score2);
     const expectedA = expectedScore(a.rating, b.rating);
-    const weight = lengthWeight(m.score1, m.score2);
+    const weight = winWouldCost(m.score1, m.score2, expectedA) ? 0 : lengthWeight(m.score1, m.score2);
     const newA = a.rating + kFor(a.played) * weight * (scoreA - expectedA);
     const newB = b.rating + kFor(b.played) * weight * (1 - scoreA - (1 - expectedA));
     matches.set(
@@ -117,10 +122,11 @@ export function computeElo<Id>(list: EloMatch<Id>[]) {
  * A rating per game (Portes, Plakoto, Fevga). A match mixes all three, so these
  * are replayed round by round instead: each round is one game of its type, won
  * or lost, and a gammon moves the ratings twice as far as a single win, a
- * backgammon three times. Rounds are many, so K is smaller than for matches.
+ * backgammon three times. Rounds are many and each is mostly dice, so K is much
+ * smaller than for matches (24 and 12 until 1.9.1, which let lucky runs decide).
  */
-export const ROUND_K_NEW = 24;
-export const ROUND_K = 12;
+export const ROUND_K_NEW = 16;
+export const ROUND_K = 8;
 /** Rounds of one game a player plays with the faster K. */
 export const ROUND_PROVISIONAL = 20;
 
@@ -153,6 +159,9 @@ export function computeGameElo<Id, Game extends string>(list: EloRound<Id, Game>
 
 /** Ratings are kept exact and only rounded for display. */
 export const eloText = (rating: number) => String(Math.round(rating));
+
+/** Few matches so far, so the rating can still be far off. Shown as "1520?". */
+export const isProvisional = (played: number) => played < ELO_PROVISIONAL;
 
 /** "+12" / "−8" / "±0" for a rating change, rounded the way the two ratings are shown. */
 export function eloDelta(c: EloChange) {

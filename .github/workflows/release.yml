@@ -53,6 +53,12 @@ jobs:
       - run: node scripts/build-image.mjs --arch arm64 --tag tavli:latest
       - run: node scripts/build-image.mjs --arch amd64 --tag tavli:latest --skip-build
 
+      # Sign-in, sync, approvals, the API and admin tools, each against its own fresh server from this build.
+      - name: Website suites
+        run: npm run test:server
+        env:
+          TAVLI_DIST_DIR: .next-image
+
       # An image Docker cannot load or that does not start is never published.
       - name: Start the image
         run: |

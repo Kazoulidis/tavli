@@ -17,6 +17,7 @@ import app.tavliscore.data.AppUpdates
 import app.tavliscore.data.Mode
 import app.tavliscore.data.Repository
 import app.tavliscore.domain.LiveAlerts
+import app.tavliscore.domain.plural
 import app.tavliscore.domain.t
 import app.tavliscore.ui.PickProblem
 import app.tavliscore.ui.PlayerPick
@@ -155,6 +156,53 @@ class ScreenshotTest {
 
     @Config(qualifiers = NARROW)
     @Test fun firstRunGreekNarrowLargeText() = firstRun("greek-narrow-large-text", greek = true, fontScale = 1.3f)
+
+    /** Ratings from few matches have a question mark, with a line that says why. */
+    private fun newPlayers(name: String, greek: Boolean = false, fontScale: Float = 1f) {
+        open(name, greek = greek, fontScale = fontScale)
+        val all = SampleData.build()
+        val kept = all.matches.values.filter { it.status == MatchStatus.completed }.sortedBy { it.endedAt }.take(24).associateBy { it.uid }
+        app.repository.replaceOfflineData(all.copy(matches = kept, rounds = all.rounds.filterValues { it.matchUid in kept }), emptyMap())
+        compose.waitForIdle()
+        compose.onNode(hasText(t("? Fewer than {0} matches, so this rating can still change a lot.", 10))).performScrollTo()
+        shot("16-new-players")
+    }
+
+    @Test fun newPlayersLight() = newPlayers("light")
+
+    @Config(qualifiers = NARROW)
+    @Test fun newPlayersGreekNarrowLargeText() = newPlayers("greek-narrow-large-text", greek = true, fontScale = 1.3f)
+
+    /** Match History, Players and Head-to-Head find people as New Match does. */
+    private fun searching(name: String, greek: Boolean = false, fontScale: Float = 1f) {
+        open(name, greek = greek, fontScale = fontScale)
+        fun type(label: String, text: String) = compose.onNode(hasText(label) and androidx.compose.ui.test.hasSetTextAction()).run { performScrollTo(); performTextReplacement(text) }
+
+        tap(t("Matches")); tap(t("All players")); shot("17-history-players")
+        val everyone = app.repository.data.value.matches.size
+        val hers = app.repository.data.value.matches.values.count { uid("Eleni D.") in listOf(it.player1Uid, it.player2Uid) }
+        fun counted(n: Int) = compose.onNodeWithText(plural(n, "match", "matches")).assertExists()
+        counted(everyone)
+        tap(t("Search players")); type(t("First name"), "ele"); tap("Eleni D."); counted(hers)
+        tap("Eleni D."); tap(t("All players")); counted(everyone)
+
+        tap(t("Players")); tap(t("Choose a player…")); shot("18-players-menu")
+        tap(t("Search players")); type(t("First name"), "zz"); compose.onNodeWithText(t("Nobody found.")).assertExists()
+        type(t("First name"), "ko"); tap("Kostas R.")
+        compose.onNodeWithText(t("Choose a player…")).assertDoesNotExist() // on the profile now
+        back(); compose.onNodeWithText(t("Choose a player…")).assertExists()
+
+        tap(t("Head-to-Head"))
+        tap(t("Player…")); tap(t("Search players")); type(t("Last name"), "p"); shot("19-compare-search")
+        compose.onAllNodes(hasText("Nikos P.") and hasText(t("Search players")).not() and hasClickAction()).onFirst().performScrollTo().performClick()
+        compose.waitForIdle()
+        shot("20-compare-picked")
+    }
+
+    @Test fun searchingLight() = searching("light")
+
+    @Config(qualifiers = NARROW)
+    @Test fun searchingGreekNarrowLargeText() = searching("greek-narrow-large-text", greek = true, fontScale = 1.3f)
 
     @Test fun anInviteLinkOpensTheInvitePage() {
         val repo = app.repository

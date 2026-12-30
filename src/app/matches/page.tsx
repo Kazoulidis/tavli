@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { adminToolsOn, canPlay, getT, requirePage } from "@/lib/auth";
-import { countMatches, listMatches, listPlayers } from "@/lib/stats";
+import { countMatches, listMatches, playersToPick } from "@/lib/stats";
 import { MatchList } from "@/components/match-list";
 import { PageHeader } from "@/components/ui";
 import { PlayerFilter } from "@/components/player-filter";
@@ -20,7 +20,7 @@ export default async function MatchesPage({ searchParams }: PageProps<"/matches"
   const status = sp.status === "active" || sp.status === "completed" ? sp.status : undefined;
   const playerId = Number(sp.player) || undefined;
 
-  const players = listPlayers();
+  const players = playersToPick(viewer.id);
   const total = countMatches({ status, playerId });
   const shown = Math.max(PAGE, Math.floor(Number(sp.show)) || 0);
   const matches = listMatches({ status, playerId, limit: shown });
@@ -68,9 +68,7 @@ export default async function MatchesPage({ searchParams }: PageProps<"/matches"
         {chip(t("All"), qs(), !status)}
         {chip(t("Live"), qs("active"), status === "active")}
         {chip(t("Finished"), qs("completed"), status === "completed")}
-        <div className="ml-auto">
-          <PlayerFilter players={players} />
-        </div>
+        <PlayerFilter players={players} />
       </div>
       <MatchList matches={matches} empty={t("No matches match this filter.")} />
       {total > matches.length && (

@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { canPlay, getT, requirePage } from "@/lib/auth";
-import { getLeaderboard, listMatches, listPairs } from "@/lib/stats";
+import { getLeaderboard, listMatches, listRivalries } from "@/lib/stats";
 import { formatDuration, pct } from "@/lib/format";
-import { eloDelta, eloText } from "@/lib/elo";
+import { ELO_PROVISIONAL, eloDelta, eloText, isProvisional } from "@/lib/elo";
 import { parseRange, rangeStart, RANGE_LABEL } from "@/lib/ranges";
 import { RangeTabs } from "@/components/range-tabs";
 import { openWaiting } from "@/lib/approvals";
@@ -14,7 +14,10 @@ import { Avatar, Empty, PageHeader, PlayerLink, ResultPill, Section, StatusBadge
 
 export default async function Home({ searchParams }: PageProps<"/">) {
   const viewer = await requirePage("guest");
-  const range = parseRange((await searchParams).range);
+  const query = await searchParams;
+  const range = parseRange(query.range);
+  // The rivalries have their own period.
+  const rivalsRange = parseRange(query.rivals);
   const live = listMatches({ status: "active" });
   // Matches that start once everyone in them agrees: shown to those people and to whoever asked.
   const joining = viewer.id
@@ -22,7 +25,9 @@ export default async function Home({ searchParams }: PageProps<"/">) {
     : [];
   const recent = listMatches({ status: "completed", limit: 6 });
   const board = getLeaderboard(rangeStart(range)).filter((p) => p.matchesPlayed > 0);
-  const rivalries = listPairs().slice(0, 4);
+  const unsure = board.some((p) => isProvisional(p.elo.played));
+  const beside = rivalriesBeside(board.length);
+  const rivalries = listRivalries(rangeStart(rivalsRange)).slice(0, Math.max(RIVALRIES_ON_PHONES, beside));
   const marked = needAccountFor(viewer);
   const t = await getT();
 
@@ -84,11 +89,11 @@ export default async function Home({ searchParams }: PageProps<"/">) {
 
       {recent.length > 0 && (
       <>
-      <div className="grid gap-x-8 lg:grid-cols-5">
+      <div className={`grid gap-x-8 lg:grid-cols-5 ${unsure ? "lg:pb-4" : ""}`}>
         <div className="min-w-0 lg:col-span-3">
           <Section title={t("Leaderboard")} action={<Link href="/players" className="text-sm font-semibold text-felt hover:underline">{t("All players →")}</Link>}>
             <div className="mb-3">
-              <RangeTabs path="/" value={range} />
+              <RangeTabs path="/" value={range} other={{ param: "rivals", value: rivalsRange }} />
             </div>
             {board.length === 0 ? (
               <Empty>{range === "all" ? t("Finish a match to start the leaderboard.") : t("No finished matches: {0}.", t(RANGE_LABEL[range]).toLowerCase())}</Empty>
@@ -121,6 +126,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
                         </td>
                         <td className="td whitespace-nowrap px-2 text-center font-semibold leading-tight tabular-nums">
                           {eloText(p.elo.rating)}
+                          {isProvisional(p.elo.played) && <span className="font-normal text-muted" title={t("provisional")}>?</span>}
                           {p.eloLast && <Sub>{eloDelta(p.eloLast)}</Sub>}
                         </td>
                         {/* Counts with their percentage underneath, in small grey type. */}
@@ -145,17 +151,25 @@ export default async function Home({ searchParams }: PageProps<"/">) {
                 </table>
               </div>
             )}
+            {unsure && (
+              // On wide screens it hangs below, so the rivalries line up with the table itself.
+              <p className="mt-2 text-xs text-muted lg:absolute">{t("? Fewer than {0} matches, so this rating can still change a lot.", ELO_PROVISIONAL)}</p>
+            )}
           </Section>
         </div>
-        <div className="min-w-0 lg:col-span-2">
-          <Section title={t("Top rivalries")} action={<Link href="/opponents" className="text-sm font-semibold text-felt hover:underline">{t("Head-to-head →")}</Link>}>
+        <div className="flex min-w-0 flex-col lg:col-span-2">
+          <Section fill title={t("Top rivalries")} action={<Link href="/opponents" className="text-sm font-semibold text-felt hover:underline">{t("Head-to-head →")}</Link>}>
+            <div className="mb-3">
+              <RangeTabs path="/" value={rivalsRange} param="rivals" other={{ param: "range", value: range }} />
+            </div>
             {rivalries.length === 0 ? (
-              <Empty>{t("No rivalries yet.")}</Empty>
+              <Empty>{rivalsRange === "all" ? t("No rivalries yet.") : t("No finished matches: {0}.", t(RANGE_LABEL[rivalsRange]).toLowerCase())}</Empty>
             ) : (
-              <ul className="space-y-2">
-                {rivalries.map((r) => (
-                  <li key={r.id}>
-                    <Link href={`/opponents/${r.playerAId}/${r.playerBId}`} className="card block p-3 hover:border-felt">
+              // Stretched to end where the leaderboard does, once there are enough of them.
+              <ul className={`grid gap-2 ${rivalries.length >= beside ? "lg:flex-1 lg:auto-rows-fr" : ""}`}>
+                {rivalries.map((r, i) => (
+                  <li key={`${r.playerAId}-${r.playerBId}`} className={i >= beside ? "lg:hidden" : i >= RIVALRIES_ON_PHONES ? "hidden lg:block" : ""}>
+                    <Link href={`/opponents/${r.playerAId}/${r.playerBId}`} className="card flex h-full flex-col justify-center p-3 hover:border-felt">
                       {/* Equal side columns keep the score centred, however long either name is. */}
                       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 text-sm font-semibold">
                         <span className="truncate">{r.playerAName}</span>
@@ -185,6 +199,11 @@ export default async function Home({ searchParams }: PageProps<"/">) {
     </>
   );
 }
+
+const RIVALRIES_ON_PHONES = 4;
+
+/** How many rivalries fit beside a leaderboard of this many players: 72 px each and 8 between, against 50.5 px a row and 36 px of headings. */
+const rivalriesBeside = (rows: number) => Math.max(3, Math.floor((36 + 50.5 * rows + 8) / 80));
 
 function Sub({ children }: { children: ReactNode }) {
   return <div className="text-xs font-normal leading-none text-muted">{children}</div>;

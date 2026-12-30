@@ -61,9 +61,10 @@ export function Empty({ children }: { children: ReactNode }) {
   return <div className="card px-6 py-10 text-center text-sm text-muted">{children}</div>;
 }
 
-export function Section({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
+/** With `fill`, on wide screens it is as tall as its flex column, for content that stretches. */
+export function Section({ title, children, action, fill }: { title: string; children: ReactNode; action?: ReactNode; fill?: boolean }) {
   return (
-    <section className="mb-8">
+    <section className={`mb-8 ${fill ? "lg:flex lg:flex-1 lg:flex-col" : ""}`}>
       <div className="mb-3 flex items-center justify-between gap-3">
         <h2 className="text-lg font-bold">{title}</h2>
         {action}

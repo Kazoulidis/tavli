@@ -74,9 +74,22 @@ test("the rating gap counts: beating a stronger player gains more than beating a
   assert.ok(gain(vsStrong.get("s")!) < gain(vsWeak.get("w")!));
 });
 
-test("a close win gains while 100 ahead, and only a big favourite scraping through loses", () => {
+test("a win never costs rating: when a big favourite scrapes through, nobody's rating moves", () => {
   assert.ok(matchScore(5, 4) > expectedScore(1600, 1500)); // 100 ahead: 0.78 beats the expected 0.64
   assert.ok(matchScore(5, 4) < expectedScore(1750, 1500)); // 250 ahead: expected 0.81
+  const many = Array.from({ length: 20 }, (_, i) => m(`a${String(i).padStart(2, "0")}`, "s", "w", 12, 0, i));
+  const last = (score1: number, score2: number) => {
+    const c = computeElo([...many, m("z", "s", "w", score1, score2, 99)]).matches.get("z")!;
+    assert.ok(c.get("s")!.before - c.get("w")!.before > 250);
+    return [c.get("s")!.after - c.get("s")!.before, c.get("w")!.after - c.get("w")!.before];
+  };
+  assert.deepEqual(last(5, 4), [0, 0]);
+  assert.ok(last(5, 0)[0] > 0 && last(5, 0)[1] < 0, "a clear win still counts");
+  assert.ok(last(4, 4)[0] < 0 && last(4, 4)[1] > 0, "and so does a draw");
+  assert.ok(last(4, 5)[0] < 0 && last(4, 5)[1] > 0, "and a defeat");
+  // The same with the favourite as the second player.
+  const c = computeElo([...many, m("z", "w", "s", 4, 5, 99)]).matches.get("z")!;
+  assert.equal(c.get("s")!.after, c.get("s")!.before);
 });
 
 test("match length: short matches count less, long ones more, up to twice", () => {
@@ -124,8 +137,8 @@ test("matches the shared fixture the Android app is also checked against", () =>
 test("per-game ratings: each round counts in its own game, a gammon twice as much", () => {
   const r = (uid: string, game: string, winner: string, points: number) => ({ uid, game, player1: "a", player2: "b", winner, points, endedAt: Number(uid) });
   const games = computeGameElo([r("1", "portes", "a", 1), r("2", "plakoto", "b", 2)]);
-  assert.equal(games.get("portes")!.get("a")!.rating, 1512); // 1500 + 24 × 0.5
-  assert.equal(games.get("plakoto")!.get("b")!.rating, 1524); // a gammon: 2 × 24 × 0.5
+  assert.equal(games.get("portes")!.get("a")!.rating, 1508); // 1500 + 16 × 0.5
+  assert.equal(games.get("plakoto")!.get("b")!.rating, 1516); // a gammon: 2 × 16 × 0.5
   assert.equal(games.get("plakoto")!.get("a")!.played, 1);
   assert.equal(games.get("fevga"), undefined);
 });

@@ -14,7 +14,7 @@ import kotlin.math.roundToInt
  * ended, scoring each match half by the result and half by the share of the
  * points (5–0 is 1, a 5–4 win about 0.78, gammons and backgammons count as their
  * points); the rating gap sets the expected score; start 1500, K 40 for a player's first 10 matches and 20 after,
- * weighted by the match's length (√(points played ÷ 5), at most 2).
+ * weighted by the match's length (√(points played ÷ 5), at most 2). A win never costs rating.
  * EloTest checks this against the same tests/fixtures/elo-cases.json.
  */
 object Elo {
@@ -44,6 +44,13 @@ object Elo {
     /** How much a match counts, by its length: √(points played ÷ 5), at most 2. */
     fun lengthWeight(score1: Int, score2: Int) = minOf(MAX_WEIGHT, kotlin.math.sqrt((score1 + score2) / REFERENCE_POINTS))
 
+    /** The winner did so much worse than expected of them that the win would cost rating. */
+    private fun winWouldCost(score1: Int, score2: Int, expected1: Double) =
+        (score1 - score2) * (matchScore(score1, score2) - expected1) < 0
+
+    /** Few matches so far, so the rating can still be far off. Shown as "1520?". */
+    fun isProvisional(played: Int) = played < PROVISIONAL
+
     private fun kFor(played: Int) = if (played < PROVISIONAL) K_NEW else K
 
     fun <Id> compute(list: List<Game<Id>>): Result<Id> {
@@ -58,7 +65,7 @@ object Elo {
             val b = players[m.player2] ?: Rating()
             val scoreA = matchScore(m.score1, m.score2)
             val expectedA = expectedScore(a.rating, b.rating)
-            val weight = lengthWeight(m.score1, m.score2)
+            val weight = if (winWouldCost(m.score1, m.score2, expectedA)) 0.0 else lengthWeight(m.score1, m.score2)
             val newA = a.rating + kFor(a.played) * weight * (scoreA - expectedA)
             val newB = b.rating + kFor(b.played) * weight * (1 - scoreA - (1 - expectedA))
             matches[m.uid] = mapOf(m.player1 to Change(a.rating, newA), m.player2 to Change(b.rating, newB))
@@ -95,8 +102,8 @@ object Elo {
 
     // ------------------------------------------------------------ per game type (computeGameElo in elo.ts)
 
-    const val ROUND_K_NEW = 24.0
-    const val ROUND_K = 12.0
+    const val ROUND_K_NEW = 16.0
+    const val ROUND_K = 8.0
     const val ROUND_PROVISIONAL = 20
 
     data class RoundGame<Id, G>(val uid: String, val game: G, val player1: Id, val player2: Id, val winner: Id, val points: Int, val endedAt: Long)

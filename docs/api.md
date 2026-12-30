@@ -54,7 +54,7 @@ are whole seconds.
 Which server this is and whose key it is. A cheap first request to test a key.
 
 ```json
-{ "api": 1, "server": "1.9.1", "me": { "id": "a1…", "name": "Antonis K.", "role": "admin", "scope": "score" } }
+{ "api": 1, "server": "1.9.2", "me": { "id": "a1…", "name": "Eleni K.", "role": "admin", "scope": "score" } }
 ```
 
 `me` is `null` when a server that lets anyone read is asked without a key.
@@ -65,7 +65,7 @@ Every player, in leaderboard order (Elo). `?season=year` or `?season=month` coun
 
 ```json
 { "players": [
-  { "id": "a1…", "name": "Antonis K.", "username": "Antonis#00001", "rank": 1, "elo": 1531,
+  { "id": "a1…", "name": "Eleni K.", "username": "Eleni#00001", "rank": 1, "elo": 1531,
     "matches": { "played": 14, "won": 9, "lost": 5, "drawn": 0 },
     "rounds": { "played": 105, "won": 58 }, "points": { "for": 58, "against": 47 }, "live": 0 }
 ] }
@@ -93,7 +93,7 @@ One match, with its rounds. `?rounds=0` leaves the rounds out.
   "id": "9c2…",
   "status": "live",
   "players": [
-    { "id": "a1…", "name": "Antonis K.", "points": 3, "rounds": 2 },
+    { "id": "a1…", "name": "Eleni K.", "points": 3, "rounds": 2 },
     { "id": "b7…", "name": "Maria P.", "points": 1, "rounds": 1 }
   ],
   "target": 5,

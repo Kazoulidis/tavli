@@ -87,7 +87,7 @@ export async function signIn(c: Credentials, address: string): Promise<SignIn> {
   }
   if (fits.length > 1) {
     loginSucceeded(address, keys, null);
-    return { error: "Enter your number too. With a username you can also type both, like Antonis#00001.", needNumber: true };
+    return { error: "Enter your number too. With a username you can also type both, like Maria#00001.", needNumber: true };
   }
   return { error: c.username === undefined ? "Wrong name or password." : "Wrong username or password." };
 }

@@ -1,6 +1,6 @@
 {
   "name": "tavli",
-  "version": "1.9.1",
+  "version": "1.9.2",
   "private": true,
   "license": "PolyForm-Noncommercial-1.0.0",
   "scripts": {
@@ -9,6 +9,7 @@
     "start": "next start",
     "lint": "eslint",
     "test": "node --test src/lib/*.test.ts tests/*.test.ts",
+    "test:server": "node tests/run-e2e.mjs",
     "db:generate": "drizzle-kit generate",
     "image": "node scripts/build-image.mjs"
   },

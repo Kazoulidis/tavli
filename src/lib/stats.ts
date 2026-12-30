@@ -15,27 +15,23 @@ const { users, matches, rounds, opponentStats } = schema;
 /** SQL order for lists of people: ignoring case and accents, so "Έλενα" comes after "Αντώνης". */
 export const byName = asc(sql`fold_name(${users.name})`);
 
-/** Everyone who plays, for filters. */
-export const listPlayers = () =>
-  getDb().select({ id: users.id, name: users.name }).from(users).where(inArray(users.role, PLAYER_ROLES)).orderBy(byName).all();
-
 /**
- * Everyone who plays, for choosing the players of a match: with their tag, how many matches they played with the
- * viewer, and when the latest of those started. A private last name is left out, as everywhere.
+ * Everyone who plays, for picking and searching: with their tag, how many matches they played with the
+ * viewer, and when the latest of those started; for a visitor, who has no matches, everybody's count. A private last name is left out, as everywhere.
  */
 export function playersToPick(viewerId: number | null) {
   const db = getDb();
   const met = new Map<number, { together: number; last: number }>();
-  if (viewerId !== null) {
-    const mine = db
-      .select({ a: matches.player1Id, b: matches.player2Id, at: matches.startedAt })
-      .from(matches)
-      .where(or(eq(matches.player1Id, viewerId), eq(matches.player2Id, viewerId)))
-      .all();
-    for (const m of mine) {
-      const other = m.a === viewerId ? m.b : m.a;
-      const before = met.get(other);
-      met.set(other, { together: (before?.together ?? 0) + 1, last: Math.max(before?.last ?? 0, m.at.getTime()) });
+  const played = db
+    .select({ a: matches.player1Id, b: matches.player2Id, at: matches.startedAt })
+    .from(matches)
+    .where(viewerId === null ? undefined : or(eq(matches.player1Id, viewerId), eq(matches.player2Id, viewerId)))
+    .all();
+  for (const m of played) {
+    for (const id of [m.a, m.b]) {
+      if (id === viewerId) continue;
+      const before = met.get(id);
+      met.set(id, { together: (before?.together ?? 0) + 1, last: Math.max(before?.last ?? 0, m.at.getTime()) });
     }
   }
   return db
@@ -433,6 +429,34 @@ export function listPairs(playerId?: number) {
 }
 
 export type PairRow = ReturnType<typeof listPairs>[number];
+
+/** Who met most, over the matches that finished since then (all of them for null), in the order of listPairs. */
+export function listRivalries(since: number | null) {
+  const names = new Map(getDb().select({ id: users.id, name: users.name }).from(users).all().map((u) => [u.id, u.name]));
+  const pairs = new Map<string, { playerAId: number; playerBId: number; wins: Map<number, number>; matchesPlayed: number; totalDurationSeconds: number; lastPlayedAt: number }>();
+  for (const m of finishedSince(since)) {
+    const [a, b] = [m.player1Id, m.player2Id].sort((x, y) => x - y);
+    const key = `${a}-${b}`;
+    let p = pairs.get(key);
+    if (!p) pairs.set(key, (p = { playerAId: a, playerBId: b, wins: new Map(), matchesPlayed: 0, totalDurationSeconds: 0, lastPlayedAt: 0 }));
+    if (m.winnerId !== null) p.wins.set(m.winnerId, (p.wins.get(m.winnerId) ?? 0) + 1);
+    p.matchesPlayed++;
+    p.totalDurationSeconds += m.durationSeconds ?? 0;
+    p.lastPlayedAt = Math.max(p.lastPlayedAt, m.endedAt?.getTime() ?? 0);
+  }
+  return [...pairs.values()]
+    .sort((x, y) => y.matchesPlayed - x.matchesPlayed || y.lastPlayedAt - x.lastPlayedAt)
+    .map(({ wins, ...p }) => {
+      const row = {
+        ...p,
+        playerAName: names.get(p.playerAId) ?? "",
+        playerBName: names.get(p.playerBId) ?? "",
+        playerAMatchWins: wins.get(p.playerAId) ?? 0,
+        playerBMatchWins: wins.get(p.playerBId) ?? 0,
+      };
+      return alphabetical(row, "playerA", "playerB", "Name");
+    });
+}
 
 export function getPair(x: number, y: number) {
   const db = getDb();

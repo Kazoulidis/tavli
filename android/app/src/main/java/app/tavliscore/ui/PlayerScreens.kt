@@ -35,10 +35,15 @@ fun PlayersScreen(repo: Repository, open: (String) -> Unit) {
     val data by repo.data.collectAsStateWithLifecycle()
     val range by repo.range.collectAsStateWithLifecycle()
     val players = rememberComputed(data, range) { Stats.allPlayers(data, range.start()).sortedWith(compareByDescending<PlayerStats> { it.matchesPlayed }.thenBy { Names.fold(it.player.name) }) }
+    var menu by remember { mutableStateOf(false) }
     Page {
         PageTitle(t("Players"), plural(players.size, "player") + if (range == TimeRange.all) "" else " · " + t("stats and Elo for {0}", range.label.lowercase()))
         RangeChips(range, Modifier.fillMaxWidth().padding(bottom = 10.dp)) { repo.range.value = it }
         if (players.isEmpty()) EmptyCard(t("No players yet."))
+        else Column(Modifier.padding(bottom = 10.dp)) {
+            ChoiceChip(t("Choose a player…"), menu, Modifier.fillMaxWidth()) { menu = !menu }
+            if (menu) PlayerMenu(repo) { menu = false; open("player/$it") }
+        }
         for (p in players) {
             TCard(Modifier.fillMaxWidth().padding(bottom = 10.dp), onClick = { open("player/${p.player.uid}") }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

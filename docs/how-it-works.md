@@ -65,7 +65,7 @@ and rivalries.
 
 - **Match History** shows every match: winner, score, difference, rounds and playing time. Open one for
   its rounds.
-- Pairings always read alphabetically ("Antonis vs Vasilis"), whoever was entered first.
+- Pairings always read alphabetically ("Eleni vs Nikos"), whoever was entered first.
 - **Calendar** shows a month of matches; tap a day to list them.
 - Each player and each Head-to-Head page has its own calendar. Days are coloured by who won more that day.
 
@@ -98,7 +98,7 @@ with the share of points won, where a gammon is 2 points and a backgammon 3.
 
 **The rating moves by how far that score beats, or falls short of, what the rating gap predicted.**
 Beating a stronger player gains a lot; beating a weaker one gains little. Only a big favourite (about 250
-ahead) who barely wins can lose rating for a win.
+ahead) who barely wins does worse than predicted, and a win never costs rating: then neither rating moves.
 
 **Longer matches count more**, since short ones are mostly dice. Each match is weighted by
 √(points played ÷ 5):
@@ -111,7 +111,8 @@ ahead) who barely wins can lose rating for a win.
 
 A match nobody scored in changes nothing.
 
-**New players move faster:** K 40 for a player's first 10 matches (shown as "provisional"), then K 20.
+**New players move faster:** K 40 for a player's first 10 matches, then K 20. Until then the rating is
+provisional, and the leaderboard shows it with a question mark: "1520?".
 
 **Ratings are replayed** from all finished matches in the order they ended. Fixing or deleting an old match
 recalculates everyone. The code is `src/lib/elo.ts`. The Android app has an exact port, checked against
@@ -122,7 +123,7 @@ the profile. These are replayed round by round:
 
 - Each round is one game.
 - A gammon moves the ratings twice as far, a backgammon three times.
-- K is 24 for a player's first 20 rounds of that game, then 12.
+- K is 16 for a player's first 20 rounds of that game, then 8.
 
 ## Roles and names
 
@@ -133,14 +134,14 @@ the profile. These are replayed round by round:
 | **Referee** | Start and score matches, but never plays, so is not listed among players |
 | **Guest** | Read only |
 
-**Names.** Everyone has a first and a last name, and is shown as "Antonis K." everywhere. An admin can make the
-last name optional; someone without one is shown as "Antonis".
+**Names.** Everyone has a first and a last name, and is shown as "Maria K." everywhere. An admin can make the
+last name optional; someone without one is shown as "Maria".
 
 - The whole last name is shown only on someone's own profile page, and only if they switch that on under
   **Account**. Admins see whole names in the Admin Panel.
 - Everyone has a **number** that never changes and is never reused, written with five digits: `#00001`.
-- The **username** is always the first name in plain letters (Αντώνης → `Antonis`). Several people can have the
-  same one; together with the number it is unique: `Antonis#00001`. Capitals do not matter when signing in.
+- The **username** is always the first name in plain letters (Μαρία → `Maria`). Several people can have the
+  same one; together with the number it is unique: `Maria#00001`. Capitals do not matter when signing in.
 - Each person changes their own names under **Account**; admins can change anyone's.
 - Two people may have the same name. Adding a player whose name is already here asks "Is it the same person?".
 

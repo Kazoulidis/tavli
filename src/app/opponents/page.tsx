@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getT, requirePage } from "@/lib/auth";
 import type { T } from "@/lib/i18n";
-import { listPairs, type PairRow, listPlayers } from "@/lib/stats";
+import { listPairs, type PairRow, playersToPick } from "@/lib/stats";
 import { formatDuration, pct } from "@/lib/format";
 import { Avatar, Empty, PageHeader } from "@/components/ui";
 import { ComparePicker } from "./compare-picker";
@@ -12,9 +12,9 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function OpponentsPage() {
-  await requirePage("guest");
+  const viewer = await requirePage("guest");
   const pairs = listPairs();
-  const players = listPlayers();
+  const players = playersToPick(viewer.id);
   const t = await getT();
 
   return (
