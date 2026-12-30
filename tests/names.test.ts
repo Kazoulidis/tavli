@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { NAME_MAX, foldName, numberText, parseTag, shortName, splitName, tagOf, tidyName, usernameFrom } from "../src/lib/names.ts";
+import { searchByUsername, type PickablePlayer } from "../src/lib/pick-players.ts";
 import { sameSitePath } from "../src/lib/safe-path.ts";
 
 test("display names are trimmed to single spaces", () => {
@@ -50,14 +51,26 @@ test("a name typed as a whole splits at its last word", () => {
 test("numbers have five digits and simply grow after that", () => {
   assert.equal(numberText(1), "00001");
   assert.equal(numberText(123456), "123456");
-  assert.equal(tagOf("antonis", 1), "antonis#00001");
+  assert.equal(tagOf("antonis", 1), "Antonis#00001");
+  assert.equal(tagOf("old.name", 2), "Old.name#00002");
   assert.equal(tagOf(null, 12), "#00012");
 });
 
 test("a typed username may carry its number", () => {
   assert.deepEqual(parseTag("Antonis"), { username: "antonis", number: null });
   assert.deepEqual(parseTag(" antonis#00001 "), { username: "antonis", number: 1 });
+  assert.deepEqual(parseTag("ANTONIS#00001"), { username: "antonis", number: 1 });
   assert.deepEqual(parseTag("Αντώνης #12"), { username: "antonis", number: 12 });
   assert.deepEqual(parseTag("old.name_1"), { username: "old.name_1", number: null });
   assert.deepEqual(parseTag(""), { username: "", number: null });
+});
+
+test("players are found by username in capitals or not", () => {
+  const player = (id: number, username: string): PickablePlayer =>
+    ({ id, name: username, publicLastName: null, tag: tagOf(username, id), avatar: null, together: 0, lastMet: 0, me: false });
+  const all = [player(1, "antonis"), player(2, "antonis"), player(3, "maria")];
+  const found = (typed: string) => searchByUsername(all, typed).map((p) => p.id);
+  for (const typed of ["ant", "Ant", "ANTONIS", "Αντώνης", "antonis#"]) assert.deepEqual(found(typed), [1, 2], typed);
+  assert.deepEqual(found("Antonis#00002"), [2]);
+  assert.deepEqual(found("#3"), [3]);
 });

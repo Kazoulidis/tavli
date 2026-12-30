@@ -73,12 +73,12 @@ try {
   // --- signing in: names, username, username#number
   const signIn = (body) => post("/api/auth/token", body);
   const adaTag = `${first.toLowerCase()}#${String(ada.body.user.number).padStart(5, "0")}`;
-  for (const who of [{ firstName: first.toUpperCase(), lastName: last }, { username: first }, { username: adaTag }]) {
+  for (const who of [{ firstName: first.toUpperCase(), lastName: last }, { username: first }, { username: first.toUpperCase() }, { username: adaTag }, { username: adaTag.toUpperCase() }]) {
     assert.equal((await signIn({ ...who, password: PASS })).status, 200, JSON.stringify(who));
   }
   assert.equal((await signIn({ firstName: first, lastName: last, password: "wrong-pass" })).status, 401);
   assert.equal((await signIn({ firstName: first, lastName: last })).status, 401);
-  step("signing in works by first and last name, by username, and by username with number");
+  step("signing in works by first and last name, by username, and by username with number, in capitals or not");
 
   // --- two people with the same full name
   const twin = await join(names(first, last, OTHER));

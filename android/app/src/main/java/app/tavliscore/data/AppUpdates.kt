@@ -41,5 +41,12 @@ object AppUpdates {
         return false
     }
 
+    /** The newest version there is, when the server runs an older one; else null. [found]: what GitHub said, if anything. */
+    fun serverBehind(server: String?, app: String, found: String?): String? {
+        if (server == null || !VERSION.matches(server)) return null
+        val newest = if (found != null && isNewer(found, app)) found else app
+        return newest.takeIf { isNewer(it, server) }
+    }
+
     private val client by lazy { OkHttpClient() }
 }

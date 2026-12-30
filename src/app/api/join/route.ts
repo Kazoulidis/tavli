@@ -3,6 +3,7 @@ import { register, REGISTRATION_CLOSED } from "@/lib/accounts";
 import { UserError } from "@/lib/action-result";
 import { INVITE_DEAD, readLink, signTicket } from "@/lib/links";
 import { clientAddress } from "@/lib/rate-limit";
+import { smallJson } from "@/lib/small-json";
 import { lastNameRequired, registrationOpen } from "@/lib/settings";
 import { needsSetup } from "@/lib/setup";
 
@@ -17,7 +18,7 @@ const text = (v: unknown) => (typeof v === "string" ? v : "");
 export async function POST(req: Request) {
   let b: Record<string, unknown>;
   try {
-    b = await req.json();
+    b = await smallJson(req);
   } catch {
     return json({ error: "Send JSON." }, 400);
   }

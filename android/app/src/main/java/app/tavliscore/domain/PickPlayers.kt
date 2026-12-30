@@ -55,7 +55,7 @@ object PickPlayers {
 
     private val TAG = Regex("^\\s*([^#]*?)\\s*(?:#\\s*(\\d{0,9})\\s*)?$")
 
-    /** By username, half typed or with its number: "ant", "antonis#00001", "#1". */
+    /** By username, half typed or with its number: "ant", "Antonis#00001", "#1". */
     fun byUsername(players: List<Player>, typed: String): List<Player> {
         val m = TAG.matchEntire(typed) ?: return emptyList()
         val name = m.groupValues[1].lowercase().let { n -> if (Regex("[a-z0-9._-]*").matches(n)) n else Names.username(n) }

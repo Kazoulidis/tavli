@@ -142,4 +142,20 @@ class ApprovalsTest {
         assertTrue(mayHaveQuestions(d, d.players["Ann"]))
         assertFalse(mayHaveQuestions(d, null))
     }
+
+    @Test
+    fun `whoever has not answered about a final score is asked once more before it counts`() {
+        val hour = 60 * min
+        val w = Waiting(id = "q", kind = WaitingKind.finish, at = t0, asked = t0)
+        assertEquals(t0 + 24 * hour, w.countsAt)
+        assertFalse(w.lastCall(t0 + 21 * hour - 1))
+        assertTrue(w.lastCall(t0 + 21 * hour))
+        assertEquals("q", w.promptKey(t0 + 20 * hour))
+        assertEquals("asked again, once", listOf("q/last", "q/last"), listOf(21, 23).map { w.promptKey(t0 + it * hour) })
+        assertTrue("the last point settles the final score too", w.copy(kind = WaitingKind.round, ends = true).lastCall(t0 + 22 * hour))
+        for (other in listOf(w.copy(kind = WaitingKind.round), w.copy(kind = WaitingKind.join), w.copy(closedAt = t0 + min, refusedByUid = "Ben"))) {
+            assertNull(other.countsAt)
+            assertEquals(other.key, other.promptKey(t0 + 22 * hour))
+        }
+    }
 }

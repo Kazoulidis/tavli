@@ -50,7 +50,7 @@ class ServerScreensTest {
         // Tests skip the app's own start-up of the background sync.
         runCatching { androidx.work.WorkManager.initialize(app, androidx.work.Configuration.Builder().build()) }
         for (language in listOf("en", "el")) {
-            repo.setLanguage(language); repo.setDark(language == "el"); repo.setAdminTab(true)
+            repo.setLanguage(language); repo.setDark(language == "el"); repo.setAdminTab(true); repo.foundVersion(BuildConfig.VERSION_NAME)
             runBlocking { repo.signIn(url!!, Credentials(username = user, password = pass!!)) }
             ActivityScenario.launch(MainActivity::class.java).use {
                 compose.waitForIdle()
@@ -61,8 +61,11 @@ class ServerScreensTest {
                 shot("$language-settings")
                 it.onActivity { a -> a.onBackPressedDispatcher.onBackPressed() }
                 compose.waitForIdle()
+                repo.foundVersion("99.0.0") // the server is behind
+                compose.waitForIdle()
                 compose.onAllNodes(hasContentDescription(t("Admin Panel"), substring = true) and hasClickAction()).onFirst().performClick()
                 wait(t("Merge duplicate players"))
+                compose.onNodeWithText(t("The server can be updated to {0}", "99.0.0")).assertExists()
                 shot("$language-admin")
                 val marked = repo.data.value.players.values.first { p -> p.needsAccount }
                 it.onActivity { a -> a.onBackPressedDispatcher.onBackPressed() }

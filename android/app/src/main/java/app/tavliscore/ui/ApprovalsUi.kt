@@ -10,6 +10,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.tavliscore.data.ApiException
 import app.tavliscore.data.Repository
@@ -83,13 +85,15 @@ fun WaitingCard(repo: Repository, data: TavliData, m: Match, tools: Boolean, clo
 @Composable
 fun ApprovalDialog(repo: Repository, open: (String) -> Unit) {
     val data by repo.data.collectAsStateWithLifecycle()
-    // "Later": the match's own page still asks.
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { now = System.currentTimeMillis() }
+    // "Later": the match's own page still asks, and so does this once more when time runs out.
     var later by remember { mutableStateOf(emptySet<String>()) }
-    val m = questionsFor(data, repo.actor.uid).firstOrNull { it.waiting!!.key !in later } ?: return
+    val m = questionsFor(data, repo.actor.uid).firstOrNull { it.waiting!!.promptKey(now) !in later } ?: return
     val w = m.waiting!!
     val text = questionText(data, m)!!
     var error by remember(w.key) { mutableStateOf<String?>(null) }
-    val dismiss = { later = later + w.key }
+    val dismiss = { later = later + w.promptKey(now) }
     if (w.closedAt != null) {
         AlertDialog(
             onDismissRequest = dismiss,

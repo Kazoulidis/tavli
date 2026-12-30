@@ -18,6 +18,7 @@ import app.tavliscore.data.Mode
 import app.tavliscore.data.Settings
 import app.tavliscore.domain.Waiting
 import app.tavliscore.domain.WaitingKind
+import app.tavliscore.domain.formatTime
 import app.tavliscore.domain.questionText
 import app.tavliscore.domain.questionsFor
 import app.tavliscore.domain.t
@@ -33,7 +34,8 @@ private const val REFUSE = "app.tavliscore.REFUSE"
 /**
  * Asks the signed-in person in a notification while the app is not on screen, where ApprovalDialog asks
  * instead: someone wants to add them to a match, or a point or a final score needs their yes. Also tells
- * whoever entered something that it was refused.
+ * whoever entered something that it was refused, and asks once more shortly before a final score counts by itself
+ * (LiveCheckWorker looks every 15 minutes).
  */
 class QuestionNotifier(private val context: Context) {
     private val manager = NotificationManagerCompat.from(context)
@@ -43,8 +45,9 @@ class QuestionNotifier(private val context: Context) {
 
     @Synchronized
     fun update(d: TavliData, settings: Settings) {
+        val now = System.currentTimeMillis()
         val me = if (settings.mode == Mode.server) settings.server?.me?.uid else null
-        val waiting = questionsFor(d, me).associateBy { it.waiting!!.key }
+        val waiting = questionsFor(d, me).associateBy { it.waiting!!.promptKey(now) }
         if (waiting.isEmpty() && told.isEmpty()) return
         val seen = onScreen()
         for (key in told) if (seen || key !in waiting) manager.cancel(key, NOTE_ID)
@@ -53,14 +56,16 @@ class QuestionNotifier(private val context: Context) {
         if (seen) told += waiting.keys
         else if (canNotify(context)) {
             applyLanguage(context, settings)
-            for ((key, m) in waiting) if (told.add(key)) post(d, m, key)
+            for ((key, m) in waiting) if (told.add(key)) post(d, m, key, now)
         }
         if (told != before) prefs.edit().putStringSet("told", told.toSet()).apply()
     }
 
     @SuppressLint("MissingPermission") // the caller has checked canNotify()
-    private fun post(d: TavliData, m: Match, key: String) {
+    private fun post(d: TavliData, m: Match, key: String, now: Long) {
         val w = m.waiting!!
+        val counts = w.countsAt?.takeIf { w.lastCall(now) }
+        if (counts != null && counts <= now) return // too late; this phone has not heard yet that it counted
         val text = questionText(d, m)!!
         // Created again each time: Android then only updates the name, in case the language changed.
         context.getSystemService(NotificationManager::class.java)
@@ -84,8 +89,9 @@ class QuestionNotifier(private val context: Context) {
                 // Someone else holding the locked phone, perhaps the opponent, must not be able to say yes.
                 return NotificationCompat.Action.Builder(0, label, tap).setAuthenticationRequired(true).build()
             }
-            b.setContentTitle(text.title).setContentText(text.line)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(text.line + "\n" + text.details))
+            val reminder = counts?.let { t("Without an answer by then, it counts as approved.") }
+            b.setContentTitle(if (counts != null) t("Final score counts at {0}", formatTime(counts)) else text.title).setContentText(text.line)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(listOfNotNull(text.line, reminder, text.details).joinToString("\n")))
                 .setCategory(NotificationCompat.CATEGORY_REMINDER)
                 .addAction(button(REFUSE, t("Refuse")))
                 .addAction(button(APPROVE, t("Approve")))

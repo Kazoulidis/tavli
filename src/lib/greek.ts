@@ -740,7 +740,7 @@ export const GREEK: Record<string, string> = {
   "Hi {0}! Create your account.": "Γεια σου {0}! Φτιάξε τον λογαριασμό σου.",
   "Your matches so far stay on your profile. Check that your name is right.": "Οι αγώνες σου ως τώρα μένουν στο προφίλ σου. Έλεγξε ότι το όνομά σου είναι σωστό.",
   "Wrong name or password.": "Λάθος όνομα ή κωδικός.",
-  "Enter your number too. With a username you can also type both, like antonis#00001.": "Γράψε και τον αριθμό σου. Με όνομα χρήστη γράφονται και μαζί, π.χ. antonis#00001.",
+  "Enter your number too. With a username you can also type both, like Antonis#00001.": "Γράψε και τον αριθμό σου. Με όνομα χρήστη γράφονται και μαζί, π.χ. Antonis#00001.",
   "Registration is closed on this server. To join, ask someone who already plays here for an invite link: they can make one in their account settings.": "Η εγγραφή είναι κλειστή σε αυτόν τον διακομιστή. Για να μπεις, ζήτα σύνδεσμο πρόσκλησης από κάποιον που παίζει ήδη εδώ: φτιάχνεται από τις ρυθμίσεις του λογαριασμού του.",
   "This link has expired or was already used. Ask an admin for a new one.": "Ο σύνδεσμος έληξε ή χρησιμοποιήθηκε ήδη. Ζήτα νέον από έναν διαχειριστή.",
   "Enter your number too": "Γράψε και τον αριθμό σου",

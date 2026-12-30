@@ -42,8 +42,8 @@ export function searchByName(players: PickablePlayer[], first: string, last: str
   });
 }
 
-/** By username, half typed or with its number: "ant", "antonis#00001", "#1". */
+/** By username, half typed or with its number: "ant", "Antonis#00001", "#1". */
 export function searchByUsername(players: PickablePlayer[], typed: string) {
   const { username, number } = parseTag(typed.replace(/#\s*$/, ""));
-  return players.filter((p) => p.tag.startsWith(username) && (number === null || p.id === number));
+  return players.filter((p) => p.tag.toLowerCase().startsWith(username) && (number === null || p.id === number));
 }

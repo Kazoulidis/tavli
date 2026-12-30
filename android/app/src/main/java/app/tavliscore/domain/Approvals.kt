@@ -14,6 +14,11 @@ import kotlin.math.max
 // Who has to agree to what in a live match, the same as the server's src/lib/approvals.ts. Only people with an
 // account can be asked, so nothing here applies offline.
 
+/** A final score nobody answers counts as approved after this long; the server decides. */
+const val FINAL_WAIT_MS = 24 * 60 * 60_000L
+/** How long before that whoever has not answered is asked once more. */
+const val REMIND_BEFORE_MS = 3 * 60 * 60_000L
+
 /** Someone's own choices, all off by default (Settings, or the website's Account page). */
 @Serializable
 data class ApprovalChoices(
@@ -76,6 +81,12 @@ data class Waiting(
     val stopsClock get() = kind == WaitingKind.join || isFinal
     /** Tells a question and the answer to it apart. */
     val key get() = if (closedAt == null) id else "$id/answer"
+    /** When a final score counts without an answer; null for anything else. */
+    val countsAt: Long? get() = if (isFinal && closedAt == null) asked + FINAL_WAIT_MS else null
+    /** Little time is left to answer. */
+    fun lastCall(now: Long) = countsAt.let { it != null && now >= it - REMIND_BEFORE_MS }
+    /** As [key], and another one for the last call, so that someone who chose "Later" is asked once more. */
+    fun promptKey(now: Long) = if (lastCall(now)) "$id/last" else key
 }
 
 /** What the match is waiting for right now, if anything. */

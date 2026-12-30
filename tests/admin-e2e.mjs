@@ -194,7 +194,44 @@ assert.equal((await call(`/backup/files/${today.name}`)).status, 403, "not witho
 assert.equal((await call("/backup/files/..%2F..%2Ftavli.db", { token })).status, 404, "only backup files");
 step(`saved a backup now (${today.name}) and downloaded it with the app's token`);
 
+// --- a doctored backup: its "photo" is a web page, which must never be shown as one
+{
+  const uid = crypto.randomUUID();
+  const page = Buffer.from("<script>alert(1)</script>").toString("base64");
+  const doc = {
+    ...file.body, matches: [], rounds: [],
+    users: [{ id: 1, uid, name: `Photo ${uid.slice(0, 6)}`, passwordHash: "x", role: "admin", createdAt: Date.now() }],
+    avatars: [{ userId: 1, mime: "text/html", data: page, updatedAt: Date.now() }],
+  };
+  const form = new FormData();
+  form.append("file", new Blob([JSON.stringify(doc)], { type: "application/json" }), "tavli.json");
+  const res = await fetch(`${base}/backup/merge`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form });
+  assert.equal(res.status, 200, await res.clone().text());
+  const made = (await panel()).people.find((p) => p.uid === uid);
+  assert.deepEqual([made.role, made.hasLogin], ["player", false], "a merged file makes no accounts");
+  const photo = await fetch(`${base}/api/avatars/${uid}`, { headers: { Authorization: `Bearer ${token}` } });
+  assert.equal(photo.status, 200);
+  assert.equal(photo.headers.get("content-type"), "application/octet-stream");
+  assert.equal(photo.headers.get("x-content-type-options"), "nosniff");
+  assert.equal((await admin("deleteUser", { uid })).status, 200);
+}
+step("a merged backup makes no accounts, and its photos are only ever served as pictures");
+
 // --- tidy up
 ok(await push(cmd("deleteMatch", { matchUid: m }), cmd("deleteMatch", { matchUid: m2 })));
 for (const uid of [a, b, c]) assert.equal((await admin("deleteUser", { uid })).status, 200);
+
+// --- the app's token is not a browser session, and strangers cannot send endless requests
+{
+  const asCookie = await fetch(`${base}/backup/export`, { headers: { Cookie: `tavli_session=${token}` } });
+  assert.equal(asCookie.status, 403, "an app token does not work as the website's cookie");
+  assert.equal((await fetch(`${base}/login`)).headers.get("x-frame-options"), "SAMEORIGIN");
+  // Last of all: the server hangs up on these.
+  const huge = JSON.stringify({ username: "x".repeat(200_000), password: "y" });
+  for (const path of ["/api/auth/token", "/api/join"]) {
+    const res = await fetch(base + path, { method: "POST", body: huge });
+    assert.equal(res.status, 400, path);
+  }
+}
+step("app tokens are no browser sessions, and oversized sign-ins are refused");
 console.log("\nAll admin checks passed.");

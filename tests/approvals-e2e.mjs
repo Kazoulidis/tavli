@@ -271,9 +271,25 @@ step("an undo that reopens a finished match waits too");
   const cancelled = await v1(`/matches/${id}/cancel`, {});
   assert.equal(cancelled.status, 200, JSON.stringify(cancelled.body));
   assert.ok(!("waiting" in cancelled.body.match));
+  // Refused: said so, until whoever entered it has read it.
+  await v1(`/matches/${id}/rounds`, { winner: ann.uid, points: 3 });
+  await answer(ben, id, false);
+  const no = (await v1(`/matches/${id}`)).body.match;
+  assert.ok(!("waiting" in no) && no.refused.at > 0);
+  assert.deepEqual({ ...no.refused, at: 0 }, { by: ben.uid, at: 0, what: "round", winner: ann.uid, points: 3, game: "portes", last: false });
+  assert.ok(!("refused" in (await v1(`/matches/${id}/cancel`, {})).body.match));
   await v1(`/matches/${id}/finish`, {});
+  // A match nobody joined never started, which must not look like a live one.
+  await choose(ben, { askJoin: true });
+  const asked = (await v1("/matches", { player1: ann.uid, player2: ben.uid })).body.match;
+  assert.deepEqual(asked.waiting, { for: [ben.uid], what: "join" });
+  await answer(ben, asked.id, false);
+  const never = (await v1(`/matches/${asked.id}`)).body.match;
+  assert.deepEqual({ ...never.refused, at: 0 }, { by: ben.uid, at: 0, what: "join" });
+  assert.equal(never.clock.running, false);
+  assert.deepEqual((await v1(`/matches/${asked.id}/cancel`, {})).body, { match: null, removed: true });
 }
-step("the device API says what is waiting, and can cancel it");
+step("the device API says what is waiting and what was refused, and can clear both");
 
 // --- time limits, with the question moved back in time
 if (dbFile) {

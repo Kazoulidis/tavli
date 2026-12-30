@@ -645,6 +645,9 @@ class Repository(private val context: Context) {
 
     suspend fun adminPanel(): AdminPanel = online { it.adminPanel() }
 
+    /** The version the server runs, or null when it cannot be asked. */
+    suspend fun serverVersion(): String? = try { online { it.serverVersion() } } catch (e: ApiException) { null }
+
     /** Runs an Admin Panel action on the server, then syncs so the phone sees the result. Returns an error or null. */
     suspend fun admin(action: String, fields: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit = {}): String? =
         try {

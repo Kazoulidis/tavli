@@ -3,6 +3,7 @@
 The details behind the short feature list in the [README](../README.md).
 
 - [Live match tracker](#live-match-tracker)
+- [Approvals](#approvals)
 - [Live match notifications](#live-match-notifications)
 - [Match history and calendar](#match-history-and-calendar)
 - [Player stats](#player-stats)
@@ -32,6 +33,19 @@ The details behind the short feature list in the [README](../README.md).
   - The same happens to a match left paused for over 12 hours.
   - A match abandoned before its first round is deleted.
 - Only finished matches count in stats, so a match in progress never skews them.
+
+## Approvals
+
+Four settings per person, on the Account page and in the app's settings, all off at first:
+
+- **Ask me before I'm added to a match.** It starts once they agree. Without an answer the request lapses after 15 minutes.
+- **Ask me to approve each point against me**, and each of their own points that is taken back or changed.
+- **Ask me to approve the final score.** After a no, play goes on. Without an answer the score counts after 24 hours;
+  about 3 hours before that, the app sends one reminder.
+- **Use my opponent's settings when they are stricter**, for points and the final score.
+
+What a match asks is fixed when it starts. The question comes up on the website, in the app, and as a notification
+while the app is closed. Admins can answer for someone. Corrections of finished matches by an admin ask nobody.
 
 ## Live match notifications
 
@@ -125,8 +139,8 @@ last name optional; someone without one is shown as "Antonis".
 - The whole last name is shown only on someone's own profile page, and only if they switch that on under
   **Account**. Admins see whole names in the Admin Panel.
 - Everyone has a **number** that never changes and is never reused, written with five digits: `#00001`.
-- The **username** is always the first name in plain lowercase letters (Αντώνης → `antonis`). Several people
-  can have the same one; together with the number it is unique: `antonis#00001`.
+- The **username** is always the first name in plain letters (Αντώνης → `Antonis`). Several people can have the
+  same one; together with the number it is unique: `Antonis#00001`. Capitals do not matter when signing in.
 - Each person changes their own names under **Account**; admins can change anyone's.
 - Two people may have the same name. Adding a player whose name is already here asks "Is it the same person?".
 
@@ -159,6 +173,8 @@ need an account" removes the mark.
 **Sign-in safety.**
 
 - Wrong passwords are limited: 5 per account, or 30 in total, from one address in 15 minutes.
+- That counts on the reverse proxy to say who is asking. Keep port 8787 closed to the internet, so that everyone comes
+  through the proxy; Docker opens published ports past firewalls such as `ufw`.
 - Your role is re-read on every request, so a demotion or deletion takes effect at once.
 - Changing a password, removing an account or restoring a backup signs that account out everywhere. Your own
   browser stays signed in when you change your own password.
@@ -183,7 +199,8 @@ optionally end) time, target, and each round with winner, points, game and durat
 - open or close registration, decide whether a last name is required, and limit invites;
 - merge a duplicate player into another, moving all their matches;
 - back up, restore and merge backups;
-- **Rebuild stats**.
+- **Rebuild stats**;
+- in the app, see when the server can be updated. The app looks for new versions, the server never does.
 
 **Recent admin changes** lists every correction made on the website or in the app, with **Undo**.
 
@@ -217,7 +234,7 @@ optionally end) time, target, and each round with winner, points, game and durat
 ## Look and sound
 
 - Light by default. Each device picks light or dark with the sun/moon button or under **Account →
-  Appearance**.
+  Appearance**; in the app, **Settings → Theme**, which can also follow the phone.
 - **Table sounds** are made in the browser (`src/lib/sounds.ts`), with no audio files:
   - a round: checkers borne off, then dice for the next round;
   - the winning point: the wooden box shuts with a brass latch;
@@ -228,7 +245,7 @@ optionally end) time, target, and each round with winner, points, game and durat
 ## Languages
 
 English (the default) and Greek. Switch under **Account → Language** or on the sign-in page; in the app,
-**Settings → Language**.
+**Settings → Language**, which can also follow the phone.
 
 - English is written in the code, wrapped in `t("…")`. Texts that reach `t()` through a variable are
   marked with `N_("…")`.

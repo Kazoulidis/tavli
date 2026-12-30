@@ -9,7 +9,8 @@ import { UserError } from "./action-result";
 import { publicReadEnabled } from "./session-token";
 import { getLeaderboard, getMatch, listMatches, type MatchRow } from "./stats";
 import { matchElapsedMs, roundElapsedMs } from "./timer";
-import { openWaiting } from "./approvals";
+import { parseWaiting, type Waiting } from "./approvals";
+import { tagOf } from "./names";
 import { toTimer, userByUid } from "./match-ops";
 import { expireStaleMatches } from "./match-expiry";
 import type { Match, Round } from "@/db/schema";
@@ -113,8 +114,8 @@ const time = (d: Date | null) => (d ? d.getTime() : null);
  * worked out at `now` (also in the answer), so a client can keep it ticking itself while `running`.
  */
 export function matchJson(m: MatchRow, list: Round[] | null, now = Date.now()) {
-  const w = openWaiting(m);
-  const uids = uidsOf([m.player1Id, m.player2Id, ...(w?.ask ?? [])]);
+  const w = parseWaiting(m.waiting);
+  const uids = uidsOf([m.player1Id, m.player2Id, ...(w?.ask ?? []), ...(w?.refusedBy ? [w.refusedBy] : [])]);
   const live = m.status === "active";
   const t = toTimer(m as Match);
   const out: Record<string, unknown> = {
@@ -142,20 +143,22 @@ export function matchJson(m: MatchRow, list: Round[] | null, now = Date.now()) {
     out.game = m.nextGameType;
   }
   // Something a player has to approve first: until then nothing else can be scored.
-  if (w) {
-    out.waiting = {
-      for: w.ask.map((id) => uids.get(id) ?? null),
-      what: w.kind,
-      ...(w.kind === "round" || w.kind === "edit" ? { winner: uids.get(w.winnerId!) ?? null, points: w.points, game: w.gameType } : {}),
-      ...(w.kind === "round" ? { last: !!w.ends } : {}),
-    };
-  }
+  if (w && !w.closedAt) out.waiting = { for: w.ask.map((id) => uids.get(id) ?? null), ...changeJson(w, uids) };
+  // It was turned down, or nobody answered: a match with a refused "join" never started.
+  if (w?.closedAt) out.refused = { by: w.refusedBy ? (uids.get(w.refusedBy) ?? null) : null, at: w.closedAt, ...changeJson(w, uids) };
   if (list) {
     const ru = uidsOf([...new Set(list.map((r) => r.winnerId))]);
     out.roundList = list.map((r) => ({ n: r.roundNumber, winner: ru.get(r.winnerId), points: r.points, game: r.gameType, seconds: r.durationSeconds }));
   }
   return out;
 }
+
+/** What someone was asked to agree to. */
+const changeJson = (w: Waiting, uids: Map<number, string>) => ({
+  what: w.kind,
+  ...(w.kind === "round" || w.kind === "edit" ? { winner: uids.get(w.winnerId!) ?? null, points: w.points, game: w.gameType } : {}),
+  ...(w.kind === "round" ? { last: !!w.ends } : {}),
+});
 
 export function oneMatch(id: number, withRounds = true) {
   const found = getMatch(id);
@@ -172,9 +175,12 @@ export function matchList(opts: { status?: "active" | "completed"; player?: stri
 export function playerList(since: number | null) {
   const ranked = getLeaderboard(since);
   const uids = uidsOf(ranked.map((s) => s.id));
+  const names = new Map(getDb().select({ id: schema.users.id, username: schema.users.username }).from(schema.users).all().map((u) => [u.id, u.username]));
   return ranked.map((s, i) => ({
     id: uids.get(s.id),
     name: s.name,
+    // Two people may share a name; this is always different.
+    username: tagOf(names.get(s.id), s.id),
     rank: i + 1,
     elo: Math.round(s.elo.rating),
     matches: { played: s.matchesPlayed, won: s.matchesWon, lost: s.matchesLost, drawn: s.matchesDrawn },

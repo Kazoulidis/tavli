@@ -4,8 +4,9 @@
  * The Android app has the same rules in domain/Names.kt; tests/fixtures/name-cases.json checks both.
  *
  * Everyone has a first name, and a last name unless an admin made that optional. The last name is private:
- * everywhere else people are shown as "Antonis K.", or as "Antonis" without one. The username is always the first name in plain letters, and the person's number
- * tells two of them apart, as in "antonis#00001".
+ * everywhere else people are shown as "Antonis K.", or as "Antonis" without one. The username is always the
+ * first name in plain letters, and the person's number tells two of them apart, as in "Antonis#00001". It is
+ * stored in lowercase and shown with a capital; upper and lower case never matter when it is typed.
  */
 
 /** Longest name shown (accounts from before 1.8 have one free display name). */
@@ -60,10 +61,13 @@ export function usernameFrom(first: string) {
 /** A person's number as it is shown: 1 → "00001". */
 export const numberText = (id: number) => String(id).padStart(5, "0");
 
-/** "antonis#00001", or "#00012" for someone without a username yet. */
-export const tagOf = (username: string | null | undefined, id: number) => `${username ?? ""}#${numberText(id)}`;
+/** A username as it is shown: "antonis" → "Antonis". */
+export const shownUsername = (username: string) => username.charAt(0).toUpperCase() + username.slice(1);
 
-/** Reads what someone typed as a username: "Antonis", "antonis#00001" or "Αντώνης #1". */
+/** "Antonis#00001", or "#00012" for someone without a username yet. */
+export const tagOf = (username: string | null | undefined, id: number) => `${shownUsername(username ?? "")}#${numberText(id)}`;
+
+/** Reads what someone typed as a username: "antonis", "Antonis#00001" or "Αντώνης #1". */
 export function parseTag(typed: string): { username: string; number: number | null } {
   const [, name = "", digits] = /^\s*([^#]*?)\s*(?:#\s*(\d{1,9})\s*)?$/.exec(typed) ?? [];
   const plain = name.toLowerCase();

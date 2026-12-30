@@ -33,7 +33,7 @@ export type Credentials = {
   /** The usual way: both names, or the first one for someone without a last name. */
   firstName?: string;
   lastName?: string;
-  /** Or a username, with or without the number: "antonis", "antonis#00001". */
+  /** Or a username, with or without the number: "antonis", "Antonis#00001". */
   username?: string;
   /** The number, when asked for. */
   number?: string;
@@ -52,7 +52,8 @@ function candidates(c: Credentials) {
     const tag = parseTag(c.username);
     number ??= tag.number;
     if (!tag.username) return [];
-    who = eq(users.username, tag.username);
+    // Stored in lowercase, but a backup from an early version may have brought in capitals.
+    who = sql`lower(${users.username}) = ${tag.username}`;
   } else {
     const first = tidyName(c.firstName), last = tidyName(c.lastName);
     if (!first) return [];
@@ -86,7 +87,7 @@ export async function signIn(c: Credentials, address: string): Promise<SignIn> {
   }
   if (fits.length > 1) {
     loginSucceeded(address, keys, null);
-    return { error: "Enter your number too. With a username you can also type both, like antonis#00001.", needNumber: true };
+    return { error: "Enter your number too. With a username you can also type both, like Antonis#00001.", needNumber: true };
   }
   return { error: c.username === undefined ? "Wrong name or password." : "Wrong username or password." };
 }

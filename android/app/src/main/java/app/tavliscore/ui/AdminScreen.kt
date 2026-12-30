@@ -2,6 +2,8 @@ package app.tavliscore.ui
 
 import app.tavliscore.domain.t
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -23,6 +25,7 @@ import app.tavliscore.BuildConfig
 import app.tavliscore.data.AdminPanel
 import app.tavliscore.data.AdminPerson
 import app.tavliscore.data.ApiException
+import app.tavliscore.data.AppUpdates
 import app.tavliscore.data.InviteLimits
 import app.tavliscore.data.Repository
 import app.tavliscore.data.SavedBackup
@@ -73,6 +76,8 @@ fun AdminScreen(repo: Repository, onHideTab: () -> Unit) {
         }
     }
     LaunchedEffect(Unit) { reload() }
+    var serverVersion by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { serverVersion = repo.serverVersion() }
 
     /** Runs one server action; on success shows [done] and reloads the list. */
     fun act(done: String, action: String, fields: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit = {}, after: () -> Unit = {}) {
@@ -144,6 +149,8 @@ fun AdminScreen(repo: Repository, onHideTab: () -> Unit) {
             Text(plural(toName, "player needs a first and last name", "players need a first and last name") + ".", fontWeight = FontWeight.Bold, color = T.danger)
             Muted(t("They are marked below: open Edit on each one and fill in both names."), size = 13)
         }
+
+        AppUpdates.serverBehind(serverVersion, BuildConfig.VERSION_NAME, settings.newVersion)?.let { ServerBehind(serverVersion!!, it) }
 
         SectionTitle(t("Admin tools"))
         TCard(Modifier.fillMaxWidth()) {
@@ -455,4 +462,12 @@ fun HistoryRow(summary: String, detail: String, undone: Boolean, enabled: Boolea
         }
         if (!undone) TextButton(onUndo, enabled = enabled) { Text(t("Undo"), color = T.felt) }
     }
+}
+
+/** Only the app looks for new versions, so it also tells an admin when the server is behind. */
+@Composable
+private fun ServerBehind(runs: String, newest: String) = TCard(Modifier.fillMaxWidth().padding(top = 8.dp), border = T.wood) {
+    Text(t("The server can be updated to {0}", newest), fontWeight = FontWeight.Bold, color = T.ink)
+    Muted(t("It runs {0}. Where it is installed, run:", runs), size = 13)
+    SelectionContainer { Text("docker compose pull && docker compose up -d", Modifier.padding(top = 4.dp), fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = T.ink) }
 }

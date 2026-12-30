@@ -54,7 +54,7 @@ are whole seconds.
 Which server this is and whose key it is. A cheap first request to test a key.
 
 ```json
-{ "api": 1, "server": "1.5.0", "me": { "id": "a1…", "name": "Antonis", "role": "admin", "scope": "score" } }
+{ "api": 1, "server": "1.9.1", "me": { "id": "a1…", "name": "Antonis K.", "role": "admin", "scope": "score" } }
 ```
 
 `me` is `null` when a server that lets anyone read is asked without a key.
@@ -65,11 +65,15 @@ Every player, in leaderboard order (Elo). `?season=year` or `?season=month` coun
 
 ```json
 { "players": [
-  { "id": "a1…", "name": "Antonis", "rank": 1, "elo": 1531,
+  { "id": "a1…", "name": "Antonis K.", "username": "Antonis#00001", "rank": 1, "elo": 1531,
     "matches": { "played": 14, "won": 9, "lost": 5, "drawn": 0 },
     "rounds": { "played": 105, "won": 58 }, "points": { "for": 58, "against": 47 }, "live": 0 }
 ] }
 ```
+
+`name` is what everyone sees: the first name and the first letter of the last name, if there is one. Two people
+can have the same; `username` (since 1.9.1) is always different, and is `#00012` for someone without a first name
+on record.
 
 ### `GET /api/v1/matches`
 
@@ -89,8 +93,8 @@ One match, with its rounds. `?rounds=0` leaves the rounds out.
   "id": "9c2…",
   "status": "live",
   "players": [
-    { "id": "a1…", "name": "Antonis", "points": 3, "rounds": 2 },
-    { "id": "b7…", "name": "Maria", "points": 1, "rounds": 1 }
+    { "id": "a1…", "name": "Antonis K.", "points": 3, "rounds": 2 },
+    { "id": "b7…", "name": "Maria P.", "points": 1, "rounds": 1 }
   ],
   "target": 5,
   "roundsPlayed": 3,
@@ -121,6 +125,15 @@ One match, with its rounds. `?rounds=0` leaves the rounds out.
   round changed on a phone or the website) or `finish` (the final score). `winner`, `points` and `game` are there for
   `round` and `edit`; `last` says that the round also ends the match. The score does not include any of it yet.
   Until it is answered, scoring is refused with 400; `cancel` takes it back. They answer in the app or on the website.
+- `refused` (since 1.9.1) is there after a no, or when nobody answered in time:
+
+  ```json
+  "refused": { "by": "b7…", "at": 1765901200000, "what": "round", "winner": "a1…", "points": 2, "game": "portes", "last": false }
+  ```
+
+  `by` is who said no, or `null` when nobody answered; the rest is as in `waiting`. The score stays as it was and play
+  goes on. It stays until the key's owner has read it in the app or on the website, `cancel` clears it, or something
+  else needs an answer. **With `what: "join"` the match never started**, although its `status` still says `live`.
 - `clock` is worked out at `now`. While `running`, add the seconds since you asked to keep it ticking.
 
 ### `GET /api/v1/wait?since=<cursor>`
@@ -147,7 +160,7 @@ Starts a live match. `target` (first to that many points, 1 to 99) and `game` (t
 be left out: no target, Portes.
 
 If one of the players wants to be asked first, the match comes back with `waiting`, and is in no list until they
-agree. It is gone when nobody has answered 30 minutes later.
+agree. It comes back with `refused` after a no, or after 15 minutes without an answer, and is gone 15 minutes later.
 
 ### `POST /api/v1/matches/<id>/rounds`
 
@@ -175,7 +188,7 @@ Reaching the target finishes the match.
 | `game` | `{ "game": "plakoto" }` | Sets what the next round is played as |
 | `undo` | `{ "expect": 4 }` (optional) | Takes back the last round, also within 2 minutes of the match ending |
 | `finish` | | Ends the match now; level points are a draw. A match with no rounds is removed: `{ "match": null, "removed": true }` |
-| `cancel` | | Takes back what waits for an answer (see `waiting`), if the key's owner entered it. A match that has not started is removed, as above |
+| `cancel` | | Takes back what waits for an answer (see `waiting`), if the key's owner entered it, or clears `refused`. A match that has not started is removed, as above |
 
 ## Examples
 

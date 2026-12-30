@@ -50,8 +50,11 @@ object Names {
         return s.map { LETTERS[it] ?: it.toString() }.joinToString("").replace(Regex("[^a-z0-9]"), "").take(32).ifEmpty { "player" }
     }
 
-    /** "antonis#00001", or "#00012" for someone without a username yet. */
-    fun tag(username: String?, number: Int) = "${username.orEmpty()}#${number.toString().padStart(5, '0')}"
+    /** A username as it is shown: "antonis" → "Antonis". It is stored in lowercase, and case never matters when typed. */
+    fun shownUsername(username: String) = username.replaceFirstChar { it.uppercase(Locale.ROOT) }
+
+    /** "Antonis#00001", or "#00012" for someone without a username yet. */
+    fun tag(username: String?, number: Int) = "${shownUsername(username.orEmpty())}#${number.toString().padStart(5, '0')}"
 
     /** One name typed as a whole: the last word is the last name. One word has no last name. */
     fun split(whole: String): Pair<String, String> {

@@ -42,7 +42,7 @@ export const users = sqliteTable("users", {
   /** Null with a first name: they left it out, which an admin can allow. Leaves the server only for admins, for the person themselves, or when lastNamePublic. */
   lastName: text("last_name"),
   lastNamePublic: integer("last_name_public", { mode: "boolean" }).notNull().default(false),
-  /** The first name in plain letters ("antonis"); with the number it is unique: antonis#00001. */
+  /** The first name in plain lowercase letters ("antonis"); shown with the number, as Antonis#00001. */
   username: text("username"),
   passwordHash: text("password_hash"),
   role: text("role", { enum: ROLES }).notNull().default("player"),

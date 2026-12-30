@@ -1,8 +1,26 @@
 # Changelog
 
 Versions follow `MAJOR.MINOR.PATCH`. The server image is tagged with the same number on
-`ghcr.io/kazoulidis/tavli` (`:1.9.0`, `:1.9`, `:latest`), and the Android app's `versionName` matches it.
+`ghcr.io/kazoulidis/tavli` (`:1.9.1`, `:1.9`, `:latest`), and the Android app's `versionName` matches it.
 The APK is attached to each GitHub release.
+
+## 1.9.1 — 2026-12-30
+
+Server and Android app (1.9.1, versionCode 20). They can be updated in any order; the database does not change.
+
+- **Usernames are shown with a capital first letter:** `Antonis#00001`. Nobody's sign-in changes, and capitals do not
+  matter when signing in or searching for a player.
+- **A reminder before a final score counts by itself.** Whoever was asked about it and has not answered gets one more
+  notification in the app, about 3 hours before the 24 hours are over.
+- **The app starts in light mode and in English**, like the website, instead of following the phone. *Like the phone*
+  is still there in the settings, and phones that already have the app keep what they use now.
+- **The app tells admins when the server can be updated**, in the Admin Panel. The server itself contacts nobody.
+- **API:** players have a `username`, as two of them may share a name, and a match says what was `refused` and by whom.
+  Before, a match somebody refused to join looked like a live one.
+- **Security.** A photo inside a restored or merged backup is only ever served as a picture; a doctored file could
+  have carried a web page that ran as whoever opened it. Sign-in and registration refuse oversized requests, other
+  websites cannot show these pages inside their own, and an app's sign-in no longer works as a browser's.
+- Newer versions of the app's libraries and of the tools that build and check the project.
 
 ## 1.9.0 — 2026-12-30
 

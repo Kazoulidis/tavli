@@ -40,10 +40,10 @@ data class Settings(
     val screenOn: Boolean = true,
     /** Editing tools for finished matches; hidden until switched on, as on the website. */
     val tools: Boolean = false,
-    /** Light (false), dark (true) or, while null, whatever the phone uses. */
-    val dark: Boolean? = null,
-    /** "en" or "el"; while null, Greek if the phone is set to Greek, else English. */
-    val language: String? = null,
+    /** Light (false, the default), dark (true) or, when null, whatever the phone uses. */
+    val dark: Boolean? = false,
+    /** "en" (the default) or "el"; when null, Greek if the phone is set to Greek, else English. */
+    val language: String? = "en",
     /** The Admin tab, for admins only, unlocked by tapping Home 7 times. */
     val adminTab: Boolean = false,
     /** Whether this phone signs in with first and last name (the usual way) or with the username. */

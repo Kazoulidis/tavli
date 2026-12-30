@@ -25,7 +25,8 @@ export async function verifySession(token: string | undefined) {
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, secret(), { algorithms: ["HS256"] });
-    if (!payload.sub) return null;
+    // The app's tokens and link tickets are signed with the same key, but name what they are for.
+    if (!payload.sub || payload.aud !== undefined) return null;
     return { sub: payload.sub, role: payload.role as Role, pv: typeof payload.pv === "string" ? payload.pv : null } satisfies SessionPayload;
   } catch {
     return null;

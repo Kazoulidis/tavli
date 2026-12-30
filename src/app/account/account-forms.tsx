@@ -6,7 +6,7 @@ import type { ActionResult } from "@/lib/action-result";
 import { playDice, setSoundEnabled, soundEnabled, subscribeSound } from "@/lib/sounds";
 import { useT } from "@/components/i18n";
 import { NameFields } from "@/components/new-login-form";
-import { usernameFrom } from "@/lib/names";
+import { shownUsername, usernameFrom } from "@/lib/names";
 import type { ApprovalChoices } from "@/lib/approvals";
 
 function Result({ state, ok }: { state: ActionResult | null; ok: string }) {
@@ -39,7 +39,7 @@ export function NameForm({ first, last, lastRequired, lastPublic, tag, username 
       </label>
       <p className="text-sm text-muted">
         {t("Username")}: <b className="text-ink">{tag}</b>
-        {becomes !== username && <> · {t("becomes {0} when you save", becomes)}</>}
+        {becomes !== username && <> · {t("becomes {0} when you save", shownUsername(becomes))}</>}
       </p>
       <Result state={state} ok={t("Saved.")} />
       <button className="btn-primary" disabled={pending}>{pending ? t("Saving…") : t("Save")}</button>

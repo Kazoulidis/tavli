@@ -47,6 +47,7 @@ check((await fetch(url + "/api/v1/players", { headers: { Authorization: `Bearer 
 // ---- players
 const players = (await get("/api/v1/players")).json?.players ?? [];
 check(players.length >= 2 && players[0].rank === 1 && typeof players[0].elo === "number", "players in leaderboard order", JSON.stringify(players[0]));
+check(players.every((p) => /#\d{5,}$/.test(p.username)) && new Set(players.map((p) => p.username)).size === players.length, "every player has a different username", JSON.stringify(players[0]));
 const [a, b] = players;
 check((await get("/api/v1/players?season=month")).status === 200, "players this month");
 

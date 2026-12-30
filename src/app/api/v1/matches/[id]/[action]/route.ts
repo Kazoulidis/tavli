@@ -1,11 +1,11 @@
 import { getDb } from "@/db";
-import { openWaiting } from "@/lib/approvals";
+import { parseWaiting } from "@/lib/approvals";
 import { loadMatch, opCancelWaiting, opFinishMatch, opSetNextGame, opSetPaused, opUndoLastRound } from "@/lib/match-ops";
 import { ApiError, bodyOf, handle, matchIdOf, oneMatch } from "@/lib/api-v1";
 
 /**
  * POST /pause, /continue, /finish, /undo (takes back the last round; { expect } as for rounds),
- * /cancel (takes back what this key's owner entered and a player has yet to approve; see "waiting" in docs/api.md),
+ * /cancel (takes back what this key's owner entered and a player has yet to approve, or clears a refusal; see docs/api.md),
  * /game { game: "portes" | "plakoto" | "fevga" } (what the next round is played as).
  */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string; action: string }> }) {
@@ -35,7 +35,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string; ac
           return false;
         }
         case "cancel": {
-          const w = openWaiting(loadMatch(tx, matchId));
+          const w = parseWaiting(loadMatch(tx, matchId).waiting); // also one that was refused, once that is read
           if (!w) throw new ApiError(400, "Nothing in this match is waiting for an answer.");
           return opCancelWaiting(tx, actor!, matchId, w.id, now);
         }

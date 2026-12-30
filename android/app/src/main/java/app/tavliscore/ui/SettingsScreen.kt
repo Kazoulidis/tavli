@@ -279,7 +279,7 @@ private fun OwnName(repo: Repository, me: app.tavliscore.model.Player) {
         Toggle(t("Show my last name on my profile"), public) { public = it }
         me.tag?.let { Muted(t("Username") + ": " + it, size = 13) }
         val becomes = Names.username(first)
-        if (first.isNotBlank() && me.username != null && becomes != me.username) Muted(t("becomes {0} when you save", becomes), size = 13)
+        if (first.isNotBlank() && me.username != null && becomes != me.username) Muted(t("becomes {0} when you save", Names.shownUsername(becomes)), size = 13)
         ErrorText(error)
         val changed = first != (me.firstName ?: "") || last != (me.lastName ?: "") || public != me.lastNamePublic
         if (changed) PrimaryButton(if (busy) t("Saving…") else t("Save"), Modifier.fillMaxWidth().padding(top = 8.dp), enabled = !busy && first.isNotBlank() && (last.isNotBlank() || !repo.lastNameRequired)) {

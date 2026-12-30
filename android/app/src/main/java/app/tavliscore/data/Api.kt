@@ -195,6 +195,9 @@ class Api(baseUrl: String, private val token: String? = null) {
         AppJson.decodeFromString(ResetAnswer.serializer(), it).let { a -> a.link to a.now }
     }
 
+    /** The version the server runs. */
+    fun serverVersion(): String = call(request("/api/health").get().build()) { AppJson.parseToJsonElement(it).jsonObject.getValue("version").jsonPrimitive.content }
+
     fun pull(since: Long): PullResponse =
         call(request("/api/sync?since=$since").get().build()) { AppJson.decodeFromString(PullResponse.serializer(), it) }
 

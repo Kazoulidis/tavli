@@ -25,7 +25,7 @@ export type Viewer = {
   role: Role;
   /** True for a not-signed-in visitor allowed in by PUBLIC_READ. */
   anonymous: boolean;
-  /** Their username ("antonis#00001") when it changed and they have not been told yet. */
+  /** Their username ("Antonis#00001") when it changed and they have not been told yet. */
   usernameNotice?: string | null;
   /** Wants to be asked about something in their matches (src/lib/approvals.ts). */
   asks?: boolean;

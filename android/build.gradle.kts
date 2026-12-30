@@ -4,5 +4,5 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose") version "2.5.0" apply false
     id("org.jetbrains.kotlin.plugin.serialization") version "2.5.0" apply false
     // Screenshot tests (src/test/.../ScreenshotTest.kt) on the JVM with Robolectric.
-    id("io.github.takahirom.roborazzi") version "1.81.0" apply false
+    id("io.github.takahirom.roborazzi") version "1.85.0" apply false
 }

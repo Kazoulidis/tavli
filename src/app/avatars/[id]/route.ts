@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
+import { servedPhotoType } from "@/lib/photo-type";
 import { getViewer } from "@/lib/auth";
 
 // Serves a player's photo. URLs carry ?v=<avatarVersion>, so a response can be
@@ -13,7 +14,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/avatars/[id]">) {
   if (!row) return new Response("Not found", { status: 404 });
   return new Response(new Uint8Array(row.data), {
     headers: {
-      "Content-Type": row.mime,
+      "Content-Type": servedPhotoType(row.mime),
       "Cache-Control": "private, max-age=31536000, immutable",
     },
   });

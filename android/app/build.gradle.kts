@@ -28,8 +28,8 @@ android {
         targetSdk = 36
         // One app for everyone (since 1.3): it starts offline, and connecting to your own Tavli
         // server is under Settings → Advanced. Bump versionCode for every Google Play upload.
-        versionCode = 19
-        versionName = "1.9.0"
+        versionCode = 20
+        versionName = "1.9.1"
     }
 
     signingConfigs {
@@ -76,8 +76,8 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-core")
-    implementation("androidx.activity:activity-compose:1.13.0")
-    implementation("androidx.core:core-ktx:1.19.1")
+    implementation("androidx.activity:activity-compose:1.13.1")
+    implementation("androidx.core:core-ktx:1.20.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
     implementation("androidx.lifecycle:lifecycle-process:2.11.1")
@@ -96,8 +96,8 @@ dependencies {
     testImplementation(composeBom)
     testImplementation("androidx.compose.ui:ui-test-junit4")
     testImplementation("org.robolectric:robolectric:4.18.1")
-    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.81.0")
-    testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.81.0")
-    testImplementation("io.github.takahirom.roborazzi:roborazzi-junit-rule:1.81.0")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.85.0")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.85.0")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi-junit-rule:1.85.0")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

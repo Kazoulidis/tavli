@@ -85,7 +85,7 @@ You need a machine with Docker: a Linux VPS, a Raspberry Pi, a NAS or a PC. The 
 3. Start it with `docker compose up -d`. The site is on port **8787**.
 4. Open the site. It asks for the admin's first and last name and a password.
 5. To use it outside your home network, put it behind a reverse proxy with HTTPS (Nginx Proxy Manager,
-   Caddy, Traefik…). The Android app only connects over HTTPS.
+   Caddy, Traefik…). The Android app only connects over HTTPS. Then keep port 8787 itself closed to the internet.
 
 Then bring in the others: **Account → Invite someone** makes a link or QR code with which one person creates
 their own account. Opponents without an account can be added while starting a match, and invited later from

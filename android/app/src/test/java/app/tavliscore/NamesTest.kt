@@ -18,7 +18,7 @@ class NamesTest {
         for ((first, username) in usernames) assertEquals(first, username.jsonPrimitive.content, Names.username(first))
         for ((first, last, shown) in rows("short")) assertEquals(shown, Names.short(first, last))
         for ((whole, first, last) in rows("split")) assertEquals(first to last, Names.split(whole))
-        assertEquals("antonis#00001", Names.tag("antonis", 1))
+        assertEquals("Antonis#00001", Names.tag("antonis", 1))
         assertEquals("#123456", Names.tag(null, 123456))
     }
 
@@ -60,6 +60,7 @@ class NamesTest {
         fun user(q: String) = PickPlayers.byUsername(all, q).map { it.uid }
         assertEquals(listOf("a", "b"), user("Ant"))
         assertEquals(listOf("b"), user("antonis#00078"))
+        assertEquals(listOf("b"), user("ANTONIS#00078"))
         assertEquals(listOf("a"), user("#77"))
         assertEquals("the number is still being typed", listOf("a", "b"), user("antonis#"))
         assertEquals(listOf("a", "b"), user("Αντώνης"))

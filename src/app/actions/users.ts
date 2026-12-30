@@ -9,6 +9,7 @@ import { ADMIN_TOOLS_COOKIE, THEME_COOKIE, requireAction, setPreferenceCookie, s
 import { attempt, int, str, UserError, type ActionResult } from "@/lib/action-result";
 import { LANG_COOKIE, parseLang } from "@/lib/i18n";
 import { checkPassword } from "@/lib/accounts";
+import { PHOTO_TYPES } from "@/lib/photo-type";
 import type { ApprovalChoices } from "@/lib/approvals";
 import { cancelLink, makeInvite, makeReset, mayInviteFor } from "@/lib/links";
 import { setInviteLimits, setLastNameRequired, setRegistrationOpen } from "@/lib/settings";
@@ -201,7 +202,6 @@ export async function setAdminTools(on: boolean): Promise<ActionResult> {
 
 // ---------------------------------------------------------------- profile photos
 
-const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_PHOTO_BYTES = 600 * 1024;
 
 /** Players can set a photo on any player profile; the browser shrinks it before upload. */
