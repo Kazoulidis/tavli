@@ -1,16 +1,17 @@
 import type { Metadata } from "next";
-import { count, eq, or } from "drizzle-orm";
-import { getDb, schema } from "@/db";
 import { adminToolsOn, getT, requirePage } from "@/lib/auth";
-import { signupsOpen } from "@/lib/accounts";
-import { InvitePanel } from "./invites";
+import { openInvites } from "@/lib/links";
+import { tagOf } from "@/lib/names";
+import { inviteLimits, registrationOpen } from "@/lib/settings";
+import { listPeople } from "@/lib/user-ops";
+import { InviteSomeone } from "@/components/invite";
+import { InviteLimitsForm, RegistrationSwitch } from "./registration";
 import { PageHeader, Section } from "@/components/ui";
 import { BackupPanel } from "./backup-panel";
 import { ChangeHistory, SavedBackups } from "./history-panel";
 import { listAdminChanges } from "@/lib/admin-history";
 import { keepCount, listBackupFiles } from "@/lib/auto-backup";
-import { byName } from "@/lib/stats";
-import { AdminToolsToggle, CreateUserForm, MergePlayersForm, RebuildStatsButton, UserRow } from "./user-forms";
+import { AdminToolsToggle, CreateUserForm, MergePlayersForm, PeopleList, RebuildStatsButton } from "./user-forms";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getT())("Admin Panel") };
@@ -19,19 +20,9 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function AdminPage() {
   const viewer = await requirePage("admin");
   const t = await getT();
-  const db = getDb();
-  const { users, matches } = schema;
-  const list = db.select().from(users).orderBy(byName).all();
-  const played = new Map(
-    list.map((u) => [
-      u.id,
-      db
-        .select({ n: count() })
-        .from(matches)
-        .where(or(eq(matches.player1Id, u.id), eq(matches.player2Id, u.id)))
-        .get()!.n,
-    ]),
-  );
+  const people = listPeople();
+  const toName = people.filter((p) => p.needsNames).length;
+  const actor = { id: viewer.id!, role: viewer.role };
 
   return (
     <>
@@ -39,6 +30,15 @@ export default async function AdminPage() {
         title={t("Admin Panel")}
         subtitle={t("Manage who can sign in, and switch on the tools for correcting finished matches.")}
       />
+      {toName > 0 && (
+        <a href="#people" className="card mb-6 flex items-center gap-3 border-danger/40 bg-danger-soft p-4 text-sm">
+          <span aria-hidden className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-danger font-black text-white">!</span>
+          <span>
+            <b>{t.plural(toName, "player needs a first and last name", "players need a first and last name")}.</b>{" "}
+            {t("They are marked below: open Edit on each one and fill in both names.")}
+          </span>
+        </a>
+      )}
       <Section title={t("Admin tools")}>
         <div className="card flex items-center justify-between gap-4 p-4">
           <div className="text-sm">
@@ -50,9 +50,17 @@ export default async function AdminPage() {
           <AdminToolsToggle on={await adminToolsOn(viewer)} />
         </div>
       </Section>
-      <Section title={t("Invite people")}>
-        <div className="card p-4 sm:p-5">
-          <InvitePanel signupsOpen={signupsOpen()} />
+      <Section title={t("Registration & invites")}>
+        <div className="card divide-y divide-line">
+          <div className="p-4 sm:p-5"><RegistrationSwitch open={registrationOpen()} /></div>
+          <div className="p-4 sm:p-5"><InviteLimitsForm limits={inviteLimits()} /></div>
+          <div className="p-4 sm:p-5">
+            <InviteSomeone
+              roles
+              use={null}
+              open={openInvites(actor).map((l) => ({ id: l.id, forName: l.forName, until: t.dateWith(l.expiresAt, { hour: "2-digit", minute: "2-digit" }) }))}
+            />
+          </div>
         </div>
       </Section>
       <Section title={t("Add a person")}>
@@ -60,16 +68,9 @@ export default async function AdminPage() {
           <CreateUserForm />
         </div>
       </Section>
-      <Section title={t("People ({0})", list.length)}>
-        <div className="space-y-2">
-          {list.map((u) => (
-            <UserRow
-              key={u.id}
-              user={{ id: u.id, name: u.name, username: u.username, role: u.role, hasPassword: !!u.passwordHash }}
-              matches={played.get(u.id) ?? 0}
-              isSelf={u.id === viewer.id}
-            />
-          ))}
+      <Section title={t("People ({0})", people.length)}>
+        <div id="people" className="scroll-mt-20">
+          <PeopleList people={people} selfId={viewer.id!} />
         </div>
       </Section>
       <Section title={t("Merge duplicate players")}>
@@ -79,9 +80,9 @@ export default async function AdminPage() {
           </p>
           <MergePlayersForm
             selfId={viewer.id!}
-            people={list
-              .filter((u) => u.role !== "guest" || u.username)
-              .map((u) => ({ id: u.id, name: u.name, matches: played.get(u.id) ?? 0, login: u.username }))}
+            people={people
+              .filter((u) => u.role !== "guest" || u.hasPassword)
+              .map((u) => ({ id: u.id, name: u.fullName, tag: tagOf(u.username, u.id), matches: u.matches, account: u.hasPassword }))}
           />
         </div>
       </Section>
@@ -112,7 +113,7 @@ export default async function AdminPage() {
             keep={keepCount()}
             files={listBackupFiles().map((f) => ({
               name: f.name,
-              auto: f.auto,
+              kind: f.auto ? "daily" : f.update ? "update" : "restore",
               at: t.date(new Date(f.at)),
               size: f.size > 1_000_000 ? `${(f.size / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(f.size / 1000))} KB`,
             }))}

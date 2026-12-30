@@ -34,7 +34,7 @@ import java.io.ByteArrayOutputStream
 fun PlayersScreen(repo: Repository, open: (String) -> Unit) {
     val data by repo.data.collectAsStateWithLifecycle()
     val range by repo.range.collectAsStateWithLifecycle()
-    val players = rememberComputed(data, range) { Stats.allPlayers(data, range.start()).sortedWith(compareByDescending<PlayerStats> { it.matchesPlayed }.thenBy { Ops.foldName(it.player.name) }) }
+    val players = rememberComputed(data, range) { Stats.allPlayers(data, range.start()).sortedWith(compareByDescending<PlayerStats> { it.matchesPlayed }.thenBy { Names.fold(it.player.name) }) }
     Page {
         PageTitle(t("Players"), plural(players.size, "player") + if (range == TimeRange.all) "" else " · " + t("stats and Elo for {0}", range.label.lowercase()))
         RangeChips(range, Modifier.fillMaxWidth().padding(bottom = 10.dp)) { repo.range.value = it }
@@ -45,7 +45,7 @@ fun PlayersScreen(repo: Repository, open: (String) -> Unit) {
                     Avatar(repo, p.player, 40.dp)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(p.player.name, fontWeight = FontWeight.Bold, color = T.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        PlayerName(p.player, weight = FontWeight.Bold)
                         Row {
                             Text("Elo ${Elo.text(p.elo.rating)}", fontWeight = FontWeight.SemiBold, color = T.ink, fontSize = 12.sp)
                             Muted(" · " + if (p.matchesPlayed > 0) t("Last played {0}", formatDate(p.lastPlayedAt)) else t("No finished matches"))
@@ -122,7 +122,13 @@ fun PlayerScreen(repo: Repository, uid: String, open: (String) -> Unit) {
             Avatar(repo, s.player, 72.dp)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(s.player.name, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = T.ink)
+                // The only page that shows a last name, and the server only sends it when its owner wants that.
+                val title = if (s.player.number != null) s.player.wholeName else s.player.name
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, Modifier.weight(1f, fill = false), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = T.ink)
+                    if (s.player.needsAccount) NoAccountMark(Modifier.padding(start = 8.dp))
+                }
+                s.player.tag?.let { Text(it, color = T.muted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
                 Muted(if (s.matchesPlayed > 0) plural(s.matchesPlayed, "match", "matches") + " · " + t("last played {0}", formatDate(s.lastPlayedAt)) else t("No finished matches yet"))
                 if (repo.actor.canPlay) PhotoButtons(repo, uid, s.player.avatarVersion != null)
             }
@@ -132,6 +138,8 @@ fun PlayerScreen(repo: Repository, uid: String, open: (String) -> Unit) {
         if (s.form.isNotEmpty()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             for (i in 0 until 10) s.form.getOrNull(i)?.let { ResultPill(it, Modifier.weight(1f)) } ?: Spacer(Modifier.weight(1f))
         }
+
+        if (s.player.mayInvite) InvitePlayerCard(repo, s.player)
 
         RangeChips(range, Modifier.fillMaxWidth().padding(top = 10.dp)) { repo.range.value = it }
         if (range != TimeRange.all) Muted(t("Matches that finished {0}; Elo restarts at 1500 for the period.", range.label.lowercase()), Modifier.padding(top = 4.dp))

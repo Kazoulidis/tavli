@@ -12,7 +12,8 @@ import kotlin.random.Random
  * is set relative to now, as the app ends rounds left open for an hour.
  */
 object SampleData {
-    val names = listOf("Nikos", "Maria", "Giorgos", "Eleni", "Kostas")
+    private val people = listOf("Nikos" to "Papas", "Maria" to "Kosta", "Giorgos" to "Vlachos", "Eleni" to "Dimou", "Kostas" to "Raptis")
+    val names = people.map { (first, last) -> app.tavliscore.domain.Names.short(first, last) }
 
     fun build(now: Long = System.currentTimeMillis()): TavliData {
         val rnd = Random(7)
@@ -20,7 +21,7 @@ object SampleData {
         fun id() = "s" + (n++).toString().padStart(5, '0')
         val me = Actor.OFFLINE
         var d = TavliData()
-        val uids = names.map { name -> id().also { d = Ops.apply(d, me, CreatePlayer(id(), it, name)) } }
+        val uids = people.map { (first, last) -> id().also { d = Ops.apply(d, me, CreatePlayer(id(), it, "$first $last", first, last)) } }
         // A rough strength per player, so the leaderboard and Elo look like a real club.
         val strength = listOf(0.62, 0.55, 0.5, 0.47, 0.4)
         val games = GameType.entries

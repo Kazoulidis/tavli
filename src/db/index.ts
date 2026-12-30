@@ -6,6 +6,8 @@ import { drizzle, type BetterSQLite3Database } from "drizzle-orm/better-sqlite3"
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import * as schema from "./schema";
 import { foldName } from "../lib/names";
+import pkg from "../../package.json";
+import { backupBeforeUpdate } from "./before-update";
 
 export type DB = BetterSQLite3Database<typeof schema>;
 
@@ -23,7 +25,9 @@ function init(): DB {
   sqlite.function("fold_name", { deterministic: true }, (v: unknown) => (typeof v === "string" ? foldName(v) : v));
 
   const db = drizzle(sqlite, { schema });
-  migrate(db, { migrationsFolder: path.resolve(/*turbopackIgnore: true*/ process.cwd(), "drizzle") });
+  const migrationsFolder = path.resolve(/*turbopackIgnore: true*/ process.cwd(), "drizzle");
+  backupBeforeUpdate(sqlite, file, migrationsFolder, pkg.version);
+  migrate(db, { migrationsFolder });
   return db;
 }
 

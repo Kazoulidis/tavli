@@ -7,6 +7,7 @@ import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { expireStaleMatches } from "./match-service";
 import { needsSetup } from "./setup";
+import { tagOf } from "./names";
 import type { Role } from "@/db/schema";
 import { LANG_COOKIE, parseLang, translator, type Lang } from "./i18n";
 import {
@@ -23,6 +24,8 @@ export type Viewer = {
   role: Role;
   /** True for a not-signed-in visitor allowed in by PUBLIC_READ. */
   anonymous: boolean;
+  /** Their username ("antonis#00001") when it changed and they have not been told yet. */
+  usernameNotice?: string | null;
 };
 
 /**
@@ -59,12 +62,14 @@ export const getViewer = cache(async (): Promise<Viewer | null> => {
         name: schema.users.name,
         role: schema.users.role,
         passwordHash: schema.users.passwordHash,
+        username: schema.users.username,
+        notice: schema.users.usernameNotice,
       })
       .from(schema.users)
       .where(eq(schema.users.id, Number(session.sub)))
       .get();
     if (user && session.pv && passwordStamp(user.passwordHash) === session.pv) {
-      return { id: user.id, name: user.name, role: user.role, anonymous: false };
+      return { id: user.id, name: user.name, role: user.role, anonymous: false, usernameNotice: user.notice ? tagOf(user.username, user.id) : null };
     }
   }
   if (publicReadEnabled()) {

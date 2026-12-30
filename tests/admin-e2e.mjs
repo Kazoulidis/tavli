@@ -39,7 +39,10 @@ const state = async () => (await call("/api/sync?since=0", { token })).body;
 const latestChange = async () => (await panel()).changes[0];
 
 // A finished match between two fresh players.
-const tag = Math.random().toString(36).slice(2, 7);
+// Letters only: it is used as a last name.
+const tag = Array.from({ length: 6 }, () => String.fromCharCode(97 + Math.floor(Math.random() * 26))).join("");
+const person = async (first) => (await panel()).people.find((p) => p.fullName === `${first} ${tag}`);
+const shown = (first) => `${first} ${tag[0].toUpperCase()}.`;
 const a = randomUUID(), b = randomUUID(), m = randomUUID();
 const r = [randomUUID(), randomUUID(), randomUUID()];
 const t0 = Date.now() - 30 * 60_000;
@@ -89,7 +92,7 @@ step("undo refuses an older edit while a newer one stands, then works newest fir
 // --- merge two players, then undo
 assert.equal((await admin("mergePlayers", { fromUid: b, intoUid: a })).status, 400, "they played each other");
 ok(await push(cmd("createPlayer", { playerUid: randomUUID(), name: `Undo C ${tag}` })));
-const c = (await state()).users.find((u) => u.name === `Undo C ${tag}`).uid;
+const c = (await person("Undo C")).uid;
 const m2 = randomUUID();
 ok(await push(
   cmd("createMatch", { matchUid: m2, player1Uid: c, player2Uid: b, targetScore: 1, gameType: "portes", at: t0 + 600_000 }),
@@ -102,8 +105,8 @@ assert.equal(s.matches.find((x) => x.uid === m2).player1Uid, a);
 change = await latestChange();
 assert.match(change.summary, /^Merged Undo C .* into Undo A /);
 // A phone that was offline still knows the duplicate: its matches must land on the kept player.
-assert.equal((await admin("createUser", { name: `Undo D ${tag}`, role: "player" })).status, 200);
-const dUid = (await panel()).people.find((p) => p.name === `Undo D ${tag}`).uid;
+assert.equal((await admin("createUser", { firstName: "Undo D", lastName: tag, role: "player" })).status, 200);
+const dUid = (await person("Undo D")).uid;
 const offline = randomUUID();
 ok(await push(
   cmd("createMatch", { matchUid: offline, player1Uid: c, player2Uid: dUid, targetScore: 1, gameType: "portes", at: t0 + 700_000 }),
@@ -116,34 +119,35 @@ assert.equal((await admin("deleteUser", { uid: dUid })).status, 200);
 step("a match recorded offline for a merged-away player lands on the kept one");
 assert.equal((await admin("revertChange", { id: change.id })).status, 200);
 s = await state();
-assert.ok(s.users.some((u) => u.uid === c && u.name === `Undo C ${tag}`), "the merged-away player is back");
+assert.ok(s.users.some((u) => u.uid === c && u.name === shown("Undo C")), "the merged-away player is back");
 assert.equal(s.matches.find((x) => x.uid === m2).player1Uid, c, "and owns their match again");
 step("merging players can be undone: the duplicate and its matches come back");
 
-// --- a merge where the kept player takes over the duplicate's login (keeping their own name), then undo
-// The login is created first, so it has the lower id and is put back before the kept player.
-const login2 = `undo${tag}`;
-assert.equal((await admin("createUser", { name: "", username: login2, password: "undo-pass-1", role: "player" })).status, 200);
-assert.equal((await admin("createUser", { name: `Undo F ${tag}`, role: "player" })).status, 200);
-const withLogin = (await panel()).people.find((p) => p.username === login2);
-const f = (await panel()).people.find((p) => p.name === `Undo F ${tag}`);
+// --- a merge where the kept player takes over the duplicate's account, then undo
+// The account is created first, so it has the lower id and is put back before the kept player.
+const signIn = (lastName, password) => call("/api/auth/token", { method: "POST", body: { firstName: "Login", lastName, password } });
+assert.equal((await admin("createUser", { firstName: "Login", lastName: tag, password: "undo-pass-1", role: "player" })).status, 200);
+assert.equal((await admin("createUser", { firstName: "Undo F", lastName: tag, role: "player" })).status, 200);
+const withLogin = await person("Login");
+const f = await person("Undo F");
+assert.equal(withLogin.hasLogin, true);
 assert.equal((await admin("mergePlayers", { fromUid: withLogin.uid, intoUid: f.uid })).status, 200);
 const merged = (await panel()).people.find((p) => p.uid === f.uid);
-assert.equal(merged.username, login2, "the kept player took the login");
-assert.equal(merged.name, `Undo F ${tag}`, "and keeps their own display name");
+assert.equal(merged.hasLogin, true, "the kept player took the account");
 change = await latestChange();
 const undoMerge = await admin("revertChange", { id: change.id });
 assert.equal(undoMerge.status, 200, JSON.stringify(undoMerge.body ?? undoMerge.text.slice(0, 200)));
 const people = (await panel()).people;
-assert.equal(people.find((p) => p.uid === f.uid).name, `Undo F ${tag}`);
-assert.equal(people.find((p) => p.uid === withLogin.uid)?.username, login2, "the login is back on its own account");
+assert.deepEqual([people.find((p) => p.uid === f.uid).fullName, people.find((p) => p.uid === f.uid).hasLogin], [`Undo F ${tag}`, false]);
+assert.equal(people.find((p) => p.uid === withLogin.uid)?.hasLogin, true, "the account is back on its own player");
+assert.equal((await signIn(tag, "undo-pass-1")).body.user.uid, withLogin.uid);
 for (const uid of [withLogin.uid, f.uid]) assert.equal((await admin("deleteUser", { uid })).status, 200);
 step("undoing a merge that moved a login puts both people back");
 
 // --- undo is refused, not an error, when the data moved on in ways it cannot reverse
-assert.equal((await admin("createUser", { name: `Undo E ${tag}`, role: "player" })).status, 200);
+assert.equal((await admin("createUser", { firstName: "Undo E", lastName: tag, role: "player" })).status, 200);
 const addE = await latestChange();
-const e = (await panel()).people.find((p) => p.name === `Undo E ${tag}`).uid;
+const e = (await person("Undo E")).uid;
 const m3 = randomUUID();
 ok(await push(cmd("createMatch", { matchUid: m3, player1Uid: e, player2Uid: a, targetScore: null, gameType: "portes", at: Date.now() - 60_000 })));
 const blockedAdd = await admin("revertChange", { id: addE.id });
@@ -154,27 +158,27 @@ assert.equal((await admin("revertChange", { id: addE.id })).status, 200);
 step("undoing an added person who has played since is refused with a clear message");
 
 // --- a new password, or a removed login, signs out the account's apps
-const login3 = `pw${tag}`;
-assert.equal((await admin("createUser", { name: "", username: login3, password: "first-pass-1", role: "player" })).status, 200);
-const g = (await panel()).people.find((p) => p.username === login3);
-const gToken = (await call("/api/auth/token", { method: "POST", body: { username: login3, password: "first-pass-1" } })).body.token;
+const gNames = { firstName: "Login", lastName: `${tag}g` };
+assert.equal((await admin("createUser", { ...gNames, password: "first-pass-1", role: "player" })).status, 200);
+const g = (await panel()).people.find((p) => p.fullName === `Login ${tag}g`);
+const gToken = (await signIn(`${tag}g`, "first-pass-1")).body.token;
 assert.equal((await call("/api/sync?since=0", { token: gToken })).status, 200);
-assert.equal((await admin("updateUser", { uid: g.uid, name: "", username: login3, password: "second-pass-2", role: "player" })).status, 200);
+assert.equal((await admin("updateUser", { uid: g.uid, ...gNames, password: "second-pass-2", role: "player" })).status, 200);
 assert.equal((await call("/api/sync?since=0", { token: gToken })).status, 401, "old token refused after a password change");
-const gToken2 = (await call("/api/auth/token", { method: "POST", body: { username: login3, password: "second-pass-2" } })).body.token;
+const gToken2 = (await signIn(`${tag}g`, "second-pass-2")).body.token;
 assert.equal((await call("/api/sync?since=0", { token: gToken2 })).status, 200);
-assert.equal((await admin("updateUser", { uid: g.uid, name: `Undo G ${tag}`, username: "", password: "", role: "player" })).status, 200);
+assert.equal((await admin("updateUser", { uid: g.uid, ...gNames, removeLogin: true, role: "player" })).status, 200);
 assert.equal((await call("/api/sync?since=0", { token: gToken2 })).status, 401, "and after the login is removed");
 assert.equal((await call("/api/sync?since=0", { token })).status, 200, "other accounts stay signed in");
 assert.equal((await admin("deleteUser", { uid: g.uid })).status, 200);
 step("a password change or a removed login signs that account's app out, and only that one");
 
 // --- adding a person, then undo
-assert.equal((await admin("createUser", { name: `Undo D ${tag}`, role: "player" })).status, 200);
-const d = (await panel()).people.find((p) => p.name === `Undo D ${tag}`);
+assert.equal((await admin("createUser", { firstName: "Undo D", lastName: tag, role: "player" })).status, 200);
+const d = await person("Undo D");
 assert.ok(d);
 assert.equal((await admin("revertChange", { id: (await latestChange()).id })).status, 200);
-assert.ok(!(await panel()).people.some((p) => p.name === `Undo D ${tag}`));
+assert.equal(await person("Undo D"), undefined);
 step("adding a person can be undone");
 
 // --- saved backups

@@ -6,67 +6,19 @@ import { checkersLength, playCheckers, playDice } from "@/lib/sounds";
 import type { ActionResult } from "@/lib/action-result";
 import { GAME_TYPES, type GameType } from "@/lib/constants";
 import { GAME_GREEK, GAME_LABELS } from "@/lib/format";
+import { N_ } from "@/lib/n";
 import { useT } from "@/components/i18n";
-
-type Player = { id: number; name: string };
+import { NOBODY, PickedInputs, PlayerPicker, type PickablePlayer } from "@/components/player-picker";
 
 const TARGETS = [null, 3, 5, 7] as const;
 
-function PlayerPicker({
-  side,
-  players,
-  value,
-  onChange,
-  exclude,
-}: {
-  side: 1 | 2;
-  players: Player[];
-  value: string;
-  onChange: (v: string) => void;
-  exclude: string;
-}) {
-  const t = useT();
-  return (
-    <div>
-      <label className="label" htmlFor={`player${side}Id`}>{t("Player {0}", side)}</label>
-      <select
-        id={`player${side}Id`}
-        name={`player${side}Id`}
-        className="input"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        required
-      >
-        <option value="" disabled>
-          {t("Choose a player…")}
-        </option>
-        {players.map((p) => (
-          <option key={p.id} value={p.id} disabled={String(p.id) === exclude}>
-            {p.name}
-          </option>
-        ))}
-        <option value="new">{t("+ New player…")}</option>
-      </select>
-      {value === "new" && (
-        <input
-          name={`player${side}Name`}
-          className="input mt-2"
-          aria-label={t("New player {0} name", side)}
-          maxLength={40}
-          required
-          autoFocus
-        />
-      )}
-    </div>
-  );
-}
-
-export function NewMatchForm({ players, defaultPlayer1 }: { players: Player[]; defaultPlayer1?: number }) {
+export function NewMatchForm({ players, defaultPlayer1 }: { players: PickablePlayer[]; defaultPlayer1?: number }) {
   const t = useT();
   const [state, action, pending] = useActionState<ActionResult | null, FormData>(createMatch, null);
   const known = players.some((p) => p.id === defaultPlayer1);
-  const [p1, setP1] = useState(known ? String(defaultPlayer1) : "");
-  const [p2, setP2] = useState("");
+  const [p1, setP1] = useState(known ? { ...NOBODY, id: String(defaultPlayer1) } : NOBODY);
+  const [p2, setP2] = useState(NOBODY);
+  const [missing, setMissing] = useState(false);
   const [target, setTarget] = useState<number | null>(null);
   const [custom, setCustom] = useState(false);
   const [game, setGame] = useState<GameType>("portes");
@@ -75,16 +27,22 @@ export function NewMatchForm({ players, defaultPlayer1 }: { players: Player[]; d
     <form
       action={action}
       // Setting up the board, then the opening roll.
-      onSubmit={() => {
-        if (!p1 || !p2) return;
+      onSubmit={(e) => {
+        setMissing(!p1.id || !p2.id);
+        if (!p1.id || !p2.id) {
+          e.preventDefault();
+          return;
+        }
         playCheckers(5);
         playDice(2, checkersLength(5) + 0.1);
       }}
       className="card space-y-6 p-5 sm:p-6"
     >
       <div className="grid gap-4 sm:grid-cols-2">
-        <PlayerPicker side={1} players={players} value={p1} onChange={setP1} exclude={p2} />
-        <PlayerPicker side={2} players={players} value={p2} onChange={setP2} exclude={p1} />
+        <PickedInputs side={1} value={p1} />
+        <PickedInputs side={2} value={p2} />
+        <PlayerPicker side={1} players={players} value={p1} onChange={setP1} exclude={p2.id} same={state?.same?.side === 1 ? state.same.people : undefined} />
+        <PlayerPicker side={2} players={players} value={p2} onChange={setP2} exclude={p1.id} same={state?.same?.side === 2 ? state.same.people : undefined} />
       </div>
 
       <fieldset>
@@ -154,7 +112,9 @@ export function NewMatchForm({ players, defaultPlayer1 }: { players: Player[]; d
         <p className="mt-2 text-xs text-muted">{t("Each new round starts as Portes; change it on the board when you play something else.")}</p>
       </fieldset>
 
-      {state?.error && <p className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{t(state.error)}</p>}
+      {(missing || (state?.error && !state.same)) && (
+        <p className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{t(missing ? N_("Pick both players.") : state!.error!)}</p>
+      )}
 
       <button className="btn-primary w-full py-3 text-base" disabled={pending}>
         {pending ? t("Starting…") : t("Start match")}

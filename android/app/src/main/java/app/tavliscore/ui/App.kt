@@ -21,8 +21,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -44,7 +42,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -60,15 +57,11 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigationevent.NavigationEvent
-import app.tavliscore.data.ApiException
-import androidx.compose.ui.platform.LocalContext
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import app.tavliscore.data.Mode
 import app.tavliscore.data.Repository
 import app.tavliscore.data.SyncStatus
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.io.IOException
 
 @Composable
 fun TavliRoot(repo: Repository) {
@@ -87,78 +80,9 @@ fun TavliRoot(repo: Repository) {
     TavliTheme(dark = dark) {
         key(greek) {
             Surface(Modifier.fillMaxSize(), color = T.bg) {
-                MainShell(repo)
+                if (settings.mode == null) FirstRun(repo) else MainShell(repo)
             }
         }
-    }
-}
-
-// ---------------------------------------------------------------- own server (Settings → Advanced)
-
-/**
- * Connects the app to a Tavli server the user runs (or belongs to). The address and username can come
- * from the QR code on the website's Account page, scanned here or with the phone's camera.
- */
-@Composable
-private fun ConnectScreen(repo: Repository, done: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    val context = LocalContext.current
-    val link by repo.connectLink.collectAsStateWithLifecycle()
-    val saved = repo.settings.value.server
-    var url by remember { mutableStateOf(saved?.url ?: "") }
-    var user by remember { mutableStateOf("") }
-    val passState = rememberTextFieldState()
-    val pass = passState.text.toString()
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    // A scanned or opened QR code fills in the address and username; only the password is left.
-    LaunchedEffect(link) {
-        link?.let { url = it.server; it.user?.let { u -> user = u }; repo.clearConnectLink() }
-    }
-
-    Page {
-        PageTitle(t("Own server"))
-        Muted(t("For people who run their own Tavli Score server, or play in a group that does. Sign in with your website account. Scoring keeps working with no signal and syncs when the connection is back."), size = 13)
-        TCard(Modifier.fillMaxWidth()) {
-            SecondaryButton(t("Scan QR code"), Modifier.fillMaxWidth()) {
-                error = null
-                val unavailable = t("The QR scanner is not available on this phone. Type the address instead.")
-                // A scanner that cannot start (no Play services, a broken module) shows a message, never a crash.
-                runCatching {
-                    GmsBarcodeScanning.getClient(context).startScan()
-                        .addOnSuccessListener { code ->
-                            if (!repo.offerConnectLink(code.rawValue)) error = t("That is not a Tavli Score server code.")
-                        }
-                        .addOnFailureListener { error = unavailable }
-                }.onFailure { error = unavailable }
-            }
-            Muted(t("The code is on the website: Account → Connect the Android app."), Modifier.padding(top = 4.dp))
-            Spacer(Modifier.height(8.dp))
-            OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth(), label = { Text(t("Server address")) }, singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
-            OutlinedTextField(user, { user = it }, Modifier.fillMaxWidth(), label = { Text(t("Username")) }, singleLine = true,
-                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false))
-            OutlinedSecureTextField(passState, Modifier.fillMaxWidth(), label = { Text(t("Password")) })
-            Spacer(Modifier.height(8.dp))
-            ErrorText(error)
-            PrimaryButton(if (busy) t("Signing in…") else t("Sign in"), Modifier.fillMaxWidth(), enabled = !busy && url.isNotBlank() && user.isNotBlank() && pass.isNotEmpty()) {
-                busy = true; error = null
-                scope.launch {
-                    error = try {
-                        repo.signIn(url, user.trim(), pass); null
-                    } catch (e: ApiException) {
-                        e.message?.let { t(it) }
-                    } catch (e: IOException) {
-                        t("Could not reach the server. Check the address and your connection.")
-                    } catch (e: IllegalArgumentException) {
-                        t("That server address is not valid.")
-                    }
-                    busy = false
-                    if (error == null) done()
-                }
-            }
-        }
-        Muted(t("Your offline matches stay on the phone in their own space; Settings → Switch to offline brings them back."), Modifier.padding(top = 8.dp))
     }
 }
 
@@ -230,6 +154,19 @@ private fun MainShell(repo: Repository) {
     LaunchedEffect(matchLink) {
         matchLink?.let { nav.navigate("match/$it") { popUpTo("home"); launchSingleTop = true }; repo.clearMatchLink() }
     }
+    // What the server has to tell this person about their own account, once.
+    val newAccount by repo.newAccount.collectAsStateWithLifecycle()
+    val me = settings.server?.me?.takeIf { settings.mode == Mode.server }
+    var usernameRead by remember { mutableStateOf(false) }
+    newAccount?.let { NewAccountDialog(it) { repo.clearNewAccount() } }
+    if (newAccount == null && me?.usernameNotice == true && !usernameRead) UsernameDialog(me) {
+        usernameRead = true
+        // Without a connection it is said again next time.
+        scope.launch { runCatching { repo.usernameSeen() } }
+    }
+    // Players from before 1.8 whose first and last name an admin still has to fill in.
+    val data by repo.data.collectAsStateWithLifecycle()
+    val toName = isAdmin && data.players.values.any { it.needsNames }
     LaunchedEffect(notice) {
         notice?.let { snackbar.showSnackbar(t(it), withDismissAction = true); repo.clearNotice() }
     }
@@ -252,20 +189,26 @@ private fun MainShell(repo: Repository) {
             if (settings.mode == Mode.server) SyncBadge(status) { nav.navigate("settings") }
             if (showAdmin) {
                 IconButton({ nav.navigate("admin") { popUpTo("home"); launchSingleTop = true } }) {
-                    Icon(TavliIcons.Shield, t("Admin Panel"), tint = if (route == "admin") T.felt else T.muted)
+                    Box {
+                        Icon(TavliIcons.Shield, if (toName) t("Admin Panel: some players need their names filled in") else t("Admin Panel"), tint = if (route == "admin") T.felt else T.muted)
+                        if (toName) RedDot(Modifier.align(Alignment.TopEnd))
+                    }
                 }
             }
             val update = settings.newVersion != null
             IconButton({ nav.navigate("settings") }) {
                 Box {
                     Icon(Icons.Filled.Settings, if (update) t("Settings: a new version is available") else t("Settings"), tint = T.muted)
-                    if (update) Box(Modifier.align(Alignment.TopEnd).size(10.dp).background(T.bg, CircleShape).padding(1.dp).background(T.danger, CircleShape))
+                    if (update) RedDot(Modifier.align(Alignment.TopEnd))
                 }
             }
         }
         Box(Modifier.padding(pad)) { Routes(nav, repo, isAdmin, titleActions) }
     }
 }
+
+@Composable
+private fun RedDot(modifier: Modifier) = Box(modifier.size(10.dp).background(T.bg, CircleShape).padding(1.dp).background(T.danger, CircleShape))
 
 /**
  * The bottom bar, as on the website: two tabs, the round New Match button raised
@@ -291,7 +234,7 @@ private fun BottomTabs(tabs: List<Tab>, route: String, showNew: Boolean, onPick:
                     .shadow(6.dp, CircleShape).clip(CircleShape)
                     .background(if (selected) T.feltStrong else T.felt)
                     .border(4.dp, T.bg, CircleShape)
-                    .clickable(onClickLabel = t("New Match")) { onPick("new") },
+                    .clickable(onClickLabel = t("New Match")) { if (!selected) onPick("new") }, // tapped again, it would empty the form
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Filled.Add, t("New Match"), Modifier.size(30.dp), tint = T.onFelt) }
         }

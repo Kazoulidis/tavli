@@ -25,7 +25,7 @@ data class ServerAccount(val url: String, val token: String, val me: Player)
 
 @Serializable
 data class Settings(
-    /** Null until the user picks on first launch. */
+    /** Null until the user picks on first launch (see FirstRun). */
     val mode: Mode? = null,
     val server: ServerAccount? = null,
     val sound: Boolean = true,
@@ -39,6 +39,8 @@ data class Settings(
     val language: String? = null,
     /** The Admin tab, for admins only, unlocked by tapping Home 7 times. */
     val adminTab: Boolean = false,
+    /** Whether this phone signs in with first and last name (the usual way) or with the username. */
+    val signInByUsername: Boolean = false,
     /** Which live matches get a notification. */
     val alerts: LiveAlerts = LiveAlerts(),
     /** Look on GitHub for a newer app now and then. */
@@ -68,12 +70,17 @@ data class LocalStore(
      */
     val sent: List<Command> = emptyList(),
     val cursor: Long = 0,
+    /** What the app read from the server's rows when it downloaded them; an app that reads more starts over once. */
+    val rowsVersion: Int = 0,
     val lastSyncAt: Long? = null,
     /** Photo versions already downloaded, by player uid. */
     val avatarVersions: Map<String, Int> = emptyMap(),
     /** Offline mode's admin corrections, newest first, for undo (connected mode uses the server's). */
     val history: List<LocalChange> = emptyList(),
 )
+
+/** 1: names, usernames, numbers and marks of people (1.8). */
+const val ROWS_VERSION = 1
 
 /** Small JSON files written atomically (temp file, then rename), so a crash never leaves half a file. */
 class JsonFile<T>(private val file: File, private val read: (String) -> T, private val write: (T) -> String) {

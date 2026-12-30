@@ -12,7 +12,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val repo = (application as TavliApp).repository
-        // Opened from the website's QR code: tavliscore://connect?server=…&user=…
+        // Opened from the website's QR code: tavliscore://connect?server=…&user=…, or its page for an
+        // invite: tavliscore://join?server=…&invite=…
         // or from a live match notification: tavliscore://match/…
         if (savedInstanceState == null) openLink(intent)
         setContent { TavliRoot(repo) }

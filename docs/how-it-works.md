@@ -119,19 +119,44 @@ the profile. These are replayed round by round:
 | **Referee** | Start and score matches, but never plays, so is not listed among players |
 | **Guest** | Read only |
 
-**Names.** Everyone has a **display name**: shown everywhere, unique ignoring case.
+**Names.** Everyone has a first and a last name, and is shown as "Antonis K." everywhere.
 
-- People who sign in also have a **username**: lowercase, used only to sign in, never shown to others.
-- Each person changes their own display name under **Account**; admins can change anyone's.
-- A new account with no display name gets the username with a capital first letter (`antonis` → Antonis).
+- The whole last name is shown only on someone's own profile page, and only if they switch that on under
+  **Account**. Admins see whole names in the Admin Panel.
+- Everyone has a **number** that never changes and is never reused, written with five digits: `#00001`.
+- The **username** is always the first name in plain lowercase letters (Αντώνης → `antonis`). Several people
+  can have the same one; together with the number it is unique: `antonis#00001`.
+- Each person changes their own names under **Account**; admins can change anyone's.
+- Two people may have the same name. Adding a player whose name is already here asks "Is it the same person?".
 
-**People without a login** (no username) appear in matches but cannot sign in.
+**People from before version 1.8** keep their name and username until an admin fills in their first and last
+name. The Admin Panel marks them, with a red dot on its button. Their username then becomes their first name,
+which they are told once.
+
+**Signing in** is by first and last name, or by username, with a password. Each device remembers which.
+If the name and password fit more than one person, the number is asked for too.
+
+**Registering.** With an invite, or without one where **Admin Panel → Registration & invites** lets anyone
+register (at most 5 new accounts an hour from one address).
+
+- Any player can make an invite under **Account** (in the app, **Settings**), as a link and a QR code. It
+  works once and expires after 15 minutes; someone who opens it in time gets another 15 to fill in the form.
+- Players' invites make players. Admins can also invite referees and guests.
+- Admins can limit how many people each player brings in, in total and in any 7 days. Off by default. People
+  who joined and links that are still open both count.
+- The Admin Panel shows who invited whom.
+
+**People without an account** appear in matches but cannot sign in. Whoever added one, and the admins, see a
+red "!" next to them and can invite them from their profile; the account keeps the matches so far. "They don't
+need an account" removes the mark.
+
+**Forgotten passwords.** An admin makes a reset link (**Edit** on a person), which also works once, for 15 minutes.
 
 **Sign-in safety.**
 
 - Wrong passwords are limited: 5 per account, or 30 in total, from one address in 15 minutes.
 - Your role is re-read on every request, so a demotion or deletion takes effect at once.
-- Changing a password, removing a login or restoring a backup signs that account out everywhere. Your own
+- Changing a password, removing an account or restoring a backup signs that account out everywhere. Your own
   browser stays signed in when you change your own password.
 
 ## Admin tools
@@ -150,7 +175,8 @@ optionally end) time, target, and each round with winner, points, game and durat
 
 **In the Admin Panel:**
 
-- add people, invite people, and change roles;
+- add people, fill in names, change roles, and make password reset links;
+- open or close registration, and limit invites;
 - merge a duplicate player into another, moving all their matches;
 - back up, restore and merge backups;
 - **Rebuild stats**.
@@ -160,7 +186,8 @@ optionally end) time, target, and each round with winner, points, game and durat
 - Undo puts the matches or people back exactly as they were, with the same ids, so phones get them back too.
 - It works only while nothing has changed them since. If a newer correction touched the same match, undo
   that one first.
-- The last 200 changes are kept. A full restore clears the list.
+- The last 200 changes are kept. **Clear history** empties the list, and so does a full restore; the changes
+  themselves stay.
 
 ## Backups
 
@@ -168,7 +195,7 @@ optionally end) time, target, and each round with winner, points, game and durat
   - Once a day the server saves a full backup as `data/backups/auto-<date>.json`, keeping the newest
     `TAVLI_AUTO_BACKUPS` (default 14).
   - It checks at start and every hour, so a restart never skips a day.
-  - **Admin Panel → Saved backups** lists them, with **Back up now** and a download link for each.
+  - **Admin Panel → Saved backups** lists them, with **Back up now**, and **Download** and **Delete** for each.
   - They sit on the same disk as the database, so copy them elsewhere too.
 - **Download and restore.** **Admin Panel → Backup & restore** downloads one JSON file with every person
   (including password hashes, so logins keep working), photo, match and round. Treat it as private.
@@ -176,6 +203,7 @@ optionally end) time, target, and each round with winner, points, game and durat
   - Before a restore, the current data is saved to `data/backups/before-restore-<time>.json`.
   - A file from a newer version is refused with "update Tavli first".
   - Behind a proxy, large restores may need a bigger upload limit (Nginx: `client_max_body_size 50m;`).
+- **Before an update** that changes the database, everything is saved as `data/backups/before-update-<time>.json`.
 - **Merge a backup.** Adds a file's matches without replacing anything.
   - Players are matched by id, then by name; matches already there are skipped.
   - This is how matches recorded offline in the Android app reach a server.
@@ -217,12 +245,12 @@ SHA-256 of each key is stored, and keys are left out of backups.
 Next.js 16 (App Router, server actions) · React 19 · Tailwind CSS 4 · SQLite via better-sqlite3 and Drizzle
 ORM · a JWT session cookie (jose) with bcrypt passwords.
 
-Sign-in is a small built-in layer rather than Auth.js. Usernames and passwords with a few roles need no
+Sign-in is a small built-in layer rather than Auth.js. Names and passwords with a few roles need no
 OAuth, and this keeps out a dependency.
 
 | Table | Holds |
 | --- | --- |
-| `users` | Everyone: `name`, optional `username` and `password_hash`, `role` |
+| `users` | Everyone: `name` as shown, `first_name`, `last_name`, `username`, optional `password_hash`, `role`. The id is the number |
 | `matches` | Two players, status, optional target, winner, cached totals, times and live timer state |
 | `rounds` | Round number, game, winner, points (1, 2 or 3), times |
 | `avatars` | One JPEG per person, kept out of `users` so normal queries never load images |

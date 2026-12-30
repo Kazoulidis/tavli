@@ -1,11 +1,12 @@
 import "server-only";
-import { and, asc, desc, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { schema, type DB } from "@/db";
 import { GAME_TYPES, type GameType, type Match, type Round } from "@/db/schema";
-import { EXTEND_WINDOW_MS, UNDO_WINDOW_MS, isPlayerRole, type Role } from "@/lib/constants";
+import { EXTEND_WINDOW_MS, UNDO_WINDOW_MS, PLAYER_ROLES, isPlayerRole, type Role } from "@/lib/constants";
 import { UserError } from "@/lib/action-result";
 import { recomputeMatch, recomputePair } from "@/lib/match-service";
-import { NAME_MAX, tidyName } from "@/lib/names";
+import { cleanNames } from "@/lib/clean-names";
+import { NAME_MAX, splitName, tagOf, tidyName } from "@/lib/names";
 import { matchElapsedMs, roundElapsedMs, settlePause, type TimerState } from "@/lib/timer";
 
 /**
@@ -157,23 +158,54 @@ export function userByUid(tx: Tx, uid: string) {
   return undefined;
 }
 
-/** Finds a player by name (case-insensitive) or creates one. */
-export function findOrCreatePlayer(tx: Tx, typed: string, uid?: string) {
-  const name = tidyName(typed);
+export type TypedName = { firstName: string | null; lastName: string | null; name: string; username: string | null };
+
+/**
+ * A player's name as it reaches us: both names, or (from a phone with an app older than 1.8, or an old
+ * backup) one whole name. A single word, or "Antonis K.", has no last name we could store, so that player
+ * keeps it as their display name and the Admin Panel asks for the rest.
+ */
+export function typedName(input: { firstName?: unknown; lastName?: unknown; name?: unknown }): TypedName {
+  const text = (v: unknown) => (typeof v === "string" ? v : "");
+  if (text(input.firstName) || text(input.lastName)) return cleanNames(text(input.firstName), text(input.lastName));
+  // Older app versions allowed longer names; shorten them rather than lose the matches that follow.
+  const name = tidyName(text(input.name)).slice(0, NAME_MAX).trim();
   if (!name) throw new UserError("Type a name for the new player.");
-  if (name.length > NAME_MAX) throw new UserError("Display names are at most 40 characters.");
-  const clash = tx
-    .select({ id: users.id, role: users.role })
-    .from(users)
-    .where(sql`fold_name(${users.name}) = fold_name(${name})`)
-    .get();
-  if (clash && !isPlayerRole(clash.role)) throw new UserError(`"${name}" is a ${clash.role}, not a player.`);
-  if (clash) return clash.id;
+  const { first, last } = splitName(name);
+  if (/^\p{L}\p{M}*\p{L}/u.test(last) && /\p{L}/u.test(first)) return cleanNames(first, last);
+  return { firstName: null, lastName: null, name, username: null };
+}
+
+const plays = inArray(users.role, PLAYER_ROLES);
+const isNamed = (first: string, last: string) =>
+  and(sql`fold_name(${users.firstName}) = fold_name(${first})`, sql`fold_name(${users.lastName}) = fold_name(${last})`);
+/** Accounts from before 1.8 whose one name is this. */
+const isCalled = (name: string) => and(isNull(users.firstName), sql`fold_name(${users.name}) = fold_name(${name})`);
+
+/** The one player with exactly this name, or null when there is none, or more than one. */
+export function samePerson(tx: Tx, who: TypedName): number | null {
+  const { first, last } = splitName(who.name);
+  const same = who.firstName && who.lastName
+    ? or(isNamed(who.firstName, who.lastName), isCalled(`${who.firstName} ${who.lastName}`))
+    : or(isCalled(who.name), last ? isNamed(first, last) : undefined);
+  const found = tx.select({ id: users.id }).from(users).where(and(plays, same)).limit(2).all();
+  return found.length === 1 ? found[0].id : null;
+}
+
+/** Players the typed person may already be: the same whole name, or an old account known only by that first name. */
+export function maybeSamePerson(tx: Tx, who: TypedName) {
+  if (!who.firstName || !who.lastName) return [];
   return tx
-    .insert(users)
-    .values({ name, role: "player", ...(uid ? { uid } : {}) })
-    .returning()
-    .get().id;
+    .select({ id: users.id, name: users.name, username: users.username })
+    .from(users)
+    .where(and(plays, or(isNamed(who.firstName, who.lastName), isCalled(who.firstName), isCalled(`${who.firstName} ${who.lastName}`))))
+    .all()
+    .map((u) => ({ id: u.id, name: u.name, tag: tagOf(u.username, u.id) }));
+}
+
+/** A new player without an account, remembered as added by `addedById` (who may then invite them). */
+export function insertPlayer(tx: Tx, who: TypedName, addedById: number | null, uid?: string) {
+  return tx.insert(users).values({ ...who, role: "player", addedById, ...(uid ? { uid } : {}) }).returning().get().id;
 }
 
 export function assertPlayer(tx: Tx, id: number) {

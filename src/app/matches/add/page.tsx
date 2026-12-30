@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getT, requirePage } from "@/lib/auth";
-import { listPlayers } from "@/lib/stats";
+import { playersToPick } from "@/lib/stats";
 import { PageHeader } from "@/components/ui";
 import { PastMatchForm } from "./past-match-form";
 
@@ -10,8 +10,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function AddPastMatchPage() {
-  await requirePage("admin");
-  const players = listPlayers();
+  const viewer = await requirePage("admin");
+  const players = playersToPick(viewer.id);
   const t = await getT();
 
   return (

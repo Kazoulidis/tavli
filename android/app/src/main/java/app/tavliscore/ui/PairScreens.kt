@@ -84,7 +84,12 @@ fun PlayerPicker(players: List<app.tavliscore.model.Player>, value: String?, exc
     Box(modifier) {
         ChoiceChip(players.firstOrNull { it.uid == value }?.name ?: t("Player…"), value != null, Modifier.fillMaxWidth()) { open = true }
         DropdownMenu(open, { open = false }) {
-            for (p in players) if (p.uid != exclude) DropdownMenuItem({ Text(p.name) }, { onPick(p.uid); open = false })
+            for (p in players) if (p.uid != exclude) DropdownMenuItem({
+                Column {
+                    Text(p.name)
+                    tellApart(p, players)?.let { Muted(it, size = 11) }
+                }
+            }, { onPick(p.uid); open = false })
         }
     }
 }

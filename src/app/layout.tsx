@@ -6,6 +6,8 @@ import { translator } from "@/lib/i18n";
 import { ROLE_NAME } from "@/lib/constants";
 import { LangProvider } from "@/components/i18n";
 import { logout } from "@/app/actions/auth";
+import { countNeedingNames } from "@/lib/user-ops";
+import { UsernameNotice } from "@/components/username-notice";
 import { BottomTabs, Icon, ThemeToggle, TopLinks, type NavItem } from "@/components/nav-links";
 import "./globals.css";
 
@@ -36,6 +38,9 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   const lang = await getLang();
   const t = translator(lang);
 
+  // Accounts from before 1.8 whose first and last name an admin still has to fill in.
+  const toName = isAdmin(viewer) ? countNeedingNames() : 0;
+
   const items: NavItem[] = [
     { href: "/", label: t("Home"), icon: "home", bottom: "tab" },
     ...(canPlay(viewer) ? [{ href: "/matches/new", label: t("New Match"), icon: "plus", bottom: "center" } as NavItem] : []),
@@ -44,7 +49,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     { href: "/opponents", label: t("Head-to-Head"), icon: "versus", bottom: "tab" },
     // On a phone the calendar opens from Match History, and the Admin Panel from the header.
     { href: "/calendar", label: t("Calendar"), icon: "calendar" },
-    ...(isAdmin(viewer) ? [{ href: "/admin", label: t("Admin Panel"), icon: "shield" } as NavItem] : []),
+    ...(isAdmin(viewer) ? [{ href: "/admin", label: t("Admin Panel"), icon: "shield", dot: toName > 0 } as NavItem] : []),
   ];
 
   return (
@@ -64,11 +69,12 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
                 {isAdmin(viewer) && (
                   <Link
                     href="/admin"
-                    className="flex h-9 w-9 items-center justify-center rounded-full border border-line text-muted hover:border-felt hover:text-felt lg:hidden"
-                    aria-label={t("Admin Panel")}
+                    className="relative flex h-9 w-9 items-center justify-center rounded-full border border-line text-muted hover:border-felt hover:text-felt lg:hidden"
+                    aria-label={toName ? t("Admin Panel: some players need their names filled in") : t("Admin Panel")}
                     title={t("Admin Panel")}
                   >
                     <Icon name="shield" className="h-4 w-4" />
+                    {toName > 0 && <span className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-bg bg-danger" />}
                   </Link>
                 )}
                 {tools && (
@@ -111,6 +117,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
             viewer ? "pb-28 lg:pb-10" : ""
           }`}
         >
+          {viewer?.usernameNotice && <UsernameNotice tag={viewer.usernameNotice} />}
           {children}
         </main>
         {viewer && <BottomTabs items={items} />}

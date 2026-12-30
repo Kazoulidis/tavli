@@ -6,9 +6,8 @@ import type { Role } from "@/db/schema";
 import { UserError } from "@/lib/action-result";
 import { changeCursor } from "@/lib/changes";
 import { expireStaleMatches, reviveExpiredMatch } from "@/lib/match-service";
-import { NAME_MAX, tidyName } from "@/lib/names";
 import {
-  findOrCreatePlayer,
+  insertPlayer,
   opAddPastMatch,
   opAddRound,
   opCreateMatch,
@@ -24,10 +23,14 @@ import {
   opUndoLastRound,
   opUpdateMatch,
   opUpdateRound,
+  samePerson,
+  typedName,
   userByUid,
   type Tx,
 } from "@/lib/match-ops";
 import type { ApiActor } from "@/lib/api-auth";
+import { mayInviteFor } from "@/lib/links";
+import { needsNames } from "@/lib/user-ops";
 import { auditMatch, auditPastMatch, auditRound } from "@/lib/admin-history";
 
 /**
@@ -54,19 +57,30 @@ const u2 = alias(users, "u2");
 const uw = alias(users, "uw");
 const uc = alias(users, "uc");
 
-function userRows(where?: ReturnType<typeof inArray>) {
+/**
+ * People as `viewer`'s phone gets them. A private last name never leaves the server; the marks for "no account
+ * yet" and "names missing" only go to those who can do something about them.
+ */
+function userRows(viewer: ApiActor, where?: ReturnType<typeof inArray>) {
   return getDb()
-    .select({
-      uid: users.uid,
-      name: users.name,
-      role: users.role,
-      hasLogin: users.username,
-      avatarVersion: users.avatarVersion,
-    })
+    .select()
     .from(users)
     .where(where)
     .all()
-    .map((u) => ({ ...u, hasLogin: !!u.hasLogin }));
+    .map((u) => ({
+      uid: u.uid,
+      name: u.name,
+      firstName: u.firstName,
+      lastName: u.lastNamePublic ? u.lastName : null,
+      username: u.username,
+      number: u.id,
+      role: u.role,
+      hasLogin: !!u.passwordHash,
+      avatarVersion: u.avatarVersion,
+      mayInvite: mayInviteFor(viewer, u),
+      needsAccount: mayInviteFor(viewer, u) && !u.noAccount,
+      needsNames: viewer.role === "admin" && needsNames(u),
+    }));
 }
 
 function matchRows(where?: ReturnType<typeof inArray>) {
@@ -128,7 +142,7 @@ function roundRows(where?: ReturnType<typeof inArray>) {
     }));
 }
 
-export function pull(since: number) {
+export function pull(viewer: ApiActor, since: number) {
   expireStaleMatches();
   const db = getDb();
   const cursor = changeCursor();
@@ -137,7 +151,7 @@ export function pull(since: number) {
   const full = since <= 0 || since > cursor;
   const base = { version: SYNC_VERSION, cursor, full, serverNow: Date.now() };
   if (full) {
-    return { ...base, users: userRows(), matches: matchRows(), rounds: roundRows(), deleted: [] as { tbl: string; uid: string }[], avatars: [] as string[] };
+    return { ...base, users: userRows(viewer), matches: matchRows(), rounds: roundRows(), deleted: [] as { tbl: string; uid: string }[], avatars: [] as string[] };
   }
 
   const changes = db.select().from(changeLog).where(gt(changeLog.seq, since)).all();
@@ -145,7 +159,7 @@ export function pull(since: number) {
   for (const c of changes) touched[c.tbl]?.add(c.uid);
 
   const list = (t: string) => [...touched[t]];
-  const usersOut = touched.users.size ? userRows(inArray(users.uid, list("users"))) : [];
+  const usersOut = touched.users.size ? userRows(viewer, inArray(users.uid, list("users"))) : [];
   const matchesOut = touched.matches.size ? matchRows(inArray(matches.uid, list("matches"))) : [];
   const roundsOut = touched.rounds.size ? roundRows(inArray(rounds.uid, list("rounds"))) : [];
   // Anything touched that no longer exists was deleted.
@@ -195,8 +209,9 @@ function apply(tx: Tx, actor: ApiActor, c: Command, now: number) {
     case "createPlayer": {
       need(actor, "player");
       const uid = uidOrUndefined(c.playerUid);
-      // Older app versions allowed longer names; shorten them rather than lose the matches that follow.
-      const id = findOrCreatePlayer(tx, tidyName(String(c.name ?? "")).slice(0, NAME_MAX).trim(), uid);
+      const who = typedName({ firstName: c.firstName, lastName: c.lastName, name: c.name });
+      // `isNew`: the phone showed someone with that name, and was told this is another person.
+      const id = (c.isNew === true ? null : samePerson(tx, who)) ?? insertPlayer(tx, who, actor.id, uid);
       // Same name already on the server: keep that player and remember the phone's id for them.
       const actual = tx.select({ uid: users.uid }).from(users).where(eq(users.id, id)).get()?.uid;
       if (uid && actual && actual !== uid) {

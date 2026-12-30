@@ -18,18 +18,38 @@ enum class MatchStatus { active, completed }
 
 /** Roles that play. Referees and guests never appear in player lists. */
 val PLAYER_ROLES = setOf(Role.admin, Role.player)
-/** Longest display name; the server's NAME_MAX in src/lib/names.ts. */
-const val NAME_MAX = 40
 
 @Serializable
 data class Player(
     val uid: String,
+    /** As everyone sees it: "Antonis K.", or the one name of a player from before 1.8. */
     val name: String,
     val role: Role = Role.player,
     val hasLogin: Boolean = false,
     /** Bumped on every photo change; null means no photo. */
     val avatarVersion: Int? = null,
-)
+    val firstName: String? = null,
+    /** From a server only when its owner made it public (or it is you); offline always, when there is one. */
+    val lastName: String? = null,
+    // From a server only; offline there are no accounts.
+    val username: String? = null,
+    /** The person's number, as in antonis#00001. */
+    val number: Int? = null,
+    /** You may invite this player to make an account, as you added them or are an admin. */
+    val mayInvite: Boolean = false,
+    /** That, and nobody said they do not need one: the red mark. */
+    val needsAccount: Boolean = false,
+    /** Admins only: from before 1.8, first and last name still to be filled in. */
+    val needsNames: Boolean = false,
+    // Only for yourself.
+    val lastNamePublic: Boolean = false,
+    /** Your username changed and you have not been told yet. */
+    val usernameNotice: Boolean = false,
+) {
+    /** "antonis#00001", or null offline. */
+    val tag: String? get() = number?.let { app.tavliscore.domain.Names.tag(username, it) }
+    val wholeName: String get() = if (firstName != null && lastName != null) "$firstName $lastName" else name
+}
 
 /**
  * Timer model (epoch milliseconds), as on the server:

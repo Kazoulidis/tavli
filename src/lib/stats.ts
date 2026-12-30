@@ -5,6 +5,7 @@ import { getDb, schema } from "@/db";
 import { GAME_TYPES, type GameType, type Match, type Round } from "@/db/schema";
 import { PLAYER_ROLES } from "@/lib/constants";
 import { keepUntilChange } from "./changes";
+import { tagOf } from "./names";
 import { pointStreaks } from "./match-service";
 import { dayKey } from "./format";
 import { computeElo, computeGameElo, ELO_START, type EloChange, type EloRating } from "./elo";
@@ -14,9 +15,46 @@ const { users, matches, rounds, opponentStats } = schema;
 /** SQL order for lists of people: ignoring case and accents, so "Έλενα" comes after "Αντώνης". */
 export const byName = asc(sql`fold_name(${users.name})`);
 
-/** Everyone who plays, for pickers. */
+/** Everyone who plays, for filters. */
 export const listPlayers = () =>
   getDb().select({ id: users.id, name: users.name }).from(users).where(inArray(users.role, PLAYER_ROLES)).orderBy(byName).all();
+
+/**
+ * Everyone who plays, for choosing the players of a match: with their tag, how many matches they played with the
+ * viewer, and when the latest of those started. A private last name is left out, as everywhere.
+ */
+export function playersToPick(viewerId: number | null) {
+  const db = getDb();
+  const met = new Map<number, { together: number; last: number }>();
+  if (viewerId !== null) {
+    const mine = db
+      .select({ a: matches.player1Id, b: matches.player2Id, at: matches.startedAt })
+      .from(matches)
+      .where(or(eq(matches.player1Id, viewerId), eq(matches.player2Id, viewerId)))
+      .all();
+    for (const m of mine) {
+      const other = m.a === viewerId ? m.b : m.a;
+      const before = met.get(other);
+      met.set(other, { together: (before?.together ?? 0) + 1, last: Math.max(before?.last ?? 0, m.at.getTime()) });
+    }
+  }
+  return db
+    .select()
+    .from(users)
+    .where(inArray(users.role, PLAYER_ROLES))
+    .orderBy(byName)
+    .all()
+    .map((u) => ({
+      id: u.id,
+      name: u.name,
+      publicLastName: u.lastNamePublic ? u.lastName : null,
+      avatar: u.avatarVersion,
+      tag: tagOf(u.username, u.id),
+      together: met.get(u.id)?.together ?? 0,
+      lastMet: met.get(u.id)?.last ?? 0,
+      me: u.id === viewerId,
+    }));
+}
 
 export type Result = "W" | "L" | "D";
 

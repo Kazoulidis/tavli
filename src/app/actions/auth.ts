@@ -1,43 +1,35 @@
 "use server";
 
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { eq } from "drizzle-orm";
-import bcrypt from "bcryptjs";
-import { getDb, schema } from "@/db";
-import { endSession, startSession } from "@/lib/auth";
-import { clientAddress, loginAttempt, loginSucceeded } from "@/lib/rate-limit";
+import { endSession, isHttps, startSession } from "@/lib/auth";
 import { attempt, UserError, type ActionResult } from "@/lib/action-result";
-import { createLogin, readInvite, signupsOpen } from "@/lib/accounts";
+import { createFirstAdmin, register, resetPassword, signIn } from "@/lib/accounts";
+import { clientAddress } from "@/lib/rate-limit";
 import { markSetUp, needsSetup } from "@/lib/setup";
-import { N_ } from "@/lib/n";
 import { sameSitePath } from "@/lib/safe-path";
+import { SIGN_IN_COOKIE } from "@/lib/sign-in-cookie";
 
-export type LoginState = { error?: string };
+export type LoginState = { error?: string; needNumber?: boolean };
 
-let DUMMY_HASH: string | undefined;
+const text = (formData: FormData, key: string) => String(formData.get(key) ?? "");
 
 export async function login(_prev: LoginState, formData: FormData): Promise<LoginState> {
-  const username = String(formData.get("username") ?? "").trim().toLowerCase();
-  const password = String(formData.get("password") ?? "");
-  const next = String(formData.get("next") ?? "/");
-  const address = clientAddress(await headers());
-  const locked = loginAttempt(address, username);
-  if (locked) return { error: locked };
+  const byUsername = text(formData, "by") === "username";
+  const result = await signIn(
+    {
+      ...(byUsername ? { username: text(formData, "username") } : { firstName: text(formData, "firstName"), lastName: text(formData, "lastName") }),
+      number: text(formData, "number"),
+      password: text(formData, "password"),
+    },
+    clientAddress(await headers()),
+  );
+  if ("error" in result) return { error: result.error, needNumber: result.needNumber };
 
-  const user = username
-    ? getDb().select().from(schema.users).where(eq(schema.users.username, username)).get()
-    : undefined;
-  // Compare against a dummy hash for unknown users so timing does not leak which names exist.
-  const hash = user?.passwordHash ?? (DUMMY_HASH ??= bcrypt.hashSync("no-such-user", 10));
-  const valid = await bcrypt.compare(password, hash);
-  if (!user || !user.passwordHash || !valid) {
-    return { error: N_("Wrong username or password.") };
-  }
-
-  loginSucceeded(address, username);
-  await startSession(user);
-  redirect(sameSitePath(next));
+  await startSession(result.user);
+  // This device opens the sign-in page the same way next time.
+  (await cookies()).set(SIGN_IN_COOKIE, byUsername ? "username" : "name", { sameSite: "lax", secure: await isHttps(), path: "/login", maxAge: 60 * 60 * 24 * 365 });
+  redirect(sameSitePath(text(formData, "next") || "/"));
 }
 
 export async function logout() {
@@ -45,12 +37,13 @@ export async function logout() {
   redirect("/login");
 }
 
-const newLogin = (formData: FormData) => ({
-  name: String(formData.get("name") ?? ""),
-  username: String(formData.get("username") ?? ""),
-  password: String(formData.get("password") ?? ""),
-  confirm: String(formData.get("confirm") ?? ""),
+const newAccount = (formData: FormData) => ({
+  firstName: text(formData, "firstName"),
+  lastName: text(formData, "lastName"),
+  password: text(formData, "password"),
+  confirm: text(formData, "confirm"),
 });
+const link = (formData: FormData) => ({ token: text(formData, "token"), ticket: text(formData, "ticket") });
 
 /** /setup: the first admin of a new server. Only works while there is none. */
 export async function setupAdmin(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
@@ -59,25 +52,27 @@ export async function setupAdmin(_prev: ActionResult | null, formData: FormData)
       if (!needsSetup()) throw new UserError("This server is already set up. Sign in instead.");
     };
     notSetUp();
-    // Checked again right before the admin is written, in case two people sent the form at once.
-    const user = await createLogin(newLogin(formData), "admin", null, notSetUp);
+    const user = await createFirstAdmin(newAccount(formData), notSetUp);
     markSetUp();
     await startSession(user);
   });
-  if (result.ok) redirect("/");
+  if (result.ok) redirect("/welcome");
   return result;
 }
 
-/** /join: open sign-up (ALLOW_SIGNUPS) or an invite link from an admin. */
+/** /join: registering, with an invite link or (when an admin has it switched on) without. */
 export async function join(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
   const result = await attempt(async () => {
-    if (needsSetup()) throw new UserError("This server is not set up yet.");
-    const token = String(formData.get("invite") ?? "");
-    const invite = token ? await readInvite(token) : null;
-    if (token && !invite) throw new UserError("This invite link has expired or was already used. Ask for a new one.");
-    if (!invite && !signupsOpen()) throw new UserError("Sign-up is closed on this server. Ask an admin for an invite link.");
-    const user = await createLogin(newLogin(formData), invite?.role ?? "player", invite?.claim?.id ?? null);
-    await startSession(user);
+    await startSession(await register(newAccount(formData), link(formData), clientAddress(await headers())));
+  });
+  if (result.ok) redirect("/welcome");
+  return result;
+}
+
+/** /reset: a new password, with a link from an admin. */
+export async function setNewPassword(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
+  const result = await attempt(async () => {
+    await startSession(await resetPassword(text(formData, "password"), text(formData, "confirm"), link(formData)));
   });
   if (result.ok) redirect("/");
   return result;

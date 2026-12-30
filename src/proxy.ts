@@ -9,8 +9,8 @@ const ADMIN_PATHS = ["/admin"];
 
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
-  // Pages for people without a session: signing in, the first admin, sign-up and invite links.
-  if (["/login", "/setup", "/join"].includes(pathname)) return NextResponse.next();
+  // Pages for people without a session: signing in, the first admin, registering, and links from someone else.
+  if (["/login", "/setup", "/join", "/reset"].includes(pathname)) return NextResponse.next();
 
   const session = await verifySession(request.cookies.get(SESSION_COOKIE)?.value);
   const toLogin = () => {

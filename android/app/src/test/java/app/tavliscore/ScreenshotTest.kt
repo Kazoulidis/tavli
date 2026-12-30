@@ -9,11 +9,17 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.tavliscore.data.Mode
+import app.tavliscore.data.Repository
 import app.tavliscore.domain.LiveAlerts
 import app.tavliscore.domain.t
+import app.tavliscore.ui.PickProblem
+import app.tavliscore.ui.PlayerPick
+import app.tavliscore.ui.resolveBoth
 import app.tavliscore.model.CreateMatch
 import app.tavliscore.model.FinishMatch
 import app.tavliscore.model.GameType
@@ -24,6 +30,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -58,6 +65,7 @@ class ScreenshotTest {
     private fun open(name: String, dark: Boolean = false, greek: Boolean = false, fontScale: Float = 1f) {
         folder = "src/test/screenshots/$name"
         val repo = ApplicationProvider.getApplicationContext<TavliApp>().repository
+        repo.useOffline()
         repo.replaceOfflineData(SampleData.build(), emptyMap())
         repo.setDark(dark)
         repo.setLanguage(if (greek) "el" else "en")
@@ -101,12 +109,12 @@ class ScreenshotTest {
     private fun tour() {
         shot("1-home")
         tap(t("Live"), substring = true); shot("2-match"); back()
-        tap(t("Players")); tap("Eleni"); shot("3-player"); back()
-        tap(t("Head-to-Head")); tap("Nikos", substring = true); shot("4-head-to-head"); back()
+        tap(t("Players")); tap("Eleni D."); shot("3-player"); back()
+        tap(t("Head-to-Head")); tap("Nikos P.", substring = true); shot("4-head-to-head"); back()
         tap(t("Matches")); shot("5-history")
         compose.onNodeWithContentDescription(t("Settings")).performClick()
         shot("6-settings")
-        app.repository.setAlerts { LiveAlerts(on = true, all = false).withPair(uid("Nikos"), uid("Maria"), true) }
+        app.repository.setAlerts { LiveAlerts(on = true, all = false).withPair(uid("Nikos P."), uid("Maria K."), true) }
         tap(t("Choose matches")); shot("7-notifications")
         compose.onNode(hasText(t("Add rivalry")) and hasClickAction()).performScrollTo()
         shot("8-notifications-rivalries")
@@ -116,9 +124,72 @@ class ScreenshotTest {
         scenario!!.onActivity { app.repository.offerMatchLink("tavliscore://match/${done.uid}") }
         shot("9-finished-match")
         back()
+        compose.onNodeWithContentDescription(t("New Match")).performClick()
+        tap(t("Choose a player…")); shot("11-choose-player")
+        tap(t("Search players")); shot("12-search-player")
+        back()
         app.repository.foundVersion("99.0.0")
         compose.onNodeWithContentDescription(t("Settings: a new version is available")).performClick()
         shot("10-new-version")
+    }
+
+    /** What a new phone shows before anything else. */
+    private fun firstRun(name: String, greek: Boolean = false, fontScale: Float = 1f) {
+        folder = "src/test/screenshots/$name"
+        val repo = app.repository
+        repo.setDark(false); repo.setLanguage(if (greek) "el" else "en")
+        repo.forgetModeForTests()
+        RuntimeEnvironment.setFontScale(fontScale)
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        shot("13-first-run")
+        tap(t("Connect")); shot("14-sign-in")
+        tap(t("Use an invite")); shot("15-invite")
+        back()
+        tap(t("Use this phone only"))
+        assertEquals(Mode.offline, repo.mode)
+        compose.onNodeWithContentDescription(t("New Match")).assertExists()
+    }
+
+    @Test fun firstRunLight() = firstRun("light")
+
+    @Config(qualifiers = NARROW)
+    @Test fun firstRunGreekNarrowLargeText() = firstRun("greek-narrow-large-text", greek = true, fontScale = 1.3f)
+
+    @Test fun anInviteLinkOpensTheInvitePage() {
+        val repo = app.repository
+        assertFalse(repo.offerConnectLink("https://tavli.example.com/players"))
+        assertFalse(repo.offerConnectLink("tavliscore://join?server=https%3A%2F%2Ftavli.example.com"))
+        for (link in listOf("https://tavli.example.com/join?invite=abc-DEF_123", " tavliscore://join?server=https%3A%2F%2Ftavli.example.com&invite=abc-DEF_123")) {
+            assertTrue(link, repo.offerConnectLink(link))
+            assertEquals(Repository.ConnectLink("https://tavli.example.com", null, "abc-DEF_123"), repo.connectLink.value)
+        }
+        repo.clearConnectLink()
+    }
+
+    @Test fun aNewPlayerNeedsBothNamesAndANamesakeIsAskedAbout() {
+        open("light")
+        val repo = app.repository
+        val before = repo.data.value.players.size
+        fun type(label: String, text: String) = compose.onNode(hasText(label) and androidx.compose.ui.test.hasSetTextAction()).run { performScrollTo(); performTextReplacement(text) }
+        repo.run(FinishMatch(repo.newId(), repo.data.value.matches.values.single { it.status == MatchStatus.active }.uid, repo.now()))
+        compose.onNodeWithContentDescription(t("New Match")).performClick()
+        tap(t("Choose a player…")); tap("Maria K.")
+        tap(t("Choose a player…")); tap(t("+ New player"))
+        type(t("First name"), "Nikos")
+        tap(t("Start match"))
+        compose.onNodeWithText("Enter both a first and a last name.").assertExists()
+        type(t("Last name"), "Papas")
+        // The same new name on both sides adds nobody.
+        val twice = listOf(PlayerPick(), PlayerPick()).onEach { it.startNew(); it.type("Anna", "Rossi") }
+        val refused = assertThrows(PickProblem::class.java) { resolveBoth(repo, twice[0], twice[1]) }
+        assertEquals(t("Pick two different players."), refused.message)
+        assertEquals(before, repo.data.value.players.size)
+        tap(t("Start match"))
+        compose.onNodeWithText(t("Someone with that name is already here. Is it the same person?")).assertExists()
+        assertEquals(before, repo.data.value.players.size)
+        tap(t("No, someone new")); tap(t("Start match"))
+        assertEquals(before + 1, repo.data.value.players.size)
+        assertEquals(2, repo.data.value.players.values.count { it.wholeName == "Nikos Papas" })
     }
 
     /** Ends the sample data's live match, so it is one that finished a moment ago. */

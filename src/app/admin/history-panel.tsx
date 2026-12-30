@@ -1,11 +1,11 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { adminBackupNow, adminRevertChange } from "@/app/actions/admin";
+import { adminBackupNow, adminClearHistory, adminDeleteBackup, adminRevertChange } from "@/app/actions/admin";
 import { useT } from "@/components/i18n";
 
 export type ChangeRow = { id: number; at: string; actorName: string; summary: string; reverted: string | null };
-export type BackupRow = { name: string; size: string; at: string; auto: boolean };
+export type BackupRow = { name: string; size: string; at: string; kind: "daily" | "restore" | "update" };
 
 /** Recent admin corrections, newest first, each with an Undo while it still applies. */
 export function ChangeHistory({ changes }: { changes: ChangeRow[] }) {
@@ -47,11 +47,26 @@ export function ChangeHistory({ changes }: { changes: ChangeRow[] }) {
           </li>
         ))}
       </ul>
+      <div className="border-t border-line p-3 text-right sm:px-4">
+        <button
+          className="btn-danger px-3 py-1.5"
+          disabled={pending}
+          onClick={() => {
+            if (!confirm(t("Clear the whole list? The changes themselves stay, but none of them can be undone any more."))) return;
+            start(async () => {
+              const res = await adminClearHistory();
+              setMessage(res.error ? { ok: false, text: t(res.error) } : null);
+            });
+          }}
+        >
+          {t("Clear history")}
+        </button>
+      </div>
     </div>
   );
 }
 
-/** The server's saved backups: one a day, plus the copy made before each restore. */
+/** The server's saved backups: one a day, plus the copies made before each restore and update. */
 export function SavedBackups({ files, keep }: { files: BackupRow[]; keep: number }) {
   const t = useT();
   const [pending, start] = useTransition();
@@ -85,10 +100,25 @@ export function SavedBackups({ files, keep }: { files: BackupRow[]; keep: number
           {files.map((f) => (
             <li key={f.name} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
               <div className="min-w-0">
-                <div className="truncate font-semibold">{f.auto ? t("Daily backup") : t("Before a restore")}</div>
+                <div className="truncate font-semibold">{f.kind === "daily" ? t("Daily backup") : f.kind === "update" ? t("Before an update") : t("Before a restore")}</div>
                 <div className="text-xs text-muted">{f.at} · {f.size}</div>
               </div>
-              <a href={`/backup/files/${f.name}`} className="shrink-0 font-semibold text-felt hover:underline">{t("Download")}</a>
+              <div className="flex shrink-0 gap-4">
+                <a href={`/backup/files/${f.name}`} className="font-semibold text-felt hover:underline">{t("Download")}</a>
+                <button
+                  className="font-semibold text-danger hover:underline"
+                  disabled={pending}
+                  onClick={() => {
+                    if (!confirm(t("Delete the backup from {0}? It cannot be brought back.", f.at))) return;
+                    start(async () => {
+                      const res = await adminDeleteBackup(f.name);
+                      setMessage(res.error ? t(res.error) : t("Backup deleted."));
+                    });
+                  }}
+                >
+                  {t("Delete")}
+                </button>
+              </div>
             </li>
           ))}
         </ul>

@@ -2,6 +2,7 @@ import "server-only";
 import fs from "node:fs";
 import path from "node:path";
 import { exportAll } from "./backup";
+import { UserError } from "./action-result";
 import { dayKey } from "./format";
 
 /**
@@ -14,7 +15,7 @@ import { dayKey } from "./format";
 
 const AUTO = /^auto-\d{4}-\d{2}-\d{2}\.json$/;
 /** Files the Admin Panel may offer for download. */
-const LISTED = /^(auto-\d{4}-\d{2}-\d{2}|before-restore-[\w-]+)\.json$/;
+const LISTED = /^(auto-\d{4}-\d{2}-\d{2}|before-(?:restore|update)-[\w-]+)\.json$/;
 
 export const keepCount = () => {
   const n = Number(process.env.TAVLI_AUTO_BACKUPS ?? 14);
@@ -44,13 +45,17 @@ export function runAutoBackup(force = false) {
   return name;
 }
 
-const globalForBackups = globalThis as unknown as { __tavliBackups?: NodeJS.Timeout };
+const globalForBackups = globalThis as unknown as { __tavliBackups?: NodeJS.Timeout; __tavliBackupDay?: string };
 
 export function startAutoBackups() {
   if (globalForBackups.__tavliBackups || keepCount() === 0) return;
   const tick = () => {
+    // Once a day: a backup an admin deletes today is not written again within the hour.
+    const today = dayKey(new Date());
+    if (globalForBackups.__tavliBackupDay === today) return;
     try {
       runAutoBackup();
+      globalForBackups.__tavliBackupDay = today;
     } catch (e) {
       console.error("[tavli] Automatic backup failed:", e);
     }
@@ -60,7 +65,7 @@ export function startAutoBackups() {
   globalForBackups.__tavliBackups.unref();
 }
 
-/** The daily backups and the copies saved before each restore, newest first. */
+/** The daily backups and the copies saved before each restore and update, newest first. */
 export function listBackupFiles() {
   const dir = backupDir();
   if (!fs.existsSync(dir)) return [];
@@ -69,7 +74,7 @@ export function listBackupFiles() {
     .filter((f) => LISTED.test(f))
     .map((name) => {
       const st = fs.statSync(path.join(dir, name));
-      return { name, size: st.size, at: st.mtimeMs, auto: AUTO.test(name) };
+      return { name, size: st.size, at: st.mtimeMs, auto: AUTO.test(name), update: name.startsWith("before-update-") };
     })
     .sort((a, b) => b.at - a.at);
 }
@@ -79,4 +84,11 @@ export function readBackupFile(name: string) {
   if (!LISTED.test(name)) return null;
   const file = path.join(backupDir(), name);
   return fs.existsSync(file) ? fs.readFileSync(file) : null;
+}
+
+/** Deletes a listed backup for good. */
+export function deleteBackupFile(name: string) {
+  const file = path.join(backupDir(), name);
+  if (!LISTED.test(name) || !fs.existsSync(file)) throw new UserError("That backup is no longer there.");
+  fs.rmSync(file);
 }

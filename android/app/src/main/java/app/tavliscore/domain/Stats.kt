@@ -95,7 +95,7 @@ object Stats {
             .sortedWith(compareBy<Match>({ it.endedAt ?: 0 }, { it.startedAt }))
 
     fun players(d: TavliData): List<Player> =
-        d.players.values.filter { it.role in PLAYER_ROLES }.sortedBy { Ops.foldName(it.name) }
+        d.players.values.filter { it.role in PLAYER_ROLES }.sortedBy { Names.fold(it.name) }
 
     fun player(d: TavliData, uid: String, since: Long? = null): PlayerStats? {
         val p = d.players[uid]?.takeIf { it.role in PLAYER_ROLES } ?: return null
@@ -186,7 +186,7 @@ object Stats {
                 .thenByDescending { it.matchesWon }
                 .thenByDescending { winRate(it) }
                 .thenByDescending { it.roundsWon }
-                .thenBy { Ops.foldName(it.player.name) },
+                .thenBy { Names.fold(it.player.name) },
         )
 
     fun winRate(s: PlayerStats): Double =
@@ -251,7 +251,7 @@ object Stats {
 
     /** As on the website: without case or accents, or "Έλενα" would come before "Αντώνης". */
     fun alphabetical(x: Player, y: Player): Pair<Player, Player> =
-        if (Ops.foldName(x.name) <= Ops.foldName(y.name)) x to y else y to x
+        if (Names.fold(x.name) <= Names.fold(y.name)) x to y else y to x
 
     /** Matches newest first, optionally only one player's or one pair's. */
     fun matches(d: TavliData, playerUid: String? = null, status: MatchStatus? = null): List<Match> =

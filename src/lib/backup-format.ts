@@ -53,9 +53,18 @@ export const FIELDS = {
     // Sync ids; backups made before sync existed get fresh ones.
     uid: { column: "uid", kind: "str", def: () => crypto.randomUUID() },
     name: { column: "name", kind: "str" },
+    // Null in files from before 1.8: those people keep their display name until an admin fills these in.
+    firstName: { column: "first_name", kind: "str?", def: () => null },
+    lastName: { column: "last_name", kind: "str?", def: () => null },
+    lastNamePublic: { column: "last_name_public", kind: "bool", def: () => false },
     username: { column: "username", kind: "str?", def: () => null },
     passwordHash: { column: "password_hash", kind: "str?", def: () => null },
     role: { column: "role", kind: { oneOf: ROLES } },
+    addedById: { column: "added_by_id", kind: "int?", def: () => null },
+    noAccount: { column: "no_account", kind: "bool", def: () => false },
+    invitedById: { column: "invited_by_id", kind: "int?", def: () => null },
+    joinedAt: { column: "joined_at", kind: "date?", def: () => null },
+    usernameNotice: { column: "username_notice", kind: "bool", def: () => false },
     avatarVersion: { column: "avatar_version", kind: "int?", def: () => null },
     createdAt: { column: "created_at", kind: "date", def: now },
   },
@@ -103,13 +112,18 @@ export const FIELDS = {
     durationSeconds: { column: "duration_seconds", kind: "int" },
     createdAt: { column: "created_at", kind: "date", def: (r) => r.endedAt },
   },
+  settings: {
+    key: { column: "key", kind: "str" },
+    value: { column: "value", kind: "str" },
+  },
 } satisfies Record<string, Record<string, Field>>;
 
 /**
  * Tables left out on purpose: derived data rebuilt after a restore, sync bookkeeping, the admin undo history,
- * and API keys (secrets: a restore removes them, and their owners make new ones).
+ * API keys (secrets: a restore removes them, and their owners make new ones), and invite and reset links
+ * (they last minutes; who invited whom is kept with the people).
  */
-export const DERIVED_TABLES = ["opponent_stats", "change_log", "applied_commands", "sync_aliases", "admin_changes", "expired_matches", "api_keys"];
+export const DERIVED_TABLES = ["opponent_stats", "change_log", "applied_commands", "sync_aliases", "admin_changes", "expired_matches", "api_keys", "links"];
 
 type Table = keyof typeof FIELDS;
 
@@ -196,6 +210,8 @@ export type ParsedBackup = {
   avatars: Row[];
   matches: Row[];
   rounds: Row[];
+  /** Admin Panel choices; empty in files from before 1.8, which then leave the server's own alone. */
+  settings: Row[];
   appVersion: string | null;
   exportedAt: string | null;
 };
@@ -211,11 +227,12 @@ export function parseBackup(input: unknown, opts: { requireAdmin?: boolean } = {
     avatars: parseRows(doc, "avatars"),
     matches: parseRows(doc, "matches"),
     rounds: parseRows(doc, "rounds"),
+    settings: parseRows(doc, "settings"),
     appVersion: typeof doc.appVersion === "string" ? doc.appVersion : null,
     exportedAt: typeof doc.exportedAt === "string" ? doc.exportedAt : null,
   };
   // A full restore replaces every account, so it must bring an admin; a merge keeps the server's own.
-  if (opts.requireAdmin !== false && !parsed.users.some((u) => u.role === "admin" && u.username && u.passwordHash)) {
+  if (opts.requireAdmin !== false && !parsed.users.some((u) => u.role === "admin" && u.passwordHash)) {
     throw new BackupError("The backup has no admin who can sign in, so restoring it would lock everyone out.");
   }
   return parsed;

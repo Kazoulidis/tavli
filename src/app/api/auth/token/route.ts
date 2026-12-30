@@ -1,33 +1,33 @@
-import { eq } from "drizzle-orm";
-import bcrypt from "bcryptjs";
-import { getDb, schema } from "@/db";
-import { json, signApiToken } from "@/lib/api-auth";
-import { clientAddress, loginAttempt, loginSucceeded } from "@/lib/rate-limit";
+import { json, meJson, signApiToken } from "@/lib/api-auth";
+import { signIn } from "@/lib/accounts";
+import { clientAddress } from "@/lib/rate-limit";
 
-let DUMMY_HASH: string | undefined;
+const text = (v: unknown) => (typeof v === "string" || typeof v === "number" ? String(v) : undefined);
 
-/** The Android app signs in here and keeps the returned token. */
+/**
+ * The Android app signs in here and keeps the returned token. Send firstName and lastName, or username
+ * (with or without its number), and the password. 409 with needNumber means the name and password fit
+ * more than one account: send it again with the number.
+ */
 export async function POST(req: Request) {
-  let body: { username?: unknown; password?: unknown };
+  let body: Record<string, unknown>;
   try {
     body = await req.json();
   } catch {
-    return json({ error: "Send JSON with username and password." }, 400);
+    return json({ error: "Send JSON with a name or username, and a password." }, 400);
   }
-  const username = String(body.username ?? "").trim().toLowerCase();
-  const password = String(body.password ?? "");
-  const address = clientAddress(req.headers);
-  const locked = loginAttempt(address, username);
-  if (locked) return json({ error: locked }, 429);
-  const user = username
-    ? getDb().select().from(schema.users).where(eq(schema.users.username, username)).get()
-    : undefined;
-  // Compare against a dummy hash for unknown users so timing does not leak which names exist.
-  const ok = await bcrypt.compare(password, user?.passwordHash ?? (DUMMY_HASH ??= bcrypt.hashSync("no-such-user", 10)));
-  if (!user?.passwordHash || !ok) return json({ error: "Wrong username or password." }, 401);
-  loginSucceeded(address, username);
-  return json({
-    token: await signApiToken(user.id, user.passwordHash),
-    user: { uid: user.uid, name: user.name, role: user.role },
-  });
+  const byName = body.username === undefined;
+  const result = await signIn(
+    {
+      ...(byName ? { firstName: text(body.firstName) ?? "", lastName: text(body.lastName) ?? "" } : { username: text(body.username) ?? "" }),
+      number: text(body.number),
+      password: text(body.password) ?? "",
+    },
+    clientAddress(req.headers),
+  );
+  if ("error" in result) {
+    return json({ error: result.error, needNumber: result.needNumber }, result.locked ? 429 : result.needNumber ? 409 : 401);
+  }
+  const { user } = result;
+  return json({ token: await signApiToken(user.id, user.passwordHash), user: meJson(user) });
 }

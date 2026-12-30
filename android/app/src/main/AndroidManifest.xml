@@ -35,6 +35,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="tavliscore" android:host="connect" />
+                <data android:scheme="tavliscore" android:host="join" />
             </intent-filter>
         </activity>
 

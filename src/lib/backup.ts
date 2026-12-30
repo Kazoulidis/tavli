@@ -5,7 +5,7 @@ import { getDb, schema } from "@/db";
 import pkg from "../../package.json";
 import { eq, sql } from "drizzle-orm";
 import { rebuildAllStats } from "./match-service";
-import { userByUid } from "./match-ops";
+import { insertPlayer, samePerson, typedName, userByUid } from "./match-ops";
 import { backupDir } from "./auto-backup";
 import { BACKUP_FORMAT, BACKUP_VERSION, BackupError, parseBackup } from "./backup-format";
 
@@ -29,7 +29,7 @@ export function exportAll() {
     version: BACKUP_VERSION,
     appVersion: pkg.version,
     exportedAt: new Date().toISOString(),
-    users: db.select().from(users).all().map((u) => ({ ...u, createdAt: ms(u.createdAt) })),
+    users: db.select().from(users).all().map((u) => ({ ...u, createdAt: ms(u.createdAt), joinedAt: ms(u.joinedAt) })),
     avatars: db
       .select()
       .from(avatars)
@@ -52,6 +52,7 @@ export function exportAll() {
       .from(rounds)
       .all()
       .map((r) => ({ ...r, startedAt: ms(r.startedAt), endedAt: ms(r.endedAt), createdAt: ms(r.createdAt) })),
+    settings: db.select().from(schema.settings).all(),
   };
 }
 
@@ -77,6 +78,8 @@ export function restoreAll(doc: unknown) {
   const db = getDb();
   try {
     db.transaction((tx) => {
+      // People refer to each other (who invited whom), so references are checked once everyone is in.
+      tx.run(sql`pragma defer_foreign_keys = on`);
       tx.delete(opponentStats).run();
       // Undo history describes the data being replaced, so it cannot apply to the restored data.
       tx.delete(schema.adminChanges).run();
@@ -96,9 +99,13 @@ export function restoreAll(doc: unknown) {
       insert(avatarRows, (b) => tx.insert(avatars).values(b).run());
       insert(matchRows, (b) => tx.insert(matches).values(b).run());
       insert(roundRows, (b) => tx.insert(rounds).values(b).run());
+      if (parsed.settings.length) {
+        tx.delete(schema.settings).run();
+        tx.insert(schema.settings).values(parsed.settings as (typeof schema.settings.$inferInsert)[]).run();
+      }
     });
   } catch (e) {
-    // Constraint failures (a round pointing at a missing match, duplicate names…) roll everything back.
+    // Constraint failures (a round pointing at a missing match, the same id twice…) roll everything back.
     throw new BackupError(`The backup is inconsistent and was not restored: ${(e as Error).message}`);
   }
   rebuildAllStats();
@@ -115,11 +122,11 @@ const omit = (row: Record<string, unknown>, keys: string[]) =>
 /**
  * Adds a backup's matches to the server without touching anything already
  * there: the way to bring matches recorded in the Android app's offline mode
- * onto the server. Players are matched by sync id, then by name; unknown
- * players are created without a login. Matches and rounds the server already
+ * onto the server. Players are matched by sync id, then by whole name (when only
+ * one person has it); unknown players are created without an account. Matches and rounds the server already
  * has (same sync id) are skipped, so merging the same file twice is harmless.
  */
-export function mergeBackup(doc: unknown) {
+export function mergeBackup(doc: unknown, actorId: number) {
   const parsed = parseBackup(doc, { requireAdmin: false });
   const db = getDb();
   const counts = { playersCreated: 0, playersMatched: 0, matchesAdded: 0, matchesSkipped: 0, photos: 0 };
@@ -129,15 +136,15 @@ export function mergeBackup(doc: unknown) {
       for (const u of parsed.users) {
         const fileId = u.id as number;
         const uid = u.uid as string;
-        const name = String(u.name);
-        const existing =
-          userByUid(tx, uid) ??
-          tx.select({ id: users.id }).from(users).where(sql`fold_name(${users.name}) = fold_name(${name})`).get();
+        const who = typedName({ firstName: u.firstName, lastName: u.lastName, name: u.name });
+        const named = samePerson(tx, who);
+        // Two people with one name in the file are two people here as well.
+        const existing = userByUid(tx, uid)?.id ?? ([...userId.values()].includes(named ?? -1) ? null : named);
         if (existing) {
-          userId.set(fileId, existing.id);
+          userId.set(fileId, existing);
           counts.playersMatched++;
         } else {
-          const id = tx.insert(users).values({ uid, name, role: "player" }).returning().get().id;
+          const id = insertPlayer(tx, who, actorId, uid);
           userId.set(fileId, id);
           counts.playersCreated++;
         }

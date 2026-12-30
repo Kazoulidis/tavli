@@ -83,12 +83,15 @@ export function loginLimits() {
  * Asks to try a sign-in: returns a message when locked, else null. The attempt counts as failed until
  * loginSucceeded says otherwise. Counting it only after the password check would let many guesses sent at the
  * same moment all pass the limit.
+ *
+ * `accounts` names everyone the typed name could mean, since the password is tried on each of them. It counts
+ * against every one, so switching between full name, username and number buys no extra guesses.
  */
-export function loginAttempt(address: string, username: string) {
+export function loginAttempt(address: string, accounts: string[]) {
   const { perAccount, perAddress } = loginLimits();
-  const wait = Math.max(perAccount.retryAfter(`${address}|${username}`), perAddress.retryAfter(address));
+  const wait = Math.max(...accounts.map((a) => perAccount.retryAfter(`${address}|${a}`)), perAddress.retryAfter(address));
   if (!wait) {
-    perAccount.fail(`${address}|${username}`);
+    for (const a of accounts) perAccount.fail(`${address}|${a}`);
     perAddress.fail(address);
     return null;
   }
@@ -98,8 +101,20 @@ export function loginAttempt(address: string, username: string) {
     : `Too many wrong passwords. Try again in ${minutes} minutes.`;
 }
 
-export function loginSucceeded(address: string, username: string) {
+/** The password was right for `account`. The others it was tried on only get this one attempt back, not a clean slate. */
+export function loginSucceeded(address: string, accounts: string[], account: string | null) {
   const { perAccount, perAddress } = loginLimits();
-  perAccount.clear(`${address}|${username}`);
+  for (const a of accounts) {
+    if (a === account) perAccount.clear(`${address}|${a}`);
+    else perAccount.forgive(`${address}|${a}`);
+  }
   perAddress.forgive(address);
+}
+
+const globalJoins = globalThis as unknown as { __tavliJoins?: FailureLimiter };
+
+/** New accounts made without an invite: 5 an hour from one address, so a script cannot fill the server. */
+export function joinLimit() {
+  globalJoins.__tavliJoins ??= new FailureLimiter(5, 60 * 60_000);
+  return globalJoins.__tavliJoins;
 }

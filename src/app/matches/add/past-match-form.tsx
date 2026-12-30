@@ -5,8 +5,10 @@ import { adminAddPastMatch } from "@/app/actions/matches";
 import { GAME_TYPES, type GameType } from "@/lib/constants";
 import { formatDuration, GAME_GREEK, GAME_LABELS } from "@/lib/format";
 import { useT } from "@/components/i18n";
+import { NOBODY, PlayerPicker, type PickablePlayer } from "@/components/player-picker";
+import type { SameName } from "@/lib/action-result";
+import { shortName, tidyName } from "@/lib/names";
 
-type Player = { id: number; name: string };
 type RoundDraft = { key: number; winner: 1 | 2 | null; points: 1 | 2 | 3; gameType: GameType; minutes: string; seconds: string };
 
 let nextKey = 1;
@@ -31,57 +33,11 @@ function addToLocal(value: string, seconds: number) {
   return new Date(later.getTime() - off).toISOString().slice(0, 16).replace("T", " ");
 }
 
-function PlayerSelect({
-  side,
-  players,
-  value,
-  name,
-  exclude,
-  onChange,
-  onName,
-}: {
-  side: 1 | 2;
-  players: Player[];
-  value: string;
-  name: string;
-  exclude: string;
-  onChange: (v: string) => void;
-  onName: (v: string) => void;
-}) {
+export function PastMatchForm({ players }: { players: PickablePlayer[] }) {
   const t = useT();
-  return (
-    <label className="block">
-      <span className="label">{t("Player {0}", side)}</span>
-      <select className="input" value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value="" disabled>
-          {t("Choose a player…")}
-        </option>
-        {players.map((p) => (
-          <option key={p.id} value={p.id} disabled={String(p.id) === exclude}>
-            {p.name}
-          </option>
-        ))}
-        <option value="new">{t("+ New player…")}</option>
-      </select>
-      {value === "new" && (
-        <input
-          className="input mt-2"
-          value={name}
-          onChange={(e) => onName(e.target.value)}
-          aria-label={t("New player {0} name", side)}
-          maxLength={40}
-        />
-      )}
-    </label>
-  );
-}
-
-export function PastMatchForm({ players }: { players: Player[] }) {
-  const t = useT();
-  const [p1, setP1] = useState("");
-  const [p2, setP2] = useState("");
-  const [n1, setN1] = useState("");
-  const [n2, setN2] = useState("");
+  const [p1, setP1] = useState(NOBODY);
+  const [p2, setP2] = useState(NOBODY);
+  const [same, setSame] = useState<SameName | undefined>();
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
   const [target, setTarget] = useState("");
@@ -91,8 +47,8 @@ export function PastMatchForm({ players }: { players: Player[] }) {
 
   const nameOf = (side: 1 | 2) => {
     const v = side === 1 ? p1 : p2;
-    if (v === "new") return (side === 1 ? n1 : n2) || t("Player {0}", side);
-    return players.find((p) => String(p.id) === v)?.name ?? t("Player {0}", side);
+    if (v.id === "new") return shortName(tidyName(v.firstName), tidyName(v.lastName)) || t("Player {0}", side);
+    return players.find((p) => String(p.id) === v.id)?.name ?? t("Player {0}", side);
   };
   const score = (side: 1 | 2) => rounds.reduce((n, r) => n + (r.winner === side ? r.points : 0), 0);
   const won = (side: 1 | 2) => rounds.filter((r) => r.winner === side).length;
@@ -111,16 +67,14 @@ export function PastMatchForm({ players }: { players: Player[] }) {
 
   const submit = () => {
     setError(null);
-    if (!p1 || !p2) return setError(t("Pick both players."));
+    if (!p1.id || !p2.id) return setError(t("Pick both players."));
     if (!start) return setError(t("Enter the start time."));
     const missing = rounds.findIndex((r) => r.winner === null);
     if (missing >= 0) return setError(t("Round {0}: pick the winner.", missing + 1));
     startTransition(async () => {
       const res = await adminAddPastMatch({
-        player1Id: p1,
-        player1Name: n1,
-        player2Id: p2,
-        player2Name: n2,
+        player1: p1,
+        player2: p2,
         targetScore: target ? Number(target) : null,
         startedAt: start,
         endedAt: end,
@@ -131,6 +85,7 @@ export function PastMatchForm({ players }: { players: Player[] }) {
           durationSeconds: secondsOf(r),
         })),
       });
+      setSame(res?.same);
       if (res?.error) setError(res.error);
     });
   };
@@ -138,8 +93,8 @@ export function PastMatchForm({ players }: { players: Player[] }) {
   return (
     <div className="space-y-4">
       <div className="card grid gap-4 p-4 sm:grid-cols-2">
-        <PlayerSelect side={1} players={players} value={p1} name={n1} exclude={p2} onChange={setP1} onName={setN1} />
-        <PlayerSelect side={2} players={players} value={p2} name={n2} exclude={p1} onChange={setP2} onName={setN2} />
+        <PlayerPicker side={1} players={players} value={p1} onChange={setP1} exclude={p2.id} same={same?.side === 1 ? same.people : undefined} />
+        <PlayerPicker side={2} players={players} value={p2} onChange={setP2} exclude={p1.id} same={same?.side === 2 ? same.people : undefined} />
         <label className="block">
           <span className="label">{t("Started")}</span>
           <input type="datetime-local" className="input" value={start} onChange={(e) => setStart(e.target.value)} />

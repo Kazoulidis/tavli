@@ -149,12 +149,35 @@ class OpsTest {
     fun `new and renamed players get the server's display-name rules`() {
         val a = id()
         var d = Ops.apply(TavliData(), me, CreatePlayer(id(), a, "  Kyra   Maria \t"))
-        assertEquals("Kyra Maria", d.players.getValue(a).name)
-        val long = "x".repeat(NAME_MAX + 1)
-        assertThrows(DomainException::class.java) { Ops.apply(d, me, CreatePlayer(id(), id(), long)) }
-        assertThrows(DomainException::class.java) { Ops.apply(d, me, RenamePlayer(id(), a, long)) }
-        d = Ops.apply(d, me, RenamePlayer(id(), a, "x".repeat(NAME_MAX)))
-        assertEquals(NAME_MAX, d.players.getValue(a).name.length)
+        // An action from before 1.8 has one name; its last word becomes the last name, which is kept but not shown.
+        assertEquals(listOf("Kyra M.", "Kyra", "Maria"), d.players.getValue(a).let { listOf(it.name, it.firstName, it.lastName) })
+        d = Ops.apply(d, me, CreatePlayer(id(), id(), "x".repeat(60)))
+        assertTrue("a long old name is shortened, not refused", d.players.values.any { it.name == "x".repeat(40) })
+        val long = "x".repeat(Names.PART_MAX + 1)
+        for ((first, last) in listOf(long to "Rossi", "Anna" to long, "Anna" to "", "" to "Rossi", "Anna" to "7", "?" to "Rossi")) {
+            assertThrows(DomainException::class.java) { Ops.apply(d, me, CreatePlayer(id(), id(), "$first $last", first, last)) }
+        }
+        d = Ops.apply(d, me, RenamePlayer(id(), a, "Kyra Rossi", "Kyra", "Rossi"))
+        assertEquals("Kyra R.", d.players.getValue(a).name)
+    }
+
+    @Test
+    fun `a second player with the same name is only added when the user said so`() {
+        val a = id(); val b = id()
+        var d = Ops.apply(TavliData(), me, CreatePlayer(id(), a, "Antonis Karas", "Antonis", "Karas"))
+        d = Ops.apply(d, me, CreatePlayer(id(), b, "ΑΝΤΟΝΙΣ Karas", "antonis", "KARAS"))
+        assertEquals(setOf(a), d.players.keys)
+        // Shown the same, but someone else: no question offline, where the whole names are known.
+        assertTrue(Ops.maybeSame(d, Names.clean("Antonis", "Kazoulidis")).isEmpty())
+        assertEquals(listOf(a), Ops.maybeSame(d, Names.clean("Antonis", "Karas")).map { it.uid })
+        d = Ops.apply(d, me, CreatePlayer(id(), b, "Antonis Karas", "Antonis", "Karas", isNew = true))
+        assertEquals(setOf(a, b), d.players.keys)
+        // On a server others' last names are private, so everyone shown the same way is asked about.
+        val hidden = TavliData(players = mapOf(a to Player(a, "Antonis K.", firstName = "Antonis", number = 1)))
+        assertEquals(1, Ops.maybeSame(hidden, Names.clean("Antonis", "Kazoulidis")).size)
+        // And an old player known by one name.
+        val old = TavliData(players = mapOf(a to Player(a, "Antonis")))
+        assertEquals(1, Ops.maybeSame(old, Names.clean("Antonis", "Kazoulidis")).size)
     }
 
     @Test
@@ -164,8 +187,8 @@ class OpsTest {
         // Greek capitals are usually typed without accents: still the same person.
         d = Ops.apply(d, me, CreatePlayer(id(), id(), "ΜΑΡΙΑ"))
         assertEquals(1, d.players.size)
-        assertTrue(Ops.sameName("ΓΙΩΡΓΟΣ", "Γιώργος"))
-        assertFalse(Ops.sameName("Μαρία", "Μαρίνα"))
+        assertTrue(Names.same("ΓΙΩΡΓΟΣ", "Γιώργος"))
+        assertFalse(Names.same("Μαρία", "Μαρίνα"))
         val other = id()
         d = Ops.apply(d, me, CreatePlayer(id(), other, "Eleni"))
         assertThrows(DomainException::class.java) { Ops.apply(d, me, RenamePlayer(id(), other, "μαρια")) }

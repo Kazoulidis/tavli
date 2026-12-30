@@ -11,7 +11,10 @@ import { ApiKeys } from "./api-keys";
 import { listApiKeys } from "@/lib/api-keys";
 import { logout } from "@/app/actions/auth";
 import { PageHeader } from "@/components/ui";
-import { AccountForm, NameForm, SoundPicker, ThemePicker } from "./account-forms";
+import { InviteSomeone } from "@/components/invite";
+import { inviteUse, openInvites } from "@/lib/links";
+import { splitName, tagOf } from "@/lib/names";
+import { NameForm, PasswordForm, SoundPicker, ThemePicker } from "./account-forms";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getT())("Account") };
@@ -20,29 +23,38 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function AccountPage() {
   const viewer = await requirePage("guest");
   if (viewer.anonymous || viewer.id === null) redirect("/login");
-  const me = getDb()
-    .select({ username: schema.users.username })
-    .from(schema.users)
-    .where(eq(schema.users.id, viewer.id))
-    .get();
+  const me = getDb().select().from(schema.users).where(eq(schema.users.id, viewer.id)).get()!;
   const t = await getT();
+  const tag = tagOf(me.username, me.id);
+  const actor = { id: viewer.id, role: viewer.role };
+  const before = splitName(me.name); // an account from before 1.8, to start the form with
 
   return (
     <div className="mx-auto max-w-md space-y-4">
-      <PageHeader title={t("Your account")} subtitle={`${viewer.name} · ${t(ROLE_NAME[viewer.role])}`} />
+      <PageHeader title={t("Your account")} subtitle={`${tag} · ${t(ROLE_NAME[viewer.role])}`} />
       {isPlayerRole(viewer.role) && (
         <Link href={`/players/${viewer.id}`} className="block text-sm font-semibold text-felt hover:underline">
           {t("View your player profile →")}
         </Link>
       )}
       <div className="card p-5">
-        <h2 className="mb-1 font-bold">{t("Display name")}</h2>
-        <p className="mb-3 text-sm text-muted">{t("How everyone sees you: leaderboard, matches, head-to-head.")}</p>
-        <NameForm name={viewer.name} />
+        <h2 className="mb-1 font-bold">{t("Your name")}</h2>
+        <p className="mb-3 text-sm text-muted">{t("Everyone sees you as “{0}”. Your username follows your first name, and your number stays the same.", viewer.name)}</p>
+        <NameForm first={me.firstName ?? before.first} last={me.lastName ?? before.last} lastPublic={me.lastNamePublic} tag={tag} username={me.username ?? ""} />
       </div>
+      {isPlayerRole(viewer.role) && (
+        <div className="card p-5" id="invite">
+          <h2 className="mb-1 font-bold">{t("Invite someone")}</h2>
+          <InviteSomeone
+            roles={viewer.role === "admin"}
+            use={inviteUse(actor)}
+            open={openInvites(actor).map((l) => ({ id: l.id, forName: l.forName, until: t.dateWith(l.expiresAt, { hour: "2-digit", minute: "2-digit" }) }))}
+          />
+        </div>
+      )}
       <div className="card p-5">
-        <h2 className="mb-1 font-bold">{t("Sign-in details")}</h2>
-        <AccountForm username={me?.username ?? ""} />
+        <h2 className="mb-3 font-bold">{t("Password")}</h2>
+        <PasswordForm />
       </div>
       <div className="card p-5">
         <h2 className="mb-3 font-bold">{t("Appearance")}</h2>
@@ -53,12 +65,10 @@ export default async function AccountPage() {
         <div className="label mt-4">{t("Table sounds on this device")}</div>
         <SoundPicker />
       </div>
-      {me?.username && (
-        <div className="card p-5">
-          <h2 className="mb-3 font-bold">{t("Connect the Android app")}</h2>
-          <ConnectApp username={me.username} />
-        </div>
-      )}
+      <div className="card p-5">
+        <h2 className="mb-3 font-bold">{t("Connect the Android app")}</h2>
+        <ConnectApp username={tag} />
+      </div>
       {viewer.role === "admin" && (
         <div className="card p-5">
           <h2 className="mb-2 font-bold">{t("API keys")}</h2>

@@ -68,7 +68,7 @@ fun HomeScreen(repo: Repository, open: (String) -> Unit) {
                     HorizontalDivider(color = T.line)
                     Row(Modifier.fillMaxWidth().clickable { open("player/${p.player.uid}") }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("${i + 1}", Modifier.width(22.dp), color = T.muted, fontWeight = FontWeight.Bold)
-                        Text(p.player.name, Modifier.weight(1f), color = T.ink, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        PlayerName(p.player, Modifier.weight(1f).padding(end = 4.dp))
                         CountWithShare(Elo.text(p.elo.rating), p.eloLast?.let { Elo.delta(it) } ?: "", Modifier.width(46.dp))
                         CountWithShare("${p.matchesWon}–${p.matchesLost}", pct(p.matchesWon, p.matchesWon + p.matchesLost), Modifier.width(52.dp))
                         CountWithShare("${p.pointsFor}–${p.pointsAgainst}", pct(p.pointsFor, p.pointsFor + p.pointsAgainst), Modifier.width(60.dp))

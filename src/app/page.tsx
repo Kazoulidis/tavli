@@ -6,6 +6,8 @@ import { formatDuration, pct } from "@/lib/format";
 import { eloDelta, eloText } from "@/lib/elo";
 import { parseRange, rangeStart, RANGE_LABEL } from "@/lib/ranges";
 import { RangeTabs } from "@/components/range-tabs";
+import { NoAccountMark } from "@/components/invite";
+import { needAccountFor } from "@/lib/links";
 import { MatchList } from "@/components/match-list";
 import { Avatar, Empty, PageHeader, PlayerLink, ResultPill, Section, StatusBadge } from "@/components/ui";
 
@@ -16,6 +18,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   const recent = listMatches({ status: "completed", limit: 6 });
   const board = getLeaderboard(rangeStart(range)).filter((p) => p.matchesPlayed > 0);
   const rivalries = listPairs().slice(0, 4);
+  const marked = needAccountFor(viewer);
   const t = await getT();
 
   return (
@@ -95,6 +98,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
                               <Avatar id={p.id} name={p.name} version={p.avatarVersion} size="sm" />
                             </span>
                             <PlayerLink id={p.id} name={p.name} />
+                            {marked.has(p.id) && <NoAccountMark />}
                           </span>
                         </td>
                         <td className="td whitespace-nowrap px-2 text-center font-semibold leading-tight tabular-nums">

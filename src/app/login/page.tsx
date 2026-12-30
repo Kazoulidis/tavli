@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getT, getViewer } from "@/lib/auth";
 import { publicReadEnabled } from "@/lib/session-token";
 import { needsSetup } from "@/lib/setup";
-import { signupsOpen } from "@/lib/accounts";
+import { someNeedUsername } from "@/lib/accounts";
+import { SIGN_IN_COOKIE } from "@/lib/sign-in-cookie";
 import { AuthShell } from "@/components/auth-shell";
 import { LoginForm } from "./login-form";
 
@@ -23,13 +25,12 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
     <AuthShell
       below={
         <div className="mt-4 space-y-2 text-center text-sm">
-          {signupsOpen() && (
-            <p>
-              <Link href="/join" className="font-semibold text-felt hover:underline">
-                {t("New here? Create an account")}
-              </Link>
-            </p>
-          )}
+          <p>
+            <Link href="/join" className="font-semibold text-felt hover:underline">
+              {t("New here? Create an account")}
+            </Link>
+          </p>
+          <p className="text-xs text-muted">{t("Forgot your password? Ask an admin for a reset link.")}</p>
           {publicReadEnabled() && (
             <p>
               <Link href="/" className="text-muted hover:text-felt hover:underline">
@@ -40,7 +41,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
         </div>
       }
     >
-      <LoginForm next={target} />
+      <LoginForm next={target} by={(await cookies()).get(SIGN_IN_COOKIE)?.value === "username" ? "username" : "name"} oldAccounts={someNeedUsername()} />
     </AuthShell>
   );
 }

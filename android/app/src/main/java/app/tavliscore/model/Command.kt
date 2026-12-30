@@ -19,7 +19,16 @@ sealed interface Command {
 }
 
 @Serializable @SerialName("createPlayer")
-data class CreatePlayer(override val id: String, val playerUid: String, val name: String) : Command
+data class CreatePlayer(
+    override val id: String,
+    val playerUid: String,
+    /** The whole name; all there was before 1.8, and what older servers read. */
+    val name: String,
+    val firstName: String? = null,
+    val lastName: String? = null,
+    /** Someone with this name is already here, and the user said this is another person. */
+    val isNew: Boolean = false,
+) : Command
 
 @Serializable @SerialName("createMatch")
 data class CreateMatch(
@@ -131,7 +140,7 @@ data class RemoveAvatar(override val id: String, val playerUid: String) : Comman
 // ---------------------------------------------------------------- offline-only player management
 
 @Serializable @SerialName("renamePlayer")
-data class RenamePlayer(override val id: String, val playerUid: String, val name: String) : Command {
+data class RenamePlayer(override val id: String, val playerUid: String, val name: String, val firstName: String? = null, val lastName: String? = null) : Command {
     override val localOnly get() = true
 }
 

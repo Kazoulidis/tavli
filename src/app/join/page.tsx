@@ -3,21 +3,26 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getT, getViewer } from "@/lib/auth";
 import { needsSetup } from "@/lib/setup";
-import { readInvite, signupsOpen } from "@/lib/accounts";
+import { REGISTRATION_CLOSED } from "@/lib/accounts";
+import { INVITE_DEAD, readLink, signTicket } from "@/lib/links";
+import { registrationOpen } from "@/lib/settings";
 import { join } from "@/app/actions/auth";
 import { AuthShell } from "@/components/auth-shell";
 import { NewLoginForm } from "@/components/new-login-form";
+import { OpenInApp } from "./open-in-app";
+import { InviteEntry } from "./invite-entry";
 
-export const metadata: Metadata = { title: "Join" };
+export const metadata: Metadata = { title: "Register" };
 
-/** Open sign-up (ALLOW_SIGNUPS=true) or an invite link: /join?invite=… */
+/** Registering: with an invite link (/join?invite=…), or without one when an admin has that switched on. */
 export default async function JoinPage({ searchParams }: PageProps<"/join">) {
   if (needsSetup()) redirect("/setup");
   const viewer = await getViewer();
   if (viewer && !viewer.anonymous) redirect("/");
   const t = await getT();
-  const { invite: token } = await searchParams;
-  const invite = typeof token === "string" ? await readInvite(token) : null;
+  const { invite: asked } = await searchParams;
+  const token = typeof asked === "string" && asked ? asked : null;
+  const invite = await readLink("invite", token);
   const signIn = (
     <p className="mt-4 text-center text-sm">
       <Link href="/login" className="text-muted hover:text-felt hover:underline">
@@ -26,42 +31,33 @@ export default async function JoinPage({ searchParams }: PageProps<"/join">) {
     </p>
   );
 
-  if (typeof token === "string" && !invite) {
+  if ((token && !invite) || (!token && !registrationOpen())) {
     return (
-      <AuthShell below={signIn}>
-        <p className="text-sm">{t("This invite link has expired or was already used. Ask for a new one.")}</p>
-      </AuthShell>
-    );
-  }
-  if (!invite && !signupsOpen()) {
-    return (
-      <AuthShell below={signIn}>
-        <p className="text-sm">{t("Sign-up is closed on this server. Ask an admin for an invite link.")}</p>
+      <AuthShell subtitle={t("Create your account")} below={signIn}>
+        <p className="mb-4 text-sm">{t(token ? INVITE_DEAD : REGISTRATION_CLOSED)}</p>
+        <InviteEntry />
       </AuthShell>
     );
   }
 
-  const ROLE_TEXT: Record<string, string> = {
-    player: t("You are joining as a player."),
-    referee: t("You are joining as a referee: you can start and score matches."),
-    guest: t("You are joining as a guest: you can look but not score."),
-  };
+  const person = invite?.person;
   return (
-    <AuthShell
-      subtitle={invite?.claim ? t("Hi {0}! Pick a username and password.", invite.claim.name) : t("Create your account")}
-      below={signIn}
-    >
-      <p className="mb-4 text-sm text-muted">
-        {invite?.claim
-          ? t("Your matches so far stay on your profile. Keep your display name or change it.")
-          : ROLE_TEXT[invite?.role ?? "player"]}
-      </p>
+    <AuthShell subtitle={person ? t("Hi {0}! Create your account.", person.firstName) : t("Create your account")} below={signIn}>
+      {token && <OpenInApp token={token} />}
+      {(person || (invite && invite.role !== "player")) && (
+        <p className="mb-4 text-sm text-muted">
+          {person
+            ? t("Your matches so far stay on your profile. Check that your name is right.")
+            : invite?.role === "referee"
+              ? t("You are joining as a referee: you can start and score matches.")
+              : t("You are joining as a guest: you can look but not score.")}
+        </p>
+      )}
       <NewLoginForm
         action={join}
         submit={t("Create account")}
-        hidden={typeof token === "string" ? { invite: token } : undefined}
-        name={invite?.claim?.name}
-        username={invite?.claim ? invite.claim.name.toLowerCase().replace(/[^a-z0-9._-]/g, "") : ""}
+        hidden={invite && token ? { token, ticket: await signTicket(invite) } : undefined}
+        names={person ? { first: person.firstName, last: person.lastName } : undefined}
       />
     </AuthShell>
   );

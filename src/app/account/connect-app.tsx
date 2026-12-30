@@ -19,7 +19,7 @@ export function ConnectApp({ username }: { username: string }) {
     <div className="flex flex-wrap items-center gap-4">
       <QrCode value={link} label={t("Server address as a QR code")} size={160} />
       <div className="min-w-0 flex-1 space-y-2 text-sm">
-        <p>{t("In the Tavli Score app: Settings → Advanced → Own server → Scan QR code. Or scan it with the phone's camera.")}</p>
+        <p>{t("In the Tavli Score app: Settings → Connect to a server → Scan QR code. Or scan it with the phone's camera.")}</p>
         <p className="text-muted">{t("It holds only this address and your username, not your password.")}</p>
         <p className="break-all font-mono text-xs text-muted">{origin}</p>
       </div>

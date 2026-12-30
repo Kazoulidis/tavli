@@ -3,11 +3,15 @@ package app.tavliscore
 import app.tavliscore.data.Api
 import app.tavliscore.data.ApiException
 import app.tavliscore.data.Backup
+import app.tavliscore.data.Credentials
+import app.tavliscore.data.NewAccount
+import app.tavliscore.domain.Names
 import app.tavliscore.domain.Ops
 import app.tavliscore.model.*
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.put
 import java.util.UUID
 
@@ -23,12 +27,14 @@ class ServerCompatTest {
     private val pass = System.getenv("TAVLI_TEST_PASS")
     private fun id() = UUID.randomUUID().toString()
     private val min = 60_000L
+    /** Letters only: it is used as a last name. */
+    private fun letters() = id().filter { it.isDigit() }.take(6).map { 'a' + (it - '0') }.joinToString("")
 
     @Test
     fun `phone and server agree on a synced session, and offline data merges in`() {
         assumeTrue("no test server configured", url != null && user != null && pass != null)
         val url = url!!
-        val (token, me) = Api(url).signIn(user!!, pass!!)
+        val (token, me) = Api(url).signIn(Credentials(username = user!!, password = pass!!))
         val api = Api(url, token)
         assertEquals(Role.admin, me.role)
         val actor = Actor(me.uid, me.role)
@@ -36,12 +42,12 @@ class ServerCompatTest {
         // Phone side: start from the server's data, record a session offline.
         val first = api.pull(0)
         var local = TavliData(first.users.associateBy { it.uid }, first.matches.associateBy { it.uid }, first.rounds.associateBy { it.uid })
-        val tag = id().take(5)
+        val tag = letters()
         val a = id(); val b = id(); val m = id()
         val t0 = System.currentTimeMillis() - 20 * min
         val session = listOf(
-            CreatePlayer(id(), a, "Kot A $tag"),
-            CreatePlayer(id(), b, "Kot B $tag"),
+            CreatePlayer(id(), a, "Kot A $tag", "Kot A", tag),
+            CreatePlayer(id(), b, "Kot B $tag", "Kot B", tag),
             CreateMatch(id(), m, a, b, 3, GameType.portes, t0),
             LogRound(id(), m, id(), a, 1, GameType.portes, 0, t0 + 5 * min),
             SetPaused(id(), m, true, t0 + 6 * min),
@@ -51,6 +57,7 @@ class ServerCompatTest {
             LogRound(id(), m, id(), a, 3, GameType.fevga, 2, t0 + 15 * min),
         )
         for (c in session) local = Ops.apply(local, actor, c)
+        val kot = Names.clean("Kot A", tag)
 
         // Upload: every action accepted, in the format the server expects.
         val results = api.push(session, System.currentTimeMillis())
@@ -60,6 +67,10 @@ class ServerCompatTest {
         val after = api.pull(first.cursor)
         val server = after.matches.single { it.uid == m }
         val mine = local.matches.getValue(m)
+        val added = after.users.single { it.uid == a }
+        assertEquals(kot.shown to Names.username("Kot A"), added.name to added.username)
+        assertNull("a private last name stays on the server", added.lastName)
+        assertTrue("the admin who added them sees the mark", added.needsAccount && added.mayInvite && added.number != null)
         assertEquals(MatchStatus.completed, server.status)
         assertEquals(mine.status, server.status)
         assertEquals(mine.player1Score to mine.player2Score, server.player1Score to server.player2Score)
@@ -97,47 +108,74 @@ class ServerCompatTest {
     fun `admin panel manages people on the server`() {
         assumeTrue("no test server configured", url != null && user != null && pass != null)
         val url = url!!
-        val (token, me) = Api(url).signIn(user!!, pass!!)
+        val (token, me) = Api(url).signIn(Credentials(username = user!!, password = pass!!))
         val api = Api(url, token)
-        val tag = id().take(5)
-        fun person(name: String) = api.adminPanel().people.singleOrNull { it.name == name }
+        val tag = letters()
+        fun person(first: String) = api.adminPanel().people.singleOrNull { it.fullName == "$first $tag" }
+        fun JsonObjectBuilder.names(first: String) { put("firstName", first); put("lastName", tag) }
 
-        // A login is created, can sign in, and shows its username only in the Admin Panel.
-        api.admin("createUser") { put("name", ""); put("username", "kt$tag"); put("password", "pass-$tag-1"); put("role", "referee") }
-        val ref = person("Kt$tag") ?: error("created person missing")
-        assertEquals("kt$tag", ref.username)
-        assertTrue(ref.hasLogin)
+        // Someone with an account can sign in, by name or by username and number.
+        api.admin("createUser") { names("Ref"); put("password", "pass-$tag-1"); put("role", "referee") }
+        val ref = person("Ref") ?: error("created person missing")
+        assertEquals("ref", ref.username)
+        assertTrue(ref.hasLogin && !ref.needsNames)
         assertEquals(Role.referee, ref.role)
-        assertEquals(Role.referee, Api(url).signIn("kt$tag", "pass-$tag-1").second.role)
+        assertEquals(ref.uid, Api(url).signIn(Credentials("ref", tag.uppercase(), password = "pass-$tag-1")).second.uid)
+        assertEquals(ref.number, Api(url).signIn(Credentials(username = ref.tag, password = "pass-$tag-1")).second.number)
+
+        // A namesake with the same password: the server asks for the number, and nothing else.
+        api.admin("createUser") { names("Ref"); put("password", "pass-$tag-1"); put("role", "player") }
+        val twin = api.adminPanel().people.single { it.fullName == "Ref $tag" && it.uid != ref.uid }
+        val unclear = assertThrows(ApiException::class.java) { Api(url).signIn(Credentials("Ref", tag, password = "pass-$tag-1")) }
+        assertTrue(unclear.needNumber)
+        assertEquals(twin.uid, Api(url).signIn(Credentials("Ref", tag, number = "${twin.number}", password = "pass-$tag-1")).second.uid)
+        api.admin("deleteUser") { put("uid", twin.uid) }
 
         // Server rules come back as messages.
-        val dup = runCatching { api.admin("createUser") { put("name", "Kt$tag"); put("role", "player") } }.exceptionOrNull()
-        assertTrue(dup?.message, dup is ApiException && dup.message!!.contains("already someone"))
+        val noLast = runCatching { api.admin("createUser") { put("firstName", "Ref"); put("lastName", ""); put("role", "player") } }.exceptionOrNull()
+        assertEquals("Enter both a first and a last name.", noLast?.message)
         val self = runCatching { api.admin("deleteUser") { put("uid", me.uid) } }.exceptionOrNull()
         assertEquals("You cannot delete your own account.", self?.message)
 
-        // Editing turns the login back into a plain player; merging folds a duplicate in.
-        api.admin("updateUser") { put("uid", ref.uid); put("name", "Kot R $tag"); put("username", ""); put("password", ""); put("role", "player") }
-        val plain = person("Kot R $tag") ?: error("renamed person missing")
+        // A reset link and an invite come with an address and a QR code; an invite is used from the app.
+        val (reset, now) = api.resetLink(ref.uid)
+        assertTrue(reset.url, reset.url.startsWith("$url/reset?token=") && reset.expiresAt - now == 15 * min)
+        assertTrue(reset.qr.size >= 21 && reset.qr.all { it.length == reset.qr.size })
+        api.admin("updateUser") { put("uid", ref.uid); names("Kot R"); put("role", "player"); put("removeLogin", true) }
+        val plain = person("Kot R") ?: error("renamed person missing")
         assertFalse(plain.hasLogin)
-        api.admin("createUser") { put("name", "Kot D $tag"); put("role", "player") }
-        val d = person("Kot D $tag")!!
+        assertTrue(plain.needsAccount)
+        val invite = api.makeInvite(plain.uid, Role.player, null)
+        assertTrue(invite.open.any { it.id == invite.link!!.id })
+        val invited = invite.link!!.url.substringAfter("invite=")
+        val offer = Api(url).lookAtInvite(invited)
+        assertEquals(listOf("Kot R", tag, true), listOf(offer.firstName, offer.lastName, offer.forPlayer))
+        val (joinedToken, joined) = Api(url).join(NewAccount("Kot R", tag, "pass-$tag-2", "pass-$tag-2"), invited, offer.ticket)
+        assertEquals(plain.uid, joined.uid)
+        assertEquals(410, assertThrows(ApiException::class.java) { Api(url).lookAtInvite(invited) }.status)
+        Api(url, joinedToken).saveNames("Kot R", tag, true)
+        assertTrue(api.pull(0).users.single { it.uid == plain.uid }.let { it.lastName == tag && it.hasLogin && !it.mayInvite })
+        api.admin("updateUser") { put("uid", plain.uid); names("Kot R"); put("role", "player"); put("removeLogin", true) }
+
+        // Merging folds a duplicate in.
+        api.admin("createUser") { names("Kot D"); put("role", "player") }
+        val d = person("Kot D")!!
         api.admin("mergePlayers") { put("fromUid", d.uid); put("intoUid", plain.uid) }
-        assertNull(person("Kot D $tag"))
+        assertNull(person("Kot D"))
         api.admin("rebuildStats")
 
         // The server backup downloads with the app's token.
         assertTrue(api.downloadBackup().replace(" ", "").contains("\"format\":\"tavli-backup\""))
 
         api.admin("deleteUser") { put("uid", plain.uid) }
-        assertNull(person("Kot R $tag"))
+        assertNull(person("Kot R"))
 
         // The deletion is in the server's history, and the app can undo it.
         val panel = api.adminPanel()
         val change = panel.changes.first()
         assertEquals("Deleted Kot R $tag", change.summary)
         api.admin("revertChange") { put("id", change.id) }
-        assertNotNull(person("Kot R $tag"))
+        assertNotNull(person("Kot R"))
         assertNotNull(api.adminPanel().changes.first { it.id == change.id }.revertedAt)
         api.admin("deleteUser") { put("uid", plain.uid) }
         assertTrue(panel.backups.keep > 0)

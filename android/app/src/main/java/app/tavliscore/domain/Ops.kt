@@ -143,41 +143,39 @@ object Ops {
 
     // ------------------------------------------------------------ players
 
-    /** Same as the server's tidyName and NAME_MAX (src/lib/names.ts): trimmed, single spaces, at most 40. */
-    fun tidyName(raw: String) = raw.trim().replace(Regex("\\s+"), " ")
+    private fun isNamed(p: Player, who: Names.Typed) = who.first != null && who.last != null && p.firstName != null && p.lastName != null &&
+        Names.same(p.firstName, who.first) && Names.same(p.lastName, who.last)
 
-    /** Same as the server's foldName: names compare without case or accents, so "ΜΑΡΙΑ" is Μαρία. */
-    fun foldName(name: String) =
-        java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFD).replace(ACCENTS, "").lowercase()
+    /** A player from before 1.8 whose one name is this. */
+    private fun isCalled(p: Player, name: String) = p.firstName == null && Names.same(p.name, name)
 
-    private val ACCENTS = Regex("\\p{M}+")
+    private fun plays(d: TavliData) = d.players.values.filter { it.role in PLAYER_ROLES }
 
-    fun sameName(a: String, b: String) = foldName(a) == foldName(b)
+    /** The one player with exactly this name, or null when there is none, or more than one. */
+    private fun samePerson(d: TavliData, who: Names.Typed): Player? =
+        plays(d).filter { isNamed(it, who) || isCalled(it, who.whole) }.singleOrNull()
 
-    private fun checkLength(name: String) {
-        if (name.length > NAME_MAX) fail("Display names are at most 40 characters.")
+    /**
+     * Players the typed person may already be, to ask about before adding someone. Others' last names are
+     * mostly private, so on a server everyone shown the same way counts; the server knows the whole names.
+     */
+    fun maybeSame(d: TavliData, who: Names.Typed): List<Player> = plays(d).filter {
+        isNamed(it, who) || isCalled(it, who.whole) || (who.first != null && isCalled(it, who.first)) ||
+            (it.firstName != null && it.lastName == null && Names.same(it.name, who.shown))
     }
 
     private fun createPlayer(d: TavliData, c: CreatePlayer): TavliData {
-        val name = tidyName(c.name)
-        if (name.isEmpty()) fail("Type a name for the new player.")
-        checkLength(name)
-        val clash = d.players.values.firstOrNull { sameName(it.name, name) }
-        if (clash != null) {
-            if (clash.role !in PLAYER_ROLES) fail("\"$name\" is a ${clash.role}, not a player.")
-            return d
-        }
-        return d.copy(players = d.players + (c.playerUid to Player(uid = c.playerUid, name = name)))
+        val who = Names.typed(c.firstName, c.lastName, c.name)
+        if (!c.isNew && samePerson(d, who) != null) return d
+        return d.copy(players = d.players + (c.playerUid to Player(uid = c.playerUid, name = who.shown, firstName = who.first, lastName = who.last)))
     }
 
     private fun renamePlayer(d: TavliData, c: RenamePlayer): TavliData {
-        val name = tidyName(c.name)
-        if (name.isEmpty()) fail("Name is required.")
-        checkLength(name)
-        if (d.players.values.any { it.uid != c.playerUid && sameName(it.name, name) }) {
-            fail("There is already someone called \"$name\".")
+        val who = Names.typed(c.firstName, c.lastName, c.name)
+        if (plays(d).any { it.uid != c.playerUid && (isNamed(it, who) || isCalled(it, who.whole)) }) {
+            fail("There is already someone called \"${who.whole}\".")
         }
-        return d.updatePlayer(c.playerUid) { it.copy(name = name) }
+        return d.updatePlayer(c.playerUid) { it.copy(name = who.shown, firstName = who.first, lastName = who.last) }
     }
 
     private fun deletePlayer(d: TavliData, c: DeletePlayer): TavliData {

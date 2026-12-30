@@ -15,6 +15,8 @@ export type NavItem = {
   short?: string;
   /** Other pages that light this item in the bottom bar (e.g. the calendar under Matches). */
   also?: string[];
+  /** A red dot: something there needs attention. */
+  dot?: boolean;
 };
 
 const ICONS = {
@@ -54,11 +56,12 @@ export function TopLinks({ items }: { items: NavItem[] }) {
         <Link
           key={item.href}
           href={item.href}
-          className={`whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-semibold transition ${
+          className={`relative whitespace-nowrap rounded-lg px-2 py-2 xl:px-2.5 text-sm font-semibold transition ${
             isActive(pathname, item.href) ? "bg-felt-soft text-felt" : "text-muted hover:bg-surface-2 hover:text-ink"
           }`}
         >
           {item.label}
+          {item.dot && <span className="absolute right-0 top-1.5 h-2 w-2 rounded-full bg-danger" />}
         </Link>
       ))}
     </nav>

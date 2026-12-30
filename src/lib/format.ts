@@ -64,11 +64,6 @@ export function plural(n: number, one: string, many = `${one}s`) {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-/** The display name suggested when none is given: "antonis" → "Antonis". */
-export function nameFromUsername(username: string) {
-  return username.charAt(0).toUpperCase() + username.slice(1);
-}
-
 const dayFmt = new Intl.DateTimeFormat("en-CA", {
   year: "numeric",
   month: "2-digit",

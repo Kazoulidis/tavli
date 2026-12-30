@@ -15,7 +15,7 @@ export default async function SetupPage() {
   return (
     <AuthShell subtitle={t("Welcome! Create the admin account for this server.")}>
       <p className="mb-4 text-sm text-muted">
-        {t("The admin adds players, makes invite links and can correct finished matches. Do this right after starting the server: until then, anyone who opens the site could create the admin.")}
+        {t("The admin adds players, decides who may register and can correct finished matches. Do this right after starting the server: until then, anyone who opens the site could create the admin.")}
       </p>
       <NewLoginForm action={setupAdmin} submit={t("Create admin account")} />
     </AuthShell>

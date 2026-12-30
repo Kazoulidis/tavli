@@ -27,6 +27,8 @@ import app.tavliscore.data.SyncStatus
 import app.tavliscore.domain.Stats
 import app.tavliscore.domain.formatDate
 import app.tavliscore.domain.plural
+import app.tavliscore.domain.DomainException
+import app.tavliscore.domain.Names
 import app.tavliscore.model.CreatePlayer
 import app.tavliscore.model.DeletePlayer
 import app.tavliscore.model.MergePlayers
@@ -83,7 +85,7 @@ fun SettingsScreen(repo: Repository, open: (String) -> Unit) {
         TCard(Modifier.fillMaxWidth()) {
             if (settings.mode == Mode.server) {
                 val acct = settings.server
-                Text("${acct?.me?.name} · ${t(acct?.me?.role.toString().replaceFirstChar { it.uppercase() })}", fontWeight = FontWeight.Bold, color = T.ink)
+                Text("${acct?.me?.tag ?: acct?.me?.name} · ${t(acct?.me?.role.toString().replaceFirstChar { it.uppercase() })}", fontWeight = FontWeight.Bold, color = T.ink)
                 Muted(acct?.url ?: "", size = 13)
                 Muted(
                     when (val s = status) {
@@ -97,8 +99,8 @@ fun SettingsScreen(repo: Repository, open: (String) -> Unit) {
                 )
                 if (status == SyncStatus.SignedOut) {
                     Spacer(Modifier.height(6.dp))
-                    // Back to the sign-in screen with the address filled in; queued changes stay and upload after.
-                    PrimaryButton(t("Sign in again"), Modifier.fillMaxWidth()) { repo.leaveMode() }
+                    // The sign-in screen with address and name filled in; queued changes stay and upload after.
+                    PrimaryButton(t("Sign in again"), Modifier.fillMaxWidth()) { open("server") }
                     Muted(t("Changes waiting to upload are kept and sent once you are signed in."), Modifier.padding(top = 4.dp))
                 }
                 Spacer(Modifier.height(8.dp))
@@ -114,11 +116,24 @@ fun SettingsScreen(repo: Repository, open: (String) -> Unit) {
             } else {
                 Text(t("Using this phone only"), fontWeight = FontWeight.Bold, color = T.ink)
                 Muted(t("No accounts or roles: you can do everything. {0} stored on the phone.", plural(data.matches.size, "match", "matches")), size = 13)
+                Spacer(Modifier.height(8.dp))
+                SecondaryButton(t("Connect to a server"), Modifier.fillMaxWidth()) { open("server") }
+                Muted(t("Sign in to a Tavli Score server you or your group run, to share players and matches across phones and the website."), Modifier.padding(top = 4.dp))
             }
             if (settings.mode == Mode.server) {
                 Spacer(Modifier.height(6.dp))
                 SecondaryButton(t("Switch to offline"), Modifier.fillMaxWidth()) { repo.leaveMode() }
-                Muted(t("The server's data stays on this phone. To come back, go to Advanced → Connect to a server and sign in again with your password."), Modifier.padding(top = 4.dp))
+                Muted(t("The server's data stays on this phone. To come back, tap Connect to a server here and sign in again with your password."), Modifier.padding(top = 4.dp))
+                Spacer(Modifier.height(6.dp))
+                SecondaryButton(t("Sign in to another server"), Modifier.fillMaxWidth()) { open("server") }
+            }
+        }
+
+        settings.server?.me?.takeIf { settings.mode == Mode.server }?.let { me ->
+            OwnName(repo, me)
+            if (me.role in app.tavliscore.model.PLAYER_ROLES) {
+                SectionTitle(t("Invite someone"))
+                TCard(Modifier.fillMaxWidth()) { InviteSomeone(repo) }
             }
         }
 
@@ -172,20 +187,6 @@ fun SettingsScreen(repo: Repository, open: (String) -> Unit) {
         if (settings.mode == Mode.offline) PlayerManagement(repo, data)
         if (settings.mode == Mode.offline) LocalHistory(repo)
 
-        // Hidden away: most people only ever use the phone. Self-hosters open it here.
-        SectionTitle(t("Advanced"))
-        TCard(Modifier.fillMaxWidth()) {
-            var advanced by rememberSaveable { mutableStateOf(settings.mode == Mode.server) }
-            if (!advanced) {
-                SecondaryButton(t("Show advanced settings"), Modifier.fillMaxWidth()) { advanced = true }
-            } else {
-                Text(t("Own server"), fontWeight = FontWeight.Bold, color = T.ink)
-                Muted(t("Sign in to a Tavli Score server you or your group run, to share players and matches across phones and the website."), size = 13)
-                Spacer(Modifier.height(6.dp))
-                SecondaryButton(if (settings.mode == Mode.server) t("Sign in to another server") else t("Connect to a server"), Modifier.fillMaxWidth()) { open("server") }
-            }
-        }
-
         Muted("Tavli Score ${BuildConfig.VERSION_NAME}", Modifier.padding(top = 20.dp))
     }
 
@@ -236,6 +237,37 @@ private fun NewVersion(version: String) {
     }
 }
 
+/** Your first and last name on the server, and whether your profile shows the last one. */
+@Composable
+private fun OwnName(repo: Repository, me: app.tavliscore.model.Player) {
+    val scope = rememberCoroutineScope()
+    val guess = remember(me) { Names.split(me.name) } // an account from before 1.8, to start with
+    var first by remember(me) { mutableStateOf(me.firstName ?: guess.first) }
+    var last by remember(me) { mutableStateOf(me.lastName ?: guess.second) }
+    var public by remember(me) { mutableStateOf(me.lastNamePublic) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    SectionTitle(t("Your name"))
+    TCard(Modifier.fillMaxWidth()) {
+        Muted(t("Everyone sees you as “{0}”. Your username follows your first name, and your number stays the same.", me.name), size = 13)
+        Spacer(Modifier.height(4.dp))
+        NameFields(first, last, { first = it }, { last = it })
+        Toggle(t("Show my last name on my profile"), public) { public = it }
+        me.tag?.let { Muted(t("Username") + ": " + it, size = 13) }
+        val becomes = Names.username(first)
+        if (first.isNotBlank() && me.username != null && becomes != me.username) Muted(t("becomes {0} when you save", becomes), size = 13)
+        ErrorText(error)
+        val changed = first != (me.firstName ?: "") || last != (me.lastName ?: "") || public != me.lastNamePublic
+        if (changed) PrimaryButton(if (busy) t("Saving…") else t("Save"), Modifier.fillMaxWidth().padding(top = 8.dp), enabled = !busy && first.isNotBlank() && last.isNotBlank()) {
+            busy = true; error = null
+            scope.launch {
+                try { repo.saveNames(first, last, public) } catch (e: app.tavliscore.data.ApiException) { error = e.message }
+                busy = false
+            }
+        }
+    }
+}
+
 /** Offline mode has no Admin Panel, so players are managed here. */
 @Composable
 private fun PlayerManagement(repo: Repository, data: app.tavliscore.model.TavliData) {
@@ -243,28 +275,32 @@ private fun PlayerManagement(repo: Repository, data: app.tavliscore.model.TavliD
     val matchCounts = remember(data) {
         data.matches.values.flatMap { listOf(it.player1Uid, it.player2Uid) }.groupingBy { it }.eachCount()
     }
-    var newName by remember { mutableStateOf("") }
+    var newFirst by remember { mutableStateOf("") }
+    var newLast by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var renaming by remember { mutableStateOf<app.tavliscore.model.Player?>(null) }
     var mergeFrom by remember { mutableStateOf<String?>(null) }
     var mergeInto by remember { mutableStateOf<String?>(null) }
+    /** Runs an action with a checked first and last name; the rule's message, or null when it went well. */
+    fun named(first: String, last: String, action: (Names.Typed) -> app.tavliscore.model.Command): String? =
+        try { repo.run(action(Names.clean(first, last))) } catch (e: DomainException) { e.message }
 
     SectionTitle(t("Players"))
     TCard(Modifier.fillMaxWidth()) {
         ErrorText(error)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(newName, { newName = it }, Modifier.weight(1f), label = { Text(t("New player")) }, singleLine = true)
-            Spacer(Modifier.width(6.dp))
-            PrimaryButton(t("Add"), enabled = newName.isNotBlank()) {
-                error = repo.run(CreatePlayer(repo.newId(), repo.newId(), newName))
-                if (error == null) newName = ""
-            }
+        Text(t("New player"), fontWeight = FontWeight.Bold, color = T.ink)
+        NameFields(newFirst, newLast, { newFirst = it }, { newLast = it })
+        SecondaryButton(t("Add"), Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 6.dp), enabled = newFirst.isNotBlank() && newLast.isNotBlank()) {
+            val before = data.players.size
+            error = named(newFirst, newLast) { CreatePlayer(repo.newId(), repo.newId(), it.whole, it.first, it.last) }
+                ?: if (repo.data.value.players.size == before) "There is already someone called \"${Names.tidy("$newFirst $newLast")}\"." else null
+            if (error == null) { newFirst = ""; newLast = "" }
         }
         for (p in players) {
             val count = matchCounts[p.uid] ?: 0
             Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(p.name, fontWeight = FontWeight.SemiBold, color = T.ink, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Text(p.wholeName, fontWeight = FontWeight.SemiBold, color = T.ink, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     Muted(plural(count, "match", "matches"))
                 }
                 TextButton({ renaming = p }) { Text(t("Rename"), color = T.felt) }
@@ -287,12 +323,16 @@ private fun PlayerManagement(repo: Repository, data: app.tavliscore.model.TavliD
         }
     }
     renaming?.let { p ->
-        var name by remember(p.uid) { mutableStateOf(p.name) }
+        val guess = Names.split(p.name)
+        var first by remember(p.uid) { mutableStateOf(p.firstName ?: guess.first) }
+        var last by remember(p.uid) { mutableStateOf(p.lastName ?: guess.second) }
         AlertDialog(
             onDismissRequest = { renaming = null },
             title = { Text(t("Rename {0}", p.name)) },
-            text = { OutlinedTextField(name, { name = it }, singleLine = true) },
-            confirmButton = { TextButton({ error = repo.run(RenamePlayer(repo.newId(), p.uid, name)); renaming = null }) { Text(t("Save")) } },
+            text = { NameFields(first, last, { first = it }, { last = it }) },
+            confirmButton = {
+                TextButton({ error = named(first, last) { RenamePlayer(repo.newId(), p.uid, it.whole, it.first, it.last) }; renaming = null }, enabled = first.isNotBlank() && last.isNotBlank()) { Text(t("Save")) }
+            },
             dismissButton = { TextButton({ renaming = null }) { Text(t("Cancel")) } },
         )
     }

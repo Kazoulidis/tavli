@@ -92,8 +92,7 @@ class Repository(private val context: Context) {
     private val saveRequests = Channel<Unit>(Channel.CONFLATED)
 
     init {
-        // The app starts offline; connecting to a server is an option under Settings → Advanced.
-        if (_settings.value.mode == null) updateSettings { it.copy(mode = Mode.offline) }
+        // A new phone has no mode until its owner picks one (FirstRun); updated ones have had one since the start.
         _settings.value.server?.let { adoptLegacyServerFiles(it) }
         openStore()
         scope.launch(Dispatchers.IO) { for (request in saveRequests) flush() }
@@ -191,15 +190,40 @@ class Repository(private val context: Context) {
 
     fun setAdminTab(on: Boolean) = updateSettings { it.copy(adminTab = on) }
 
+    /** Back to how a new phone starts. */
+    @androidx.annotation.VisibleForTesting
+    fun forgetModeForTests() { updateSettings { it.copy(mode = null, server = null) }; openStore() }
+
     fun useOffline() {
         updateSettings { it.copy(mode = Mode.offline) }
         openStore()
     }
 
     /** Signs in and switches to connected mode; the first sync downloads everything. */
-    suspend fun signIn(url: String, username: String, password: String) = withContext(Dispatchers.IO) {
+    suspend fun signIn(url: String, who: Credentials) = withContext(Dispatchers.IO) {
         val api = Api(url)
-        val (token, me) = api.signIn(username, password)
+        val (token, me) = api.signIn(who)
+        updateSettings { it.copy(signInByUsername = who.username != null) }
+        connected(api, token, me)
+    }
+
+    /** May someone register on this server, with an invite or without? Throws the server's answer when not. */
+    suspend fun lookAtInvite(url: String, invite: String?): JoinOffer = withContext(Dispatchers.IO) { Api(url).lookAtInvite(invite) }
+
+    /** Makes an account on the server and signs in with it. */
+    suspend fun join(url: String, account: NewAccount, invite: String?, ticket: String?) = withContext(Dispatchers.IO) {
+        val api = Api(url)
+        val (token, me) = api.join(account, invite, ticket)
+        _newAccount.value = me
+        connected(api, token, me)
+    }
+
+    private val _newAccount = MutableStateFlow<Player?>(null)
+    /** Someone who has just registered on this phone, to tell them their username and number. */
+    val newAccount: StateFlow<Player?> = _newAccount.asStateFlow()
+    fun clearNewAccount() { _newAccount.value = null }
+
+    private suspend fun connected(api: Api, token: String, me: Player) {
         // The account signed in until now keeps its own files; take over the old shared file only if it is ours.
         _settings.value.server?.let { adoptLegacyServerFiles(it) }
         updateSettings { it.copy(mode = Mode.server, server = ServerAccount(api.base, token, me)) }
@@ -213,21 +237,31 @@ class Repository(private val context: Context) {
         openStore()
     }
 
-    /** A server address (and username) from the website's QR code, waiting for the connect screen. */
-    data class ConnectLink(val server: String, val user: String?)
+    /** A server address, with a username (the website's QR code) or an invite, waiting for the connect screen. */
+    data class ConnectLink(val server: String, val user: String?, val invite: String? = null)
     private val _connectLink = MutableStateFlow<ConnectLink?>(null)
     val connectLink: StateFlow<ConnectLink?> = _connectLink.asStateFlow()
 
-    /** Reads tavliscore://connect?server=…&user=…; returns false for anything else. */
+    /**
+     * Reads tavliscore://connect?server=…&user=…, tavliscore://join?server=…&invite=… and an invite's own
+     * address, https://…/join?invite=…; returns false for anything else.
+     */
     fun offerConnectLink(link: String?): Boolean {
-        val uri = link?.let { runCatching { java.net.URI(it) }.getOrNull() } ?: return false
-        if (uri.scheme != "tavliscore" || uri.host != "connect") return false
+        val uri = link?.let { runCatching { java.net.URI(it.trim()) }.getOrNull() } ?: return false
         val query = uri.rawQuery.orEmpty().split("&").mapNotNull {
             val (k, v) = it.split("=", limit = 2).takeIf { p -> p.size == 2 } ?: return@mapNotNull null
             k to java.net.URLDecoder.decode(v, Charsets.UTF_8)
         }.toMap()
+        val invite = query["invite"]?.takeIf { it.isNotBlank() }
+        if (uri.scheme == "https" || uri.scheme == "http") {
+            if (uri.path != "/join" || invite == null || uri.authority == null) return false
+            _connectLink.value = ConnectLink("${uri.scheme}://${uri.authority}", null, invite)
+            return true
+        }
+        if (uri.scheme != "tavliscore" || uri.host !in setOf("connect", "join")) return false
         val server = query["server"]?.takeIf { it.startsWith("http://") || it.startsWith("https://") } ?: return false
-        _connectLink.value = ConnectLink(server, query["user"]?.takeIf { it.isNotBlank() })
+        if (uri.host == "join" && invite == null) return false
+        _connectLink.value = ConnectLink(server, query["user"]?.takeIf { it.isNotBlank() }, invite)
         return true
     }
 
@@ -471,11 +505,13 @@ class Repository(private val context: Context) {
                         save()
                     }
                 }
-                val since = synchronized(writeLock) { store.cursor }
-                val pull = api.pull(since)
+                val since = synchronized(writeLock) { if (store.rowsVersion < ROWS_VERSION) 0 else store.cursor }
+                var pull = api.pull(since)
+                // What is marked, and for whom, depends on the role: start over when it changed.
+                if (!pull.full && pull.me.role != account.me.role) pull = api.pull(0)
                 synchronized(writeLock) {
                     if (!stillUsing(account)) return@withContext false
-                    store = store.copy(server = merge(store.server, pull), sent = emptyList(), cursor = pull.cursor, lastSyncAt = System.currentTimeMillis())
+                    store = store.copy(server = merge(store.server, pull), sent = emptyList(), cursor = pull.cursor, rowsVersion = ROWS_VERSION, lastSyncAt = System.currentTimeMillis())
                     save()
                     // Role changes on the server take effect here too.
                     if (pull.me != account.me) updateSettings { it.copy(server = account.copy(me = pull.me)) }
@@ -588,7 +624,7 @@ class Repository(private val context: Context) {
         try {
             block(serverApi())
         } catch (e: IOException) {
-            throw ApiException("No connection. The Admin Panel works only while the server can be reached.", 0)
+            throw ApiException("No connection. This works only while the server can be reached.", 0)
         }
     }
 
@@ -603,6 +639,18 @@ class Repository(private val context: Context) {
         } catch (e: ApiException) {
             e.message
         }
+
+    suspend fun resetLink(uid: String): Pair<OneTimeLink, Long> = online { it.resetLink(uid) }
+
+    // ------------------------------------------------------------ your account and invites (connected)
+
+    suspend fun invites(): Invites = online { it.invites() }
+    suspend fun makeInvite(forUid: String?, role: Role = Role.player, replaces: Int? = null): Invites = online { it.makeInvite(forUid, role, replaces) }
+    suspend fun cancelInvite(id: Int): Invites = online { it.cancelInvite(id) }
+    suspend fun setNoAccount(uid: String, on: Boolean) { online { it.setNoAccount(uid, on) }; sync() }
+    suspend fun saveNames(first: String, last: String, lastPublic: Boolean) { online { it.saveNames(first, last, lastPublic) }; sync() }
+    /** The "your username is now …" message was read. */
+    suspend fun usernameSeen() { online { it.usernameSeen() }; sync() }
 
     suspend fun downloadServerBackup(): String = online { it.downloadBackup() }
 

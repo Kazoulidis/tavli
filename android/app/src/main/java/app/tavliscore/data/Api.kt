@@ -12,7 +12,7 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /** Server said no (wrong password, signed out, too old). Not retried automatically. */
-class ApiException(message: String, val status: Int) : Exception(message)
+class ApiException(message: String, val status: Int, val needNumber: Boolean = false) : Exception(message)
 
 const val SYNC_VERSION = 1
 
@@ -35,16 +35,59 @@ data class PullResponse(
     val avatars: List<String> = emptyList(),
 )
 
-/** A person as the Admin Panel sees them: with their username, which normal syncs leave out. */
+/** A person as the Admin Panel sees them: with their whole name, and who invited whom. */
 @Serializable
 data class AdminPerson(
     val uid: String,
     val name: String,
+    val firstName: String? = null,
+    val lastName: String? = null,
+    val fullName: String = name,
     val username: String? = null,
+    val number: Int? = null,
     val role: Role,
     val hasLogin: Boolean,
     val matches: Int,
-)
+    val needsNames: Boolean = false,
+    val needsAccount: Boolean = false,
+    val invitedBy: String? = null,
+    val invited: List<String> = emptyList(),
+) {
+    val tag: String? get() = number?.let { app.tavliscore.domain.Names.tag(username, it) }
+}
+
+@Serializable
+data class InviteLimits(val on: Boolean = false, val total: Int? = null, val week: Int? = null)
+
+@Serializable
+data class ServerSettings(val registrationOpen: Boolean, val inviteLimits: InviteLimits = InviteLimits())
+
+/** A link that works once and for 15 minutes, with its QR code as rows of 0 and 1. */
+@Serializable
+data class OneTimeLink(val id: Int, val expiresAt: Long, val url: String, val qr: List<String>)
+
+@Serializable
+data class OpenInvite(val id: Int, val expiresAt: Long, val role: Role = Role.player, val forName: String? = null)
+
+/** How much of the server's invite limits is used, open links included; a null limit does not apply. */
+@Serializable
+data class InviteUse(val total: Int? = null, val week: Int? = null, val usedTotal: Int = 0, val usedWeek: Int = 0)
+
+/** Your invites. [now] is the server's clock, as the phone's may be off. */
+@Serializable
+data class Invites(val open: List<OpenInvite> = emptyList(), val use: InviteUse? = null, val now: Long, val link: OneTimeLink? = null)
+
+@Serializable
+private data class ResetAnswer(val now: Long, val link: OneTimeLink)
+
+/** What the server says before someone registers: the invite's role, and the names of the player it is for. */
+@Serializable
+data class JoinOffer(val role: Role = Role.player, val firstName: String? = null, val lastName: String? = null, val forPlayer: Boolean = false, val ticket: String? = null)
+
+/** What someone signs in with: both names, or a username; the number only when the server asks for it. */
+data class Credentials(val firstName: String = "", val lastName: String = "", val username: String? = null, val number: String = "", val password: String)
+
+data class NewAccount(val firstName: String, val lastName: String, val password: String, val confirm: String)
 
 /** An admin correction in the server's history (see the server's admin-history.ts). */
 @Serializable
@@ -57,16 +100,16 @@ data class AdminChange(
     val revertedBy: String? = null,
 )
 
-/** A backup file saved on the server: a daily one, or the copy made before a restore. */
+/** A backup file saved on the server: a daily one, or the copy made before a restore or an update. */
 @Serializable
-data class SavedBackup(val name: String, val size: Long, val at: Double, val auto: Boolean)
+data class SavedBackup(val name: String, val size: Long, val at: Double, val auto: Boolean, val update: Boolean = false)
 
 @Serializable
 data class SavedBackups(val keep: Int, val files: List<SavedBackup>)
 
 /** Everything the Admin Panel shows, in one request. */
 @Serializable
-data class AdminPanel(val people: List<AdminPerson>, val changes: List<AdminChange> = emptyList(), val backups: SavedBackups = SavedBackups(0, emptyList()))
+data class AdminPanel(val people: List<AdminPerson>, val changes: List<AdminChange> = emptyList(), val backups: SavedBackups = SavedBackups(0, emptyList()), val settings: ServerSettings? = null)
 
 /** The Tavli server's API for the app (src/app/api on the website). */
 class Api(baseUrl: String, private val token: String? = null) {
@@ -81,8 +124,10 @@ class Api(baseUrl: String, private val token: String? = null) {
         client.newCall(req).execute().use { res ->
             val body = res.body.string()
             if (!res.isSuccessful) {
-                val msg = runCatching { AppJson.parseToJsonElement(body).jsonObject["error"]?.jsonPrimitive?.content }.getOrNull()
-                throw ApiException(msg ?: "Server error ${res.code}.", res.code)
+                val answer = runCatching { AppJson.parseToJsonElement(body).jsonObject }.getOrNull()
+                val msg = runCatching { answer?.get("error")?.jsonPrimitive?.content }.getOrNull()
+                val needNumber = runCatching { answer?.get("needNumber")?.jsonPrimitive?.booleanOrNull }.getOrNull() == true
+                throw ApiException(msg ?: if (res.code == 404) TOO_OLD else "Server error ${res.code}.", res.code, needNumber)
             }
             return understand { parse(body) }
         }
@@ -100,12 +145,49 @@ class Api(baseUrl: String, private val token: String? = null) {
         throw ApiException(NOT_TAVLI, 0)
     }
 
-    fun signIn(username: String, password: String): Pair<String, Player> {
-        val payload = buildJsonObject { put("username", username); put("password", password) }.toString()
-        return call(request("/api/auth/token").post(payload.toRequestBody(jsonType)).build()) { body ->
-            val obj = AppJson.parseToJsonElement(body).jsonObject
-            obj.getValue("token").jsonPrimitive.content to AppJson.decodeFromJsonElement(Player.serializer(), obj.getValue("user"))
-        }
+    private fun <T> post(path: String, fields: JsonObjectBuilder.() -> Unit, parse: (String) -> T): T =
+        call(request(path).post(buildJsonObject(fields).toString().toRequestBody(jsonType)).build(), parse)
+
+    private fun account(body: String): Pair<String, Player> {
+        val obj = AppJson.parseToJsonElement(body).jsonObject
+        return obj.getValue("token").jsonPrimitive.content to AppJson.decodeFromJsonElement(Player.serializer(), obj.getValue("user"))
+    }
+
+    /** Throws an [ApiException] with needNumber when the name and password fit more than one account. */
+    fun signIn(c: Credentials): Pair<String, Player> = post("/api/auth/token", {
+        if (c.username != null) put("username", c.username) else { put("firstName", c.firstName); put("lastName", c.lastName) }
+        if (c.number.isNotBlank()) put("number", c.number)
+        put("password", c.password)
+    }, ::account)
+
+    /** May this person register here (with [invite], or without one)? The answer's ticket lets them finish the form. */
+    fun lookAtInvite(invite: String?): JoinOffer = post("/api/join", { put("action", "look"); invite?.let { put("token", it) } }) {
+        AppJson.decodeFromString(JoinOffer.serializer(), it)
+    }
+
+    fun join(a: NewAccount, invite: String?, ticket: String?): Pair<String, Player> = post("/api/join", {
+        put("action", "join")
+        put("firstName", a.firstName); put("lastName", a.lastName); put("password", a.password); put("confirm", a.confirm)
+        put("token", invite); put("ticket", ticket)
+    }, ::account)
+
+    private fun invites(body: String) = AppJson.decodeFromString(Invites.serializer(), body)
+    fun invites(): Invites = call(request("/api/invites").get().build(), ::invites)
+    /** A new invite: for anyone, or for a player who is here without an account; [replaces] cancels an earlier one. */
+    fun makeInvite(forUid: String?, role: Role, replaces: Int?): Invites = post("/api/invites", {
+        put("action", "make"); put("base", base); put("role", role.name)
+        forUid?.let { put("forUid", it) }; replaces?.let { put("replaces", it) }
+    }, ::invites)
+    fun cancelInvite(id: Int): Invites = post("/api/invites", { put("action", "cancel"); put("id", id) }, ::invites)
+    fun setNoAccount(uid: String, on: Boolean): Invites = post("/api/invites", { put("action", "noAccount"); put("uid", uid); put("on", on) }, ::invites)
+
+    fun saveNames(first: String, last: String, lastPublic: Boolean) =
+        post("/api/account", { put("firstName", first); put("lastName", last); put("lastNamePublic", lastPublic) }) { }
+    fun usernameSeen() = post("/api/account", { put("seen", true) }) { }
+
+    /** A link with which someone who forgot their password sets a new one, and the server's clock (admins only). */
+    fun resetLink(uid: String): Pair<OneTimeLink, Long> = post("/api/admin", { put("action", "resetLink"); put("base", base); put("uid", uid) }) {
+        AppJson.decodeFromString(ResetAnswer.serializer(), it).let { a -> a.link to a.now }
     }
 
     fun pull(since: Long): PullResponse =
@@ -152,7 +234,8 @@ class Api(baseUrl: String, private val token: String? = null) {
 
     /**
      * One Admin Panel action, run on the server at once: createUser, updateUser,
-     * deleteUser, mergePlayers, rebuildStats, revertChange or backupNow.
+     * deleteUser, mergePlayers, rebuildStats, revertChange, clearHistory, backupNow, deleteBackup,
+     * setRegistration or setInviteLimits.
      */
     fun admin(action: String, fields: JsonObjectBuilder.() -> Unit = {}) {
         val payload = buildJsonObject { put("action", action); fields() }.toString()
@@ -176,6 +259,7 @@ class Api(baseUrl: String, private val token: String? = null) {
     }
 
     companion object {
+        private const val TOO_OLD = "This server does not know how to do that yet. Ask whoever runs it to update it."
         private const val NOT_TAVLI = "That address does not answer like a Tavli Score server. Check it, or sign in to the Wi-Fi first."
 
         private val client = OkHttpClient.Builder()

@@ -1,4 +1,6 @@
-import { getApiActor, json } from "@/lib/api-auth";
+import { eq } from "drizzle-orm";
+import { getDb, schema } from "@/db";
+import { getApiActor, json, meJson } from "@/lib/api-auth";
 import { pull, push, SYNC_VERSION, type Command } from "@/lib/sync";
 
 /** GET ?since=<cursor>: everything changed after the cursor (0 = full copy). */
@@ -6,7 +8,8 @@ export async function GET(req: Request) {
   const actor = await getApiActor(req);
   if (!actor) return json({ error: "Sign in again." }, 401);
   const since = Number(new URL(req.url).searchParams.get("since") ?? 0) || 0;
-  return json({ ...pull(since), me: { uid: actor.uid, name: actor.name, role: actor.role } });
+  const me = getDb().select().from(schema.users).where(eq(schema.users.id, actor.id)).get()!;
+  return json({ ...pull(actor, since), me: meJson(me) });
 }
 
 /** POST { version, clientNow, commands: [...] }: replays the phone's recorded actions in order. */

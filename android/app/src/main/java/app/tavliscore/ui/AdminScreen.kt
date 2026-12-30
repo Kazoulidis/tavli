@@ -2,7 +2,7 @@ package app.tavliscore.ui
 
 import app.tavliscore.domain.t
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -23,7 +23,10 @@ import app.tavliscore.BuildConfig
 import app.tavliscore.data.AdminPanel
 import app.tavliscore.data.AdminPerson
 import app.tavliscore.data.ApiException
+import app.tavliscore.data.InviteLimits
 import app.tavliscore.data.Repository
+import app.tavliscore.data.SavedBackup
+import app.tavliscore.domain.Names
 import app.tavliscore.domain.formatDate
 import app.tavliscore.domain.plural
 import app.tavliscore.model.Player
@@ -58,6 +61,8 @@ fun AdminScreen(repo: Repository, onHideTab: () -> Unit) {
     var editing by remember { mutableStateOf<AdminPerson?>(null) }
     var adding by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<AdminPerson?>(null) }
+    var clearing by remember { mutableStateOf(false) }
+    var deletingBackup by remember { mutableStateOf<SavedBackup?>(null) }
     val me = settings.server?.me?.uid
 
     suspend fun reload() {
@@ -134,6 +139,11 @@ fun AdminScreen(repo: Repository, onHideTab: () -> Unit) {
         PageTitle(t("Admin Panel"), t("Manage who can sign in, and switch on the tools for correcting finished matches."))
         message?.let { Text(it, color = T.felt, modifier = Modifier.padding(bottom = 8.dp)) }
         ErrorText(error)
+        val toName = people.orEmpty().count { it.needsNames }
+        if (toName > 0) TCard(Modifier.fillMaxWidth(), border = T.danger.copy(alpha = 0.5f)) {
+            Text(plural(toName, "player needs a first and last name", "players need a first and last name") + ".", fontWeight = FontWeight.Bold, color = T.danger)
+            Muted(t("They are marked below: open Edit on each one and fill in both names."), size = 13)
+        }
 
         SectionTitle(t("Admin tools"))
         TCard(Modifier.fillMaxWidth()) {
@@ -146,7 +156,18 @@ fun AdminScreen(repo: Repository, onHideTab: () -> Unit) {
             }
         }
 
-        val list = people
+        panel?.settings?.let { s ->
+            SectionTitle(t("Registration & invites"))
+            TCard(Modifier.fillMaxWidth()) {
+                Toggle(t("Anyone can register"), s.registrationOpen) { on -> if (!busy) act(t("Saved."), "setRegistration", { put("on", on) }) }
+                Muted(if (s.registrationOpen) t("Everyone who opens this site can make a player account.") else t("Only people with an invite link can make an account."))
+                LimitsForm(s.inviteLimits, busy) { on, week, total -> act(t("Saved."), "setInviteLimits", { put("on", on); put("week", week); put("total", total) }) }
+                Muted(t("Make invite links in Settings → Invite someone."), Modifier.padding(top = 6.dp))
+            }
+        }
+
+        // Those who still need names come first.
+        val list = people?.sortedBy { !it.needsNames }
         SectionTitle(if (list == null) t("People") else t("People ({0})", list.size), action = {
             if (list != null) TextButton({ adding = true }, enabled = !busy) { Text(t("+ Add a person"), color = T.felt) }
         })
@@ -162,12 +183,19 @@ fun AdminScreen(repo: Repository, onHideTab: () -> Unit) {
                     if (i > 0) HorizontalDivider(color = T.line, modifier = Modifier.padding(vertical = 6.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(p.name + if (p.uid == me) t(" (you)") else "", fontWeight = FontWeight.SemiBold, color = T.ink)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(p.fullName + if (p.uid == me) t(" (you)") else "", Modifier.weight(1f, fill = false), fontWeight = FontWeight.SemiBold, color = T.ink)
+                                if (p.needsAccount) NoAccountMark(Modifier.padding(start = 6.dp))
+                            }
+                            if (p.needsNames) Text(t("Needs first and last name"), color = T.danger, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             Muted(listOfNotNull(
-                                p.role.name.replaceFirstChar { it.uppercase() },
-                                if (p.hasLogin) t("signs in as {0}", p.username) else t("no login"),
+                                p.tag,
+                                t(p.role.name.replaceFirstChar { it.uppercase() }),
+                                if (p.hasLogin) t("can sign in") else t("no account"),
                                 plural(p.matches, "match", "matches"),
                             ).joinToString(" · "))
+                            p.invitedBy?.let { Muted(t("Invited by {0}", it)) }
+                            if (p.invited.isNotEmpty()) Muted(t("Invited: {0}", p.invited.joinToString(", ")))
                         }
                         TextButton({ editing = p }, enabled = !busy) { Text(t("Edit"), color = T.felt) }
                         if (p.uid != me && p.matches == 0) TextButton({ deleting = p }, enabled = !busy) { Text(t("Delete"), color = T.danger) }
@@ -217,6 +245,7 @@ fun AdminScreen(repo: Repository, onHideTab: () -> Unit) {
                     undone = c.revertedAt != null,
                     enabled = !busy,
                 ) { act(t("Undone: {0}", c.summary), "revertChange", { put("id", c.id) }) }
+                if (p.changes.isNotEmpty()) SecondaryButton(t("Clear history"), Modifier.fillMaxWidth().padding(top = 8.dp), enabled = !busy, danger = true) { clearing = true }
             }
 
             SectionTitle(t("Saved backups"))
@@ -234,10 +263,11 @@ fun AdminScreen(repo: Repository, onHideTab: () -> Unit) {
                     HorizontalDivider(color = T.line, modifier = Modifier.padding(vertical = 6.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(if (f.auto) t("Daily backup") else t("Before a restore"), fontWeight = FontWeight.SemiBold, color = T.ink)
+                            Text(if (f.auto) t("Daily backup") else if (f.update) t("Before an update") else t("Before a restore"), fontWeight = FontWeight.SemiBold, color = T.ink)
                             Muted("${formatDate(f.at.toLong())} · ${if (f.size > 1_000_000) "%.1f MB".format(f.size / 1e6) else "${maxOf(1, f.size / 1000)} KB"}")
                         }
                         TextButton({ saving = f.name; savedExporter.launch("tavli-${f.name}") }, enabled = !busy) { Text(t("Download"), color = T.felt) }
+                        TextButton({ deletingBackup = f }, enabled = !busy) { Text(t("Delete"), color = T.danger) }
                     }
                 }
             }
@@ -258,19 +288,37 @@ fun AdminScreen(repo: Repository, onHideTab: () -> Unit) {
         }
     }
 
-    if (adding) PersonDialog(null, isSelf = false, error, busy, onDismiss = { adding = false; error = null }) { name, username, password, role ->
-        act(t("Added."), "createUser", { put("name", name); put("username", username); put("password", password); put("role", role.name) }) { adding = false }
+    if (adding) PersonDialog(repo, null, isSelf = false, error, busy, onDismiss = { adding = false; error = null }) { first, last, password, role, _ ->
+        act(t("Added."), "createUser", { put("firstName", first); put("lastName", last); put("password", password); put("role", role.name) }) { adding = false }
     }
     editing?.let { p ->
-        PersonDialog(p, isSelf = p.uid == me, error, busy, onDismiss = { editing = null; error = null }) { name, username, password, role ->
-            act(t("Saved."), "updateUser", { put("uid", p.uid); put("name", name); put("username", username); put("password", password); put("role", role.name) }) { editing = null }
+        PersonDialog(repo, p, isSelf = p.uid == me, error, busy, onDismiss = { editing = null; error = null }) { first, last, password, role, removeLogin ->
+            act(t("Saved."), "updateUser", {
+                put("uid", p.uid); put("firstName", first); put("lastName", last); put("password", password); put("role", role.name); put("removeLogin", removeLogin)
+            }) { editing = null }
         }
+    }
+    if (clearing) AlertDialog(
+        onDismissRequest = { clearing = false },
+        title = { Text(t("Clear history")) },
+        text = { Text(t("Clear the whole list? The changes themselves stay, but none of them can be undone any more.")) },
+        confirmButton = { TextButton({ clearing = false; act(t("History cleared."), "clearHistory") }) { Text(t("Clear history"), color = T.danger) } },
+        dismissButton = { TextButton({ clearing = false }) { Text(t("Cancel")) } },
+    )
+    deletingBackup?.let { f ->
+        AlertDialog(
+            onDismissRequest = { deletingBackup = null },
+            title = { Text(t("Delete this backup?")) },
+            text = { Text(t("Delete the backup from {0}? It cannot be brought back.", formatDate(f.at.toLong()))) },
+            confirmButton = { TextButton({ deletingBackup = null; act(t("Backup deleted."), "deleteBackup", { put("name", f.name) }) }) { Text(t("Delete"), color = T.danger) } },
+            dismissButton = { TextButton({ deletingBackup = null }) { Text(t("Cancel")) } },
+        )
     }
     deleting?.let { p ->
         AlertDialog(
             onDismissRequest = { deleting = null },
-            title = { Text("Delete ${p.name}?") },
-            text = { Text(if (p.hasLogin) t("Their login stops working at once.") else t("They have no matches, so nothing else changes.")) },
+            title = { Text(t("Delete {0}?", p.fullName)) },
+            text = { Text(if (p.hasLogin) t("Their account stops working at once.") else t("They have no matches, so nothing else changes.")) },
             confirmButton = { TextButton({ act(t("Deleted."), "deleteUser", { put("uid", p.uid) }); deleting = null }) { Text(t("Delete"), color = T.danger) } },
             dismissButton = { TextButton({ deleting = null }) { Text(t("Cancel")) } },
         )
@@ -282,7 +330,7 @@ private fun MergeCard(people: List<AdminPerson>, me: String?, busy: Boolean, onM
     var from by remember { mutableStateOf<String?>(null) }
     var into by remember { mutableStateOf<String?>(null) }
     // The pickers take players; the account you are signed in with cannot be merged away.
-    val all = people.map { Player(uid = it.uid, name = it.name, role = it.role) }
+    val all = people.map { Player(uid = it.uid, name = it.fullName, role = it.role, username = it.username, number = it.number) }
     SectionTitle(t("Merge duplicate players"))
     TCard(Modifier.fillMaxWidth()) {
         Muted(t("Someone ended up with two profiles? Pick the duplicate and the one to keep. Every match and round moves to the kept profile, its stats are recalculated, and the duplicate is deleted."), size = 13)
@@ -297,31 +345,63 @@ private fun MergeCard(people: List<AdminPerson>, me: String?, busy: Boolean, onM
     }
 }
 
-/** Add or edit a person: a display name everyone sees, and optionally a username + password to sign in. */
+/** How many people one player may bring in; off unless an admin wants it. */
+@Composable
+private fun LimitsForm(limits: InviteLimits, busy: Boolean, onSave: (on: Boolean, week: String, total: String) -> Unit) {
+    var on by remember(limits) { mutableStateOf(limits.on) }
+    var week by remember(limits) { mutableStateOf(limits.week?.toString() ?: "") }
+    var total by remember(limits) { mutableStateOf(limits.total?.toString() ?: "") }
+    Toggle(t("Limit invites"), on) { on = it }
+    Muted(t("How many people each player can bring in. People who joined count, and so do links that are still open. Admins have no limit."))
+    val digits = KeyboardOptions(keyboardType = KeyboardType.Number)
+    if (on) Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(week, { week = it.filter(Char::isDigit).take(4) }, Modifier.weight(1f), label = { Text(t("In any 7 days")) }, placeholder = { Text(t("No limit")) }, singleLine = true, keyboardOptions = digits)
+        OutlinedTextField(total, { total = it.filter(Char::isDigit).take(4) }, Modifier.weight(1f), label = { Text(t("In total")) }, placeholder = { Text(t("No limit")) }, singleLine = true, keyboardOptions = digits)
+    }
+    val changed = on != limits.on || (on && (week != (limits.week?.toString() ?: "") || total != (limits.total?.toString() ?: "")))
+    if (changed) SecondaryButton(t("Save limits"), Modifier.fillMaxWidth().padding(top = 8.dp), enabled = !busy && (!on || week.isNotEmpty() || total.isNotEmpty())) { onSave(on, week, total) }
+}
+
+/** Add or edit a person: both names, a role, and a password if they should have an account. */
 @Composable
 private fun PersonDialog(
+    repo: Repository,
     person: AdminPerson?,
     isSelf: Boolean,
     error: String?,
     busy: Boolean,
     onDismiss: () -> Unit,
-    onSave: (name: String, username: String, password: String, role: Role) -> Unit,
+    onSave: (first: String, last: String, password: String, role: Role, removeLogin: Boolean) -> Unit,
 ) {
-    var name by remember { mutableStateOf(person?.name ?: "") }
-    var username by remember { mutableStateOf(person?.username ?: "") }
+    val scope = rememberCoroutineScope()
+    val guess = remember { person?.let { Names.split(it.name) } } // an account from before 1.8, to start with
+    var first by remember { mutableStateOf(person?.firstName ?: guess?.first ?: "") }
+    var last by remember { mutableStateOf(person?.lastName ?: guess?.second ?: "") }
     val passwordState = rememberTextFieldState()
     var role by remember { mutableStateOf(person?.role ?: Role.player) }
+    var removeLogin by remember { mutableStateOf(false) }
+    var link by remember { mutableStateOf<ShownLink?>(null) }
+    var linkError by remember { mutableStateOf<String?>(null) }
+    var making by remember { mutableStateOf(false) }
+    fun makeLink(p: AdminPerson) {
+        making = true; linkError = null
+        scope.launch {
+            try {
+                link = if (p.hasLogin) repo.resetLink(p.uid).let { (l, now) -> ShownLink(l, now) }
+                else repo.makeInvite(p.uid, replaces = link?.link?.id).let { a -> a.link?.let { ShownLink(it, a.now) } }
+            } catch (e: ApiException) {
+                linkError = e.message
+            }
+            making = false
+        }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (person == null) t("Add a person") else t("Edit {0}", person.name)) },
+        title = { Text(if (person == null) t("Add a person") else t("Edit {0}", person.fullName)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ErrorText(error)
-                OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text(t("Display name")) }, singleLine = true)
-                OutlinedTextField(username, { username = it.trim().lowercase() }, Modifier.fillMaxWidth(), label = { Text(t("Username (empty = no login)")) }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, capitalization = KeyboardCapitalization.None))
-                if (username.isNotBlank()) OutlinedSecureTextField(passwordState, Modifier.fillMaxWidth(),
-                    label = { Text(if (person?.hasLogin == true) t("New password (empty keeps it)") else t("Password")) })
+                NameFields(first, last, { first = it }, { last = it })
                 Text(t("Role"), fontWeight = FontWeight.SemiBold, color = T.ink, fontSize = 14.sp)
                 for (row in Role.entries.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (r in row) ChoiceChip(t(r.name.replaceFirstChar { it.uppercase() }), role == r, Modifier.weight(1f), sub = null) {
@@ -329,11 +409,27 @@ private fun PersonDialog(
                     }
                 }
                 Muted(t(ROLE_HELP.getValue(role)) + if (isSelf) " " + t("You cannot change your own role.") else "")
-                if (username.isNotBlank() && name.isBlank()) Muted(t("An empty display name becomes the username with a capital first letter."))
-                if (username.isBlank() && role != Role.player) Muted(t("Admins, referees and guests sign in, so they need a username and password."))
+                OutlinedSecureTextField(passwordState, Modifier.fillMaxWidth(),
+                    label = { Text(if (person?.hasLogin == true) t("New password (empty keeps it)") else t("Password (empty = no account)")) })
+                if (person?.hasLogin == true && !isSelf) Toggle(t("Remove the account: they stay as a player, but can no longer sign in"), removeLogin) { removeLogin = it }
+                if (person != null) Muted(t("The username is always the first name, and the number never changes. They are told once when their username changes."))
+                if (person != null && !isSelf && (person.hasLogin || person.role == Role.player)) {
+                    HorizontalDivider(color = T.line)
+                    Muted(
+                        if (person.hasLogin) t("Forgot their password? This link lets them choose a new one. It works once and expires after 15 minutes.")
+                        else t("Lets this player make an account and keep their matches. It works once and expires after 15 minutes."),
+                    )
+                    ErrorText(linkError)
+                    link?.let { OneTimeLinkView(it, making) { makeLink(person) } }
+                        ?: SecondaryButton(if (person.hasLogin) t("Make a password reset link") else t("Make invite link"), Modifier.fillMaxWidth(), enabled = !making) { makeLink(person) }
+                }
             }
         },
-        confirmButton = { TextButton({ onSave(name, username, passwordState.text.toString(), role) }, enabled = !busy) { Text(if (busy) t("Saving…") else t("Save")) } },
+        confirmButton = {
+            TextButton({ onSave(first, last, passwordState.text.toString(), role, removeLogin) }, enabled = !busy && first.isNotBlank() && last.isNotBlank()) {
+                Text(if (busy) t("Saving…") else t("Save"))
+            }
+        },
         dismissButton = { TextButton(onDismiss) { Text(t("Cancel")) } },
     )
 }

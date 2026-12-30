@@ -2,21 +2,55 @@
 
 import { useActionState } from "react";
 import type { ActionResult } from "@/lib/action-result";
+import { NAME_PART_MAX } from "@/lib/names";
 import { useT } from "./i18n";
 
-/** Display name, username, password and repeat: the first admin on /setup, and new people on /join. */
+/** First and last name, side by side. */
+export function NameFields({ first = "", last = "", autoFocus = false }: { first?: string; last?: string; autoFocus?: boolean }) {
+  const t = useT();
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      <label className="block">
+        <span className="label">{t("First name")}</span>
+        <input name="firstName" className="input" defaultValue={first} maxLength={NAME_PART_MAX} autoComplete="given-name" required autoFocus={autoFocus} />
+      </label>
+      <label className="block">
+        <span className="label">{t("Last name")}</span>
+        <input name="lastName" className="input" defaultValue={last} maxLength={NAME_PART_MAX} autoComplete="family-name" required />
+      </label>
+    </div>
+  );
+}
+
+function PasswordFields({ autoFocus = false }: { autoFocus?: boolean }) {
+  const t = useT();
+  return (
+    <>
+      <label className="block">
+        <span className="label">{t("Password")}</span>
+        <input name="password" type="password" className="input" autoComplete="new-password" minLength={8} required autoFocus={autoFocus} />
+        <span className="mt-1 block text-xs text-muted">{t("At least 8 characters.")}</span>
+      </label>
+      <label className="block">
+        <span className="label">{t("Repeat password")}</span>
+        <input name="confirm" type="password" className="input" autoComplete="new-password" minLength={8} required />
+      </label>
+    </>
+  );
+}
+
+/** Makes an account (/setup, /join) or, without the names, sets a new password (/reset). */
 export function NewLoginForm({
   action,
   submit,
   hidden,
-  name = "",
-  username = "",
+  names,
 }: {
   action: (prev: ActionResult | null, formData: FormData) => Promise<ActionResult>;
   submit: string;
   hidden?: Record<string, string>;
-  name?: string;
-  username?: string;
+  /** Names to start with; false leaves them out. */
+  names?: { first: string; last: string } | false;
 }) {
   const t = useT();
   const [state, formAction, pending] = useActionState<ActionResult | null, FormData>(action, null);
@@ -25,34 +59,13 @@ export function NewLoginForm({
       {Object.entries(hidden ?? {}).map(([k, v]) => (
         <input key={k} type="hidden" name={k} value={v} />
       ))}
-      <label className="block">
-        <span className="label">{t("Display name")}</span>
-        <input name="name" className="input" defaultValue={name} maxLength={40} autoComplete="nickname" autoFocus={!name} />
-        <span className="mt-1 block text-xs text-muted">{t("How everyone sees you. Empty: your username with a capital first letter.")}</span>
-      </label>
-      <label className="block">
-        <span className="label">{t("Username")}</span>
-        <input
-          name="username"
-          className="input"
-          defaultValue={username}
-          autoComplete="username"
-          autoCapitalize="none"
-          pattern="[A-Za-z0-9._\-]{2,32}"
-          title={t("Usernames are 2–32 characters: lowercase letters, digits, dot, dash, underscore.")}
-          required
-          autoFocus={!!name}
-        />
-        <span className="mt-1 block text-xs text-muted">{t("Only for signing in. Lowercase; capitals are turned into lowercase.")}</span>
-      </label>
-      <label className="block">
-        <span className="label">{t("Password")}</span>
-        <input name="password" type="password" className="input" autoComplete="new-password" minLength={8} required />
-      </label>
-      <label className="block">
-        <span className="label">{t("Repeat password")}</span>
-        <input name="confirm" type="password" className="input" autoComplete="new-password" minLength={8} required />
-      </label>
+      {names !== false && (
+        <div>
+          <NameFields first={names?.first} last={names?.last} autoFocus={!names?.first} />
+          <p className="mt-1 text-xs text-muted">{t("Other players see your first name and the first letter of your last name.")}</p>
+        </div>
+      )}
+      <PasswordFields autoFocus={names === false} />
       {state?.error && <p className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{t(state.error)}</p>}
       <button className="btn-primary w-full" disabled={pending}>
         {pending ? t("Saving…") : submit}

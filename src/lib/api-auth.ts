@@ -2,7 +2,7 @@ import "server-only";
 import { SignJWT, jwtVerify } from "jose";
 import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/db";
-import type { Role } from "@/db/schema";
+import type { Role, User } from "@/db/schema";
 import { passwordStamp } from "./auth";
 import { authSecret } from "./auth-secret";
 
@@ -30,6 +30,21 @@ export async function signApiToken(userId: number, passwordHash: string | null) 
 }
 
 export type ApiActor = { id: number; uid: string; name: string; role: Role };
+
+/** What the app keeps about its own account: here the last name is always included. */
+export const meJson = (u: User) => ({
+  uid: u.uid,
+  name: u.name,
+  role: u.role,
+  firstName: u.firstName,
+  lastName: u.lastName,
+  lastNamePublic: u.lastNamePublic,
+  username: u.username,
+  number: u.id,
+  usernameNotice: u.usernameNotice,
+  hasLogin: true,
+  avatarVersion: u.avatarVersion,
+});
 
 export async function getApiActor(req: Request): Promise<ApiActor | null> {
   const header = req.headers.get("authorization") ?? "";

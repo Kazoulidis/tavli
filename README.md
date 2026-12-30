@@ -56,7 +56,11 @@ All screenshots show made-up players.
   Longer matches count more.
 - **Stats.** Per player, per game and per pairing (Head-to-Head), for all time, this year or this month.
 - **History and calendar.** Every match with its rounds, and a calendar per player and per pairing.
-- **Roles.** Admins, players, referees and read-only guests. Invite people with a link or QR code.
+- **Invites.** Anyone who plays can invite someone with a link or QR code that works once, for 15 minutes.
+  Admins see who invited whom, can set limits, and can open registration to everyone.
+- **Private last names.** People appear as "Antonis K."; a whole last name shows only on the profile of
+  someone who wants that.
+- **Roles.** Admins, players, referees and read-only guests.
 - **Corrections.** Admins can fix or add past matches, and undo any correction.
 - **Backups.** Automatic daily backups, plus one-file download, restore and merge.
 - **Light and dark themes, table sounds, English and Greek.**
@@ -76,12 +80,13 @@ You need a machine with Docker: a Linux VPS, a Raspberry Pi, a NAS or a PC. The 
    ```
 2. Save [`docker-compose.example.yml`](docker-compose.example.yml) there as `docker-compose.yml`.
 3. Start it with `docker compose up -d`. The site is on port **8787**.
-4. Open the site. It asks you to choose the admin's username and password.
+4. Open the site. It asks for the admin's first and last name and a password.
 5. To use it outside your home network, put it behind a reverse proxy with HTTPS (Nginx Proxy Manager,
    Caddy, Traefik…). The Android app only connects over HTTPS.
 
-Then add people under **Admin Panel**: either players without a login, who only appear in matches, or
-**Invite people** to send someone a link to create their own account.
+Then bring in the others: **Account → Invite someone** makes a link or QR code with which one person creates
+their own account. Opponents without an account can be added while starting a match, and invited later from
+their profile. **Admin Panel → Registration & invites** can let anyone register.
 
 ### Settings
 
@@ -90,7 +95,7 @@ All optional. Set them under `environment:` in `docker-compose.yml`.
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `TZ` | `UTC` | Timezone for times, seasons and daily backups, e.g. `Europe/Athens` |
-| `ALLOW_SIGNUPS` | `false` | `true` lets anyone create a player account |
+| `ALLOW_SIGNUPS` | `false` | `true` lets anyone create a player account. Only the starting value: the Admin Panel's switch decides once it was used |
 | `PUBLIC_READ` | `false` | `true` lets visitors look around without signing in |
 | `AUTH_SECRET` | made on first start | Signs sessions. Changing it signs everyone out |
 | `TAVLI_AUTO_BACKUPS` | `14` | Daily backups to keep in `data/backups/`; `0` turns them off |
@@ -102,7 +107,7 @@ All optional. Set them under `environment:` in `docker-compose.yml`.
 docker compose pull && docker compose up -d
 ```
 
-Your data is kept, and database changes run on start. `:latest` follows the newest release. To update on
+Your data is kept, and database changes run on start, after a full backup of the data as it was. `:latest` follows the newest release. To update on
 your own schedule, pin a version such as `:1.3`. [CHANGELOG.md](CHANGELOG.md) lists what changed.
 
 ### Backups
@@ -116,12 +121,13 @@ Uptime checks can use `GET /api/health`.
 ## Android app
 
 Download `tavli-android.apk` from the [latest release](https://github.com/Kazoulidis/tavli/releases/latest)
-and open it on the phone. It has the same pages and live scoring as the website, in two modes:
+and open it on the phone. It has the same pages and live scoring as the website. The first time, it asks how
+you want to use it; **Settings** can change that later:
 
-- **Offline (the default).** Everything stays on the phone, with no sign-in. You can do everything an admin
+- **Only on this phone.** Everything stays on the phone, with no sign-in. You can do everything an admin
   can. **Settings** exports and imports backups.
-- **Your own server.** Go to **Settings → Advanced**. On the website, open **Account → Connect the Android
-  app** and scan the QR code. The app keeps a copy of the data, saves every action at once, and uploads it
+- **Connect to a server.** Sign in, use an invite, or register where the server allows it. To skip typing the
+  address, scan the QR code under **Account → Connect the Android app** on the website, or the invite's. The app keeps a copy of the data, saves every action at once, and uploads it
   when there is a connection.
 
 **New versions.** About once a day the app asks GitHub whether there is a newer release, and **Settings** then

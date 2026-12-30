@@ -29,6 +29,7 @@ object Backup {
             putJsonArray("users") {
                 for (p in d.players.values) addJsonObject {
                     put("id", userIds.getValue(p.uid)); put("uid", p.uid); put("name", p.name)
+                    put("firstName", if (p.lastName != null) p.firstName else null); put("lastName", if (p.firstName != null) p.lastName else null)
                     put("username", null as String?); put("passwordHash", null as String?)
                     put("role", p.role.name)
                     put("avatarVersion", if (photos.containsKey(p.uid)) (p.avatarVersion ?: 1) else null)
@@ -95,7 +96,8 @@ object Backup {
             userUid[id] = uid
             val role = u.str("role")?.let { runCatching { Role.valueOf(it) }.getOrNull() } ?: Role.player
             // No logins on the phone: everyone who plays is just a player; others are kept as they are.
-            Player(uid = uid, name = u.str("name") ?: bad("player"), role = if (role in PLAYER_ROLES) Role.player else role, avatarVersion = u.int("avatarVersion"))
+            val first = u.str("firstName"); val last = u.str("lastName")
+            Player(uid = uid, name = u.str("name") ?: bad("player"), firstName = first.takeIf { last != null }, lastName = last.takeIf { first != null }, role = if (role in PLAYER_ROLES) Role.player else role, avatarVersion = u.int("avatarVersion"))
         }
         val matchUid = mutableMapOf<Int, String>()
         val matches = list("matches").map { m ->

@@ -6,10 +6,13 @@ import { getDb } from "@/db";
 import { requireAction } from "@/lib/auth";
 import { attempt, int, optionalInt, str, UserError, type ActionResult } from "@/lib/action-result";
 import { rebuildAllStats } from "@/lib/match-service";
+import { cleanNames } from "@/lib/clean-names";
+import { foldName } from "@/lib/names";
 import { auditMatch, auditPastMatch, auditRound } from "@/lib/admin-history";
 import {
   assertPlayer,
-  findOrCreatePlayer,
+  insertPlayer,
+  maybeSamePerson,
   opAddPastMatch,
   opAddRound,
   opCreateMatch,
@@ -26,6 +29,7 @@ import {
   opUndoLastRound,
   opUpdateMatch,
   opUpdateRound,
+  typedName,
   type Tx,
 } from "@/lib/match-ops";
 
@@ -37,11 +41,43 @@ function refresh(matchId?: number) {
   if (matchId) revalidatePath(`/matches/${matchId}`);
 }
 
-/** Resolves a player picker value: an existing id, or "new" plus a name. */
-function resolvePlayer(tx: Tx, idValue: string, newName: string) {
-  if (idValue === "new") return findOrCreatePlayer(tx, newName);
-  return assertPlayer(tx, int(idValue, "Player"));
+/** What a player picker sends: an existing id, or "new" with both names. */
+export type PickedPlayer = { id: string; firstName: string; lastName: string; same: string };
+
+/**
+ * Who a picker means: a player's id, or the names of a new one. For a new one whose name is already here the
+ * form first asks whether it is the same person; `same` then holds the answer: that person's id, or "new".
+ */
+function readPick(tx: Tx, side: 1 | 2, picked: PickedPlayer) {
+  if (picked.id !== "new") return assertPlayer(tx, int(picked.id, "Player"));
+  const who = typedName(cleanNames(picked.firstName, picked.lastName));
+  if (picked.same && picked.same !== "new") return assertPlayer(tx, int(picked.same, "Player"));
+  const people = picked.same === "new" ? [] : maybeSamePerson(tx, who);
+  if (people.length) {
+    const ask = new UserError("Someone with that name is already here. Is it the same person?");
+    ask.same = { side, people };
+    throw ask;
+  }
+  return who;
 }
+
+/** Both players of a match; new ones are added only once every question about either side is settled. */
+function resolvePlayers(tx: Tx, player1: PickedPlayer, player2: PickedPlayer, viewerId: number) {
+  const a = readPick(tx, 1, player1);
+  const b = readPick(tx, 2, player2);
+  if (typeof a === "object" && typeof b === "object" && foldName(`${a.firstName} ${a.lastName}`) === foldName(`${b.firstName} ${b.lastName}`)) {
+    throw new UserError("Pick two different players.");
+  }
+  const add = (who: typeof a) => (typeof who === "object" ? insertPlayer(tx, who, viewerId) : who);
+  return { player1Id: add(a), player2Id: add(b) };
+}
+
+const pickedPlayer = (formData: FormData, side: 1 | 2): PickedPlayer => ({
+  id: str(formData.get(`player${side}Id`)),
+  firstName: str(formData.get(`player${side}First`)),
+  lastName: str(formData.get(`player${side}Last`)),
+  same: str(formData.get(`player${side}Same`)),
+});
 
 function parseLocal(value: FormDataEntryValue | null, label: string) {
   const s = str(value);
@@ -63,8 +99,7 @@ export async function createMatch(_prev: ActionResult | null, formData: FormData
         tx,
         viewer,
         {
-          player1Id: resolvePlayer(tx, str(formData.get("player1Id")), str(formData.get("player1Name"))),
-          player2Id: resolvePlayer(tx, str(formData.get("player2Id")), str(formData.get("player2Name"))),
+          ...resolvePlayers(tx, pickedPlayer(formData, 1), pickedPlayer(formData, 2), viewer.id),
           targetScore,
           gameType: formData.get("gameType"),
         },
@@ -281,10 +316,8 @@ export async function adminRebuildStats(): Promise<ActionResult> {
 // ---------------------------------------------------------------- past matches
 
 export type PastMatchInput = {
-  player1Id: string;
-  player1Name: string;
-  player2Id: string;
-  player2Name: string;
+  player1: PickedPlayer;
+  player2: PickedPlayer;
   targetScore: number | null;
   /** datetime-local value, read in the server's timezone. */
   startedAt: string;
@@ -306,8 +339,7 @@ export async function adminAddPastMatch(input: PastMatchInput): Promise<ActionRe
           tx,
           viewer,
           {
-            player1Id: resolvePlayer(tx, input.player1Id, input.player1Name.trim()),
-            player2Id: resolvePlayer(tx, input.player2Id, input.player2Name.trim()),
+            ...resolvePlayers(tx, input.player1, input.player2, viewer.id),
             targetScore: input.targetScore,
             startedAt,
             endedAt,

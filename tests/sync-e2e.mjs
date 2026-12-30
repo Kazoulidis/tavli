@@ -33,12 +33,14 @@ const first = await call("/api/sync?since=0", { token });
 assert.equal(first.status, 200);
 assert.equal(first.body.full, true);
 assert.ok(first.body.users.some((u) => u.uid === login.body.user.uid));
-assert.ok(first.body.users.every((u) => !("passwordHash" in u) && !("username" in u)), "no secrets in pull");
+assert.ok(first.body.users.every((u) => !("passwordHash" in u)), "no secrets in pull");
+assert.ok(first.body.users.every((u) => typeof u.number === "number" && (u.lastName === null || u.lastName === undefined || u.uid === login.body.user.uid || u.lastNamePublic !== false)), "private last names stay on the server");
 let cursor = first.body.cursor;
 step(`full pull: ${first.body.users.length} people, ${first.body.matches.length} matches, cursor ${cursor}`);
 
 // --- push a whole offline session: two new players, a match played to 3, with a pause
-const tag = Math.random().toString(36).slice(2, 7);
+// Letters only: it is used as a last name.
+const tag = Array.from({ length: 6 }, () => String.fromCharCode(97 + Math.floor(Math.random() * 26))).join("");
 const p1 = randomUUID(), p2 = randomUUID(), m = randomUUID();
 const t0 = Date.now() - 20 * 60_000; // "played" 20 minutes ago on the phone
 const cmd = (type, extra) => ({ id: randomUUID(), type, ...extra });
@@ -72,6 +74,10 @@ assert.equal(match.durationSeconds, 12 * 60, `duration ${match.durationSeconds}`
 const rs = after.body.rounds.filter((r) => r.matchUid === m).sort((a, b) => a.roundNumber - b.roundNumber);
 assert.deepEqual(rs.map((r) => r.uid), [r1, r2, r3]);
 assert.deepEqual(rs.map((r) => r.durationSeconds), [300, 4 * 60, 180], "round 2 excludes the pause");
+const alpha = after.body.users.find((u) => u.uid === p1);
+assert.equal(alpha.name, `Alpha ${tag[0].toUpperCase()}.`, "one name from an older app becomes a first and a last name");
+assert.equal(alpha.username, "alpha");
+assert.ok(!alpha.lastName, "and the last name is not sent to phones");
 cursor = after.body.cursor;
 step("server replayed it at the phone's times: 3-1 win, 12 min playing time, pause excluded");
 
@@ -99,7 +105,7 @@ step("deleting a match reaches other phones as deletions, rounds included");
 // --- long names from older app versions are shortened, not refused (and the match after them still lands)
 const send = (commands) => call("/api/sync", { token, method: "POST", body: { version: 1, clientNow: Date.now(), commands } });
 const longUid = randomUUID(), shortUid = randomUUID(), lm = randomUUID();
-const longName = `Long ${tag} ` + "x".repeat(60);
+const longName = `Long ${tag} ` + "x".repeat(90);
 const longPush = await send([
   cmd("createPlayer", { playerUid: longUid, name: longName }),
   cmd("createPlayer", { playerUid: shortUid, name: `Short ${tag}` }),
@@ -109,8 +115,8 @@ const longPush = await send([
 assert.ok(longPush.body.results.every((r) => r.ok), JSON.stringify(longPush.body.results));
 const longPull = await call("/api/sync?since=0", { token });
 const longPlayer = longPull.body.users.find((u) => u.uid === longUid);
-assert.equal(longPlayer.name, longName.slice(0, 40).trim());
-step(`a ${longName.length}-character name from an older app is shortened to 40, and its match still arrives`);
+assert.equal(longPlayer.name, `Long ${tag} X.`);
+step(`a ${longName.length}-character name from an older app is taken (as "${longPlayer.name}"), and its match still arrives`);
 
 // --- one action the server cannot apply is refused, and the ones after it still go through
 const okAfter = randomUUID();

@@ -1,165 +1,134 @@
 import "server-only";
 import { and, count, eq, ne, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
 import bcrypt from "bcryptjs";
 import { getDb, schema } from "@/db";
-import { ROLES, type Role } from "@/db/schema";
+import { ROLES, type Role, type User } from "@/db/schema";
 import { rebuildAllStats } from "@/lib/match-service";
 import { UserError } from "@/lib/action-result";
-import { nameFromUsername } from "@/lib/format";
 import { describeUser, matchesTouching, recordAdminChange } from "@/lib/admin-history";
 import { byName } from "@/lib/stats";
-import { N_ } from "./n.ts";
-import { NAME_MAX, tidyName } from "./names.ts";
+import type { Tx } from "./match-ops";
+import { cleanNames } from "./clean-names";
+
+export { cleanNames };
 
 /**
- * Admin user management, shared by the website's Admin Panel (server actions)
- * and the Android app (src/app/api/admin). Failures the admin can fix throw
- * UserError with a message to show.
+ * Everything that names or manages people, shared by the website (server
+ * actions) and the Android app (src/app/api). Failures the person can fix
+ * throw UserError with a message to show.
  */
 
 const { users, matches, rounds, avatars, syncAliases } = schema;
 
-/**
- * Everyone has a display name (shown everywhere, unique ignoring case). People who
- * sign in also have a username: lowercase, used only to sign in.
- */
-export type UserInput = { name: string; username: string | null; password: string; role: unknown };
+/** Someone's whole name, for admins and the person themselves; the display name while the two names are missing. */
+export const fullName = (u: Pick<User, "name" | "firstName" | "lastName">) =>
+  u.firstName && u.lastName ? `${u.firstName} ${u.lastName}` : u.name;
 
-const USERNAME = /^[a-z0-9._-]{2,32}$/;
-export const USERNAME_RULE = N_("Usernames are 2–32 characters: lowercase letters, digits, dot, dash, underscore.");
+/** From before 1.8, and still waiting for an admin to fill in a first and last name. */
+export const needsNames = (u: Pick<User, "firstName" | "lastName">) => !u.firstName || !u.lastName;
 
-/** Lowercases and checks a username; null when empty. */
-export function cleanUsername(value: string | null | undefined) {
-  const username = value?.trim().toLowerCase() || null;
-  if (username && !USERNAME.test(username)) throw new UserError(USERNAME_RULE);
-  return username;
-}
+export const countNeedingNames = () =>
+  getDb().select({ n: count() }).from(users).where(sql`${users.firstName} is null or ${users.lastName} is null`).get()!.n;
 
-/** Tidies a display name; an empty one becomes the capitalised username, if there is one. */
-export function cleanName(value: string | null | undefined, username: string | null) {
-  const name = tidyName(value) || (username ? nameFromUsername(username) : "");
-  if (!name) throw new UserError("Give the person a display name.");
-  if (name.length > NAME_MAX) throw new UserError("Display names are at most 40 characters.");
-  return name;
-}
+export type UserInput = {
+  firstName: string;
+  lastName: string;
+  /** Empty: no account yet, or keep the password there is. */
+  password: string;
+  role: unknown;
+  /** Turns an account back into a player who cannot sign in. */
+  removeLogin?: boolean;
+};
 
 export function parseRole(value: unknown): Role {
   if (typeof value === "string" && (ROLES as readonly string[]).includes(value)) return value as Role;
   throw new UserError("Unknown role.");
 }
 
-function credentials(input: UserInput) {
-  const username = cleanUsername(input.username);
-  const password = input.password ?? "";
-  if (password && password.length < 8) throw new UserError("Passwords need at least 8 characters.");
-  return { username, password };
+function checkInput(input: UserInput) {
+  if (input.password && input.password.length < 8) throw new UserError("Passwords need at least 8 characters.");
+  return { role: parseRole(input.role), names: cleanNames(input.firstName, input.lastName) };
 }
 
-export function assertUnique(name: string, username: string | null, exceptId?: number) {
-  const db = getDb();
-  const nameClash = db
-    .select({ id: users.id })
-    .from(users)
-    .where(
-      and(
-        sql`fold_name(${users.name}) = fold_name(${name})`,
-        exceptId ? ne(users.id, exceptId) : undefined,
-      ),
-    )
-    .get();
-  if (nameClash) {
-    throw new UserError(
-      `There is already someone called "${name}". If it is the same person, merge them in the Admin Panel.`,
-    );
-  }
-  if (username) {
-    const userClash = db
-      .select({ id: users.id })
-      .from(users)
-      .where(and(eq(users.username, username), exceptId ? ne(users.id, exceptId) : undefined))
-      .get();
-    if (userClash) throw new UserError(`The username "${username}" is taken.`);
-  }
-}
-
-/** Everyone, alphabetically, with their login and how many matches they played. */
+/** Everyone, alphabetically, for the Admin Panel: whole names, accounts, matches, and who invited whom. */
 export function listPeople() {
   const db = getDb();
-  return db
-    .select()
-    .from(users)
-    .orderBy(byName)
-    .all()
-    .map((u) => ({
-      id: u.id,
-      uid: u.uid,
-      name: u.name,
-      username: u.username,
-      role: u.role,
-      hasPassword: !!u.passwordHash,
-      matches: db
-        .select({ n: count() })
-        .from(matches)
-        .where(or(eq(matches.player1Id, u.id), eq(matches.player2Id, u.id)))
-        .get()!.n,
-    }));
+  const inviter = alias(users, "inviter");
+  const list = db.select({ u: users, inviter }).from(users).leftJoin(inviter, eq(inviter.id, users.invitedById)).orderBy(byName).all();
+  const played = new Map<number, number>();
+  for (const m of db.select({ a: matches.player1Id, b: matches.player2Id }).from(matches).all()) {
+    for (const id of [m.a, m.b]) played.set(id, (played.get(id) ?? 0) + 1);
+  }
+  return list.map(({ u, inviter: by }) => ({
+    id: u.id,
+    uid: u.uid,
+    name: u.name,
+    firstName: u.firstName,
+    lastName: u.lastName,
+    fullName: fullName(u),
+    username: u.username,
+    role: u.role,
+    hasPassword: !!u.passwordHash,
+    needsNames: needsNames(u),
+    needsAccount: !u.passwordHash && u.role === "player" && !u.noAccount,
+    matches: played.get(u.id) ?? 0,
+    invitedBy: by ? fullName(by) : null,
+    invited: list.filter((x) => x.u.invitedById === u.id).map((x) => fullName(x.u)),
+  }));
 }
 
+export type PersonRow = ReturnType<typeof listPeople>[number];
+
 export async function createUser(actorId: number, input: UserInput) {
-  const r = parseRole(input.role);
-  const { username, password } = credentials(input);
-  const name = cleanName(input.name, username);
-  if (username && !password) throw new UserError("Set a password for the login.");
-  if (!username && r !== "player") {
-    throw new UserError("Admins and guests sign in, so they need a username and password.");
-  }
-  // Hashed before the check, so nobody can take the name or username between the check and the write.
-  const passwordHash = username ? await bcrypt.hash(password, 10) : null;
-  assertUnique(name, username);
+  const { role, names } = checkInput(input);
+  if (!input.password && role !== "player") throw new UserError("Only players can be without an account. Set a password.");
+  const passwordHash = input.password ? await bcrypt.hash(input.password, 10) : null;
   getDb().transaction((tx) =>
     recordAdminChange(
       tx,
       actorId,
-      `Added ${name}`,
+      `Added ${fullName(names)}`,
       {},
-      () => tx.insert(users).values({ name, role: r, username, passwordHash }).returning({ id: users.id }).get().id,
+      () => tx.insert(users).values({ ...names, role, passwordHash, addedById: passwordHash ? null : actorId }).returning({ id: users.id }).get().id,
       (id) => ({ users: [id] }),
     ),
   );
 }
 
 export async function updateUser(viewerId: number, id: number, input: UserInput) {
-  const r = parseRole(input.role);
-  const { username, password } = credentials(input);
-  const name = cleanName(input.name, username);
+  const { role, names } = checkInput(input);
   // Before anything is read, so nothing can change between the checks below and the write.
-  const newHash = username && password ? await bcrypt.hash(password, 10) : null;
+  const newHash = input.password && !input.removeLogin ? await bcrypt.hash(input.password, 10) : null;
 
   const db = getDb();
   const current = db.select().from(users).where(eq(users.id, id)).get();
   if (!current) throw new UserError("User not found.");
-  if (id === viewerId && r !== "admin") {
-    throw new UserError("You cannot remove your own admin role.");
-  }
-  if (username && !password && !current.passwordHash) {
-    throw new UserError("Set a password to enable this login.");
-  }
-  if (!username && r !== "player") {
-    throw new UserError("Admins and guests sign in, so they need a username.");
-  }
-  assertUnique(name, username, id);
-  // Clearing the username turns the account back into a profile-only player.
-  const passwordHash = !username ? null : (newHash ?? current.passwordHash);
+  if (id === viewerId && role !== "admin") throw new UserError("You cannot remove your own admin role.");
+  if (id === viewerId && input.removeLogin) throw new UserError("You cannot remove your own account.");
+  const passwordHash = input.removeLogin ? null : (newHash ?? current.passwordHash);
+  if (!passwordHash && role !== "player") throw new UserError("Only players can be without an account. Set a password.");
 
   db.transaction((tx) =>
-    recordAdminChange(tx, viewerId, `Edited ${current.name}`, { users: [id] }, () =>
+    recordAdminChange(tx, viewerId, `Edited ${fullName(current)}`, { users: [id] }, () =>
       tx.update(users)
-        .set({ name, role: r, username, passwordHash })
+        // Their username follows the first name, so they are told once what it is now.
+        .set({ ...names, role, passwordHash, usernameNotice: !!passwordHash && (current.usernameNotice || names.username !== current.username) })
         .where(eq(users.id, id))
         .run(),
     ),
   );
 }
+
+/** Someone changes their own names, and whether their profile shows the last one. */
+export function updateOwnNames(id: number, input: { firstName: string; lastName: string; lastNamePublic: boolean }) {
+  const names = cleanNames(input.firstName, input.lastName);
+  getDb().update(users).set({ ...names, lastNamePublic: input.lastNamePublic, usernameNotice: false }).where(eq(users.id, id)).run();
+}
+
+/** People whose row changes when this person is removed: those they added or invited. */
+const relatedTo = (tx: Tx, id: number) =>
+  tx.select({ id: users.id }).from(users).where(or(eq(users.addedById, id), eq(users.invitedById, id))).all().map((u) => u.id).filter((u) => u !== id);
 
 export function deleteUser(viewerId: number, id: number) {
   if (id === viewerId) throw new UserError("You cannot delete your own account.");
@@ -174,7 +143,7 @@ export function deleteUser(viewerId: number, id: number) {
     throw new UserError("This player has match history. Delete their matches first, or keep the profile.");
   }
   db.transaction((tx) =>
-    recordAdminChange(tx, viewerId, `Deleted ${describeUser(tx, id)}`, { users: [id], matches: matchesTouching(tx, id) }, () => {
+    recordAdminChange(tx, viewerId, `Deleted ${describeUser(tx, id)}`, { users: [id, ...relatedTo(tx, id)], matches: matchesTouching(tx, id) }, () => {
       tx.update(matches).set({ createdById: null }).where(eq(matches.createdById, id)).run();
       tx.delete(users).where(eq(users.id, id)).run();
     }),
@@ -186,8 +155,8 @@ const ROLE_RANK: Record<Role, number> = { guest: 0, referee: 1, player: 1, admin
 /**
  * Folds a duplicate person into the one being kept: every match, round win and
  * match created moves over, then the duplicate is deleted and all stats are
- * rebuilt. If only the duplicate had a login, the kept person takes it over;
- * the kept person's display name stays.
+ * rebuilt. If only the duplicate had an account, the kept person takes it over.
+ * The kept person's names stay, unless only the duplicate has both filled in.
  */
 export function mergePlayers(viewerId: number, fromId: number, intoId: number) {
   if (fromId === intoId) throw new UserError("Pick two different people.");
@@ -198,7 +167,7 @@ export function mergePlayers(viewerId: number, fromId: number, intoId: number) {
     tx,
     viewerId,
     `Merged ${describeUser(tx, fromId)} into ${describeUser(tx, intoId)}`,
-    { users: [fromId, intoId], matches: matchesTouching(tx, fromId) },
+    { users: [fromId, intoId, ...relatedTo(tx, fromId).filter((id) => id !== intoId)], matches: matchesTouching(tx, fromId) },
     () => {
     const from = tx.select().from(users).where(eq(users.id, fromId)).get();
     const into = tx.select().from(users).where(eq(users.id, intoId)).get();
@@ -216,7 +185,7 @@ export function mergePlayers(viewerId: number, fromId: number, intoId: number) {
       .get()!.n;
     if (between > 0) {
       throw new UserError(
-        `${from.name} and ${into.name} have ${between} match${between === 1 ? "" : "es"} against each other, which cannot belong to one person. Delete ${between === 1 ? "it" : "them"} first (Admin tools on the match page).`,
+        `${fullName(from)} and ${fullName(into)} have ${between} match${between === 1 ? "" : "es"} against each other, which cannot belong to one person. Delete ${between === 1 ? "it" : "them"} first (Admin tools on the match page).`,
       );
     }
 
@@ -225,6 +194,9 @@ export function mergePlayers(viewerId: number, fromId: number, intoId: number) {
     tx.update(matches).set({ winnerId: intoId }).where(eq(matches.winnerId, fromId)).run();
     tx.update(matches).set({ createdById: intoId }).where(eq(matches.createdById, fromId)).run();
     tx.update(rounds).set({ winnerId: intoId }).where(eq(rounds.winnerId, fromId)).run();
+
+    tx.update(users).set({ addedById: intoId }).where(and(eq(users.addedById, fromId), ne(users.id, intoId))).run();
+    tx.update(users).set({ invitedById: intoId }).where(and(eq(users.invitedById, fromId), ne(users.id, intoId))).run();
 
     // Keep the duplicate's photo only if the kept person has none.
     if (!into.avatarVersion && from.avatarVersion) {
@@ -239,12 +211,22 @@ export function mergePlayers(viewerId: number, fromId: number, intoId: number) {
         .run();
     }
 
-    const takeLogin = !into.username && !!from.username;
+    const takeLogin = !into.passwordHash && !!from.passwordHash;
+    const takeNames = needsNames(into) && !needsNames(from);
+    const username = takeNames ? from.username : (into.username ?? from.username);
     tx.update(users)
       .set({
         role: ROLE_RANK[from.role] > ROLE_RANK[into.role] ? from.role : into.role,
+        username,
+        ...(takeNames ? { firstName: from.firstName, lastName: from.lastName, name: from.name, lastNamePublic: from.lastNamePublic } : {}),
         ...(takeLogin
-          ? { username: from.username, passwordHash: from.passwordHash }
+          ? {
+              passwordHash: from.passwordHash,
+              joinedAt: from.joinedAt,
+              invitedById: from.invitedById === intoId ? null : from.invitedById,
+              // The number is now the kept person's.
+              usernameNotice: true,
+            }
           : {}),
         ...(!into.avatarVersion && from.avatarVersion ? { avatarVersion: from.avatarVersion } : {}),
       })

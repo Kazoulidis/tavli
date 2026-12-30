@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.tavliscore.data.Repository
 import app.tavliscore.domain.GAME_LABEL
+import app.tavliscore.domain.Names
 import app.tavliscore.domain.formatDuration
 import app.tavliscore.model.AddPastMatch
 import app.tavliscore.model.GameType
@@ -25,10 +26,8 @@ private data class Draft(val key: Int, val winner: Int? = null, val points: Int 
 @Composable
 fun PastMatchScreen(repo: Repository, onSaved: (String) -> Unit) {
     val data by repo.data.collectAsStateWithLifecycle()
-    var p1 by remember { mutableStateOf<String?>(null) }
-    var p2 by remember { mutableStateOf<String?>(null) }
-    var n1 by remember { mutableStateOf("") }
-    var n2 by remember { mutableStateOf("") }
+    val p1 = remember { PlayerPick() }
+    val p2 = remember { PlayerPick() }
     var start by remember { mutableStateOf(toInput(repo.now())) }
     var end by remember { mutableStateOf("") }
     var target by remember { mutableStateOf("") }
@@ -38,8 +37,8 @@ fun PastMatchScreen(repo: Repository, onSaved: (String) -> Unit) {
 
     fun secs(d: Draft) = (d.minutes.toIntOrNull() ?: 0) * 60 + (d.seconds.toIntOrNull() ?: 0)
     fun name(side: Int): String {
-        val v = if (side == 1) p1 else p2
-        return when (v) { null -> t("Player {0}", side); "__new__" -> (if (side == 1) n1 else n2).ifBlank { t("Player {0}", side) }; else -> data.playerName(v) }
+        val pick = if (side == 1) p1 else p2
+        return pick.uid?.let { data.playerName(it) } ?: Names.short(Names.tidy(pick.first), Names.tidy(pick.last)).takeIf { pick.isNew && it.isNotBlank() } ?: t("Player {0}", side)
     }
     val score1 = rounds.sumOf { if (it.winner == 1) it.points else 0 }
     val score2 = rounds.sumOf { if (it.winner == 2) it.points else 0 }
@@ -47,9 +46,9 @@ fun PastMatchScreen(repo: Repository, onSaved: (String) -> Unit) {
     Page {
         PageTitle(t("Add a past match"), t("Enter the rounds in the order they were played."))
         TCard(Modifier.fillMaxWidth()) {
-            PlayerChooser(t("Player {0}", 1), repo, p1, p2, n1, { p1 = it }, { n1 = it })
+            PlayerChooser(t("Player {0}", 1), repo, p1, p2.uid)
             Spacer(Modifier.height(8.dp))
-            PlayerChooser(t("Player {0}", 2), repo, p2, p1, n2, { p2 = it }, { n2 = it })
+            PlayerChooser(t("Player {0}", 2), repo, p2, p1.uid)
             OutlinedTextField(start, { start = it }, Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text(t("Started (yyyy-mm-dd hh:mm)")) }, singleLine = true)
             OutlinedTextField(end, { end = it }, Modifier.fillMaxWidth(), label = { Text(t("Ended (empty = start + playing time)")) }, singleLine = true)
             OutlinedTextField(target, { target = it.filter(Char::isDigit).take(2) }, Modifier.width(180.dp), label = { Text(t("Played to (empty = open)")) },
@@ -99,8 +98,9 @@ fun PastMatchScreen(repo: Repository, onSaved: (String) -> Unit) {
             if (missing >= 0) { error = t("Round {0}: pick the winner.", missing + 1); return@PrimaryButton }
             val s = fromInput(start) ?: run { error = t("Start time: use yyyy-mm-dd hh:mm."); return@PrimaryButton }
             val e = if (end.isBlank()) null else fromInput(end) ?: run { error = t("End time: use yyyy-mm-dd hh:mm."); return@PrimaryButton }
-            val a = resolveChosen(repo, p1, n1).getOrElse { error = it.message; return@PrimaryButton }
-            val b = resolveChosen(repo, p2, n2).getOrElse { error = it.message; return@PrimaryButton }
+            val (a, b) = try {
+                resolveBoth(repo, p1, p2)
+            } catch (e: PickProblem) { error = e.message; return@PrimaryButton }
             val uid = repo.newId()
             error = repo.run(
                 AddPastMatch(

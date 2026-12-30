@@ -13,8 +13,8 @@ import { loadMatch, loadRound, type Actor, type Tx } from "./match-ops";
  * since (a newer correction, a resumed match), the newer change must be undone
  * first, so an undo never overwrites later play.
  *
- * Rows are kept raw (column names, stored values), so this keeps working as
- * columns are added. Puts back what a change created by deleting it, and what
+ * Rows are kept raw (column names, stored values), and compared by the columns
+ * they were saved with, so this keeps working as columns are added. Puts back what a change created by deleting it, and what
  * it deleted by re-inserting it with the same ids, so phones pick it up again.
  */
 
@@ -45,6 +45,16 @@ const encode = (s: Snapshot) =>
   JSON.stringify(s, (_k, v) => (v && typeof v === "object" && v.type === "Buffer" && Array.isArray(v.data) ? { $b64: Buffer.from(v.data).toString("base64") } : v));
 const decode = (text: string): Snapshot =>
   JSON.parse(text, (_k, v) => (v && typeof v === "object" && typeof v.$b64 === "string" ? Buffer.from(v.$b64, "base64") : v));
+
+/** Are the recorded rows still what is stored? Columns added by an update since are ignored. */
+function unchanged(recorded: Snapshot, stored: Snapshot) {
+  const like = (old: Row[], current: Row[]) =>
+    current.map((row, i) => (old[i] ? Object.fromEntries(Object.keys(old[i]).filter((k) => k in row).map((k) => [k, row[k]])) : row));
+  const comparable = Object.fromEntries(
+    (Object.keys(recorded) as (keyof Snapshot)[]).map((t) => [t, like(recorded[t], stored[t])]),
+  ) as Snapshot;
+  return encode(comparable) === encode(recorded);
+}
 
 function insertRow(tx: Tx, table: string, row: Row) {
   const cols = Object.keys(row);
@@ -108,16 +118,18 @@ export function listAdminChanges(limit = 50) {
     .all();
 }
 
+/** Empties the list. What it recorded stays as it is, but can no longer be undone. */
+export function clearAdminChanges() {
+  getDb().delete(adminChanges).run();
+}
+
 /** Puts an admin change's rows back as they were before it. */
 export function revertAdminChange(id: number, actorId: number) {
   try {
     revert(id, actorId);
   } catch (e) {
-    // Rolled back. Whatever clashes now (a name or username taken since) is the admin's to sort out.
+    // Rolled back. The rows clash with something that has happened since.
     const code = (e as { code?: string }).code ?? "";
-    if (code === "SQLITE_CONSTRAINT_UNIQUE") {
-      throw new UserError("A name or username this would bring back is used by someone else now. Rename them first.");
-    }
     if (code.startsWith("SQLITE_CONSTRAINT")) throw new UserError("This change cannot be undone any more: the data has moved on since.");
     throw e;
   }
@@ -127,11 +139,13 @@ export function revertAdminChange(id: number, actorId: number) {
 function revert(id: number, actorId: number) {
   const db = getDb();
   db.transaction((tx) => {
+    // People can refer to each other (who invited whom), so references are checked once everyone is back.
+    tx.run(sql`pragma defer_foreign_keys = on`);
     const c = tx.select().from(adminChanges).where(eq(adminChanges.id, id)).get();
     if (!c) throw new UserError("That change is no longer in the history.");
     if (c.revertedAt) throw new UserError("That change was already undone.");
     const scope = JSON.parse(c.scope) as Scope;
-    if (encode(snapshot(tx, scope)) !== encode(decode(c.after))) {
+    if (!unchanged(decode(c.after), snapshot(tx, scope))) {
       throw new UserError("These matches or people have changed since. Undo the newer changes first.");
     }
     const before = decode(c.before);
@@ -175,7 +189,10 @@ export function describeMatch(tx: Tx, matchId: number) {
 }
 
 export function describeUser(tx: Tx, userId: number) {
-  return tx.select({ n: users.name }).from(users).where(eq(users.id, userId)).get()?.n ?? "someone";
+  const u = tx.select({ name: users.name, first: users.firstName, last: users.lastName }).from(users).where(eq(users.id, userId)).get();
+  if (!u) return "someone";
+  // Only admins read these, and "Antonis K." may be two people.
+  return u.first && u.last ? `${u.first} ${u.last}` : u.name;
 }
 
 // ---------------------------------------------------------------- the corrections that are recorded

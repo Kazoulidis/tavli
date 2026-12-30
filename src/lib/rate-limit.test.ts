@@ -40,13 +40,23 @@ test("the client address comes from the reverse proxy's headers", () => {
 
 test("guesses sent at the same moment count before their answers are known", () => {
   // Five may run at once; the sixth is refused although none of the five has been answered yet.
-  for (let i = 0; i < 5; i++) assert.equal(loginAttempt("192.0.2.1", "maria"), null);
-  assert.match(loginAttempt("192.0.2.1", "maria")!, /^Too many wrong passwords/);
+  for (let i = 0; i < 5; i++) assert.equal(loginAttempt("192.0.2.1", ["maria"]), null);
+  assert.match(loginAttempt("192.0.2.1", ["maria"])!, /^Too many wrong passwords/);
 });
 
 test("signing in many times never locks the address", () => {
   for (let i = 0; i < 50; i++) {
-    assert.equal(loginAttempt("192.0.2.2", "nikos"), null);
-    loginSucceeded("192.0.2.2", "nikos");
+    assert.equal(loginAttempt("192.0.2.2", ["nikos"]), null);
+    loginSucceeded("192.0.2.2", ["nikos"], "nikos");
   }
+});
+
+test("signing in to your own account does not reset the count on a namesake's", () => {
+  // Two people called Maria: 7 guesses their own password, which was tried on 8 as well.
+  for (let i = 0; i < 4; i++) assert.equal(loginAttempt("192.0.2.3", ["7", "8"]), null);
+  assert.equal(loginAttempt("192.0.2.3", ["7", "8"]), null);
+  loginSucceeded("192.0.2.3", ["7", "8"], "7");
+  assert.equal(loginAttempt("192.0.2.3", ["8"]), null, "the fifth guess on 8");
+  assert.match(loginAttempt("192.0.2.3", ["8"])!, /^Too many wrong passwords/);
+  assert.equal(loginAttempt("192.0.2.3", ["7"]), null);
 });

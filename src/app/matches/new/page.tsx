@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { getT, requirePage } from "@/lib/auth";
-import { listPlayers } from "@/lib/stats";
+import { playersToPick } from "@/lib/stats";
 import { PageHeader } from "@/components/ui";
 import { NewMatchForm } from "./new-match-form";
 
@@ -10,7 +10,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function NewMatchPage() {
   const viewer = await requirePage("player");
-  const players = listPlayers();
+  const players = playersToPick(viewer.id);
   const t = await getT();
 
   return (

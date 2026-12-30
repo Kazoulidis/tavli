@@ -4,8 +4,11 @@ import { getApiActor, json } from "@/lib/api-auth";
 import { UserError } from "@/lib/action-result";
 import { rebuildAllStats } from "@/lib/match-service";
 import { createUser, deleteUser, listPeople, mergePlayers, updateUser, type UserInput } from "@/lib/user-ops";
-import { listAdminChanges, revertAdminChange } from "@/lib/admin-history";
-import { keepCount, listBackupFiles, runAutoBackup } from "@/lib/auto-backup";
+import { clearAdminChanges, listAdminChanges, revertAdminChange } from "@/lib/admin-history";
+import { deleteBackupFile, keepCount, listBackupFiles, runAutoBackup } from "@/lib/auto-backup";
+import { linkForApp } from "@/lib/link-for-app";
+import { makeReset } from "@/lib/links";
+import { inviteLimits, registrationOpen, setInviteLimits, setRegistrationOpen } from "@/lib/settings";
 
 /**
  * The Android app's Admin Panel: people and logins, merging duplicates,
@@ -22,14 +25,8 @@ async function admin(req: Request) {
 export async function GET(req: Request) {
   if (!(await admin(req))) return json({ error: "Only an admin can open the Admin Panel." }, 403);
   return json({
-    people: listPeople().map((p) => ({
-      uid: p.uid,
-      name: p.name,
-      username: p.username,
-      role: p.role,
-      hasLogin: !!p.username && p.hasPassword,
-      matches: p.matches,
-    })),
+    people: listPeople().map(({ id, hasPassword, ...p }) => ({ ...p, number: id, hasLogin: hasPassword })),
+    settings: { registrationOpen: registrationOpen(), inviteLimits: inviteLimits() },
     changes: listAdminChanges(),
     backups: { keep: keepCount(), files: listBackupFiles() },
   });
@@ -42,9 +39,15 @@ type Body = {
   intoUid?: unknown;
   id?: unknown;
   name?: unknown;
-  username?: unknown;
+  firstName?: unknown;
+  lastName?: unknown;
+  removeLogin?: unknown;
   password?: unknown;
   role?: unknown;
+  on?: unknown;
+  base?: unknown;
+  total?: unknown;
+  week?: unknown;
 };
 
 function idOf(uid: unknown) {
@@ -57,12 +60,10 @@ function idOf(uid: unknown) {
 }
 
 function input(b: Body): UserInput {
-  return {
-    name: typeof b.name === "string" ? b.name : "",
-    username: typeof b.username === "string" ? b.username : null,
-    password: typeof b.password === "string" ? b.password : "",
-    role: b.role,
-  };
+  // An app older than 1.8 sends one name and a username, which no longer say enough.
+  if (b.firstName === undefined) throw new UserError("Update the Tavli Score app to add or edit people on this server.");
+  const text = (v: unknown) => (typeof v === "string" ? v : "");
+  return { firstName: text(b.firstName), lastName: text(b.lastName), password: text(b.password), role: b.role, removeLogin: b.removeLogin === true };
 }
 
 export async function POST(req: Request) {
@@ -96,6 +97,20 @@ export async function POST(req: Request) {
         break;
       case "backupNow":
         if (!runAutoBackup(true)) throw new UserError("Automatic backups are switched off (TAVLI_AUTO_BACKUPS=0).");
+        break;
+      case "resetLink":
+        return json({ ok: true, now: Date.now(), link: linkForApp(makeReset(actor, idOf(b.uid)), "/reset?token=", b.base, req) });
+      case "clearHistory":
+        clearAdminChanges();
+        break;
+      case "deleteBackup":
+        deleteBackupFile(String(b.name ?? ""));
+        break;
+      case "setRegistration":
+        setRegistrationOpen(b.on === true);
+        break;
+      case "setInviteLimits":
+        setInviteLimits({ on: b.on, total: b.total, week: b.week });
         break;
       default:
         return json({ error: "Unknown action." }, 400);

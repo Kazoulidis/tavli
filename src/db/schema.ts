@@ -7,6 +7,7 @@ import {
   sqliteTable,
   text,
   uniqueIndex,
+  type AnySQLiteColumn,
 } from "drizzle-orm/sqlite-core";
 
 import { GAME_TYPES, MATCH_STATUSES, ROLES } from "../lib/constants";
@@ -15,10 +16,6 @@ export { GAME_TYPES, MATCH_STATUSES, ROLES };
 export type { GameType, MatchStatus, Role } from "../lib/constants";
 
 /**
- * Everyone the app knows about. A user with no username/password is a
- * player profile only (someone who plays but never signs in).
- */
-/**
  * Sync identity. Integer ids stay the local primary keys; `uid` is the stable,
  * device-independent id the Android app uses, so phones can create rows offline.
  * The column is nullable only because SQLite cannot add a NOT NULL column with a
@@ -26,13 +23,39 @@ export type { GameType, MatchStatus, Role } from "../lib/constants";
  */
 const uid = () => text("uid").unique().$defaultFn(() => crypto.randomUUID());
 
+/**
+ * Everyone the app knows about. A user without a password is a player profile
+ * only (someone who plays but never signs in). The id doubles as the person's
+ * public number (#00001) and is never reused. See src/lib/names.ts for the
+ * rules on names and src/lib/people.ts for the code that writes them.
+ */
 export const users = sqliteTable("users", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   uid: uid(),
-  name: text("name").notNull().unique(),
-  username: text("username").unique(),
+  /**
+   * How everyone sees this person: "Antonis K.", worked out from the first and last name. Accounts from
+   * before 1.8 keep their old display name until an admin (or they) fill in the two names. Not unique.
+   */
+  name: text("name").notNull(),
+  /** Null on accounts from before 1.8 that still need their names filled in. */
+  firstName: text("first_name"),
+  /** Leaves the server only for admins, for the person themselves, or when lastNamePublic. */
+  lastName: text("last_name"),
+  lastNamePublic: integer("last_name_public", { mode: "boolean" }).notNull().default(false),
+  /** The first name in plain letters ("antonis"); with the number it is unique: antonis#00001. */
+  username: text("username"),
   passwordHash: text("password_hash"),
   role: text("role", { enum: ROLES }).notNull().default("player"),
+  /** Who typed this player in when starting a match; they and the admins see a "no account yet" mark. */
+  addedById: integer("added_by_id").references((): AnySQLiteColumn => users.id, { onDelete: "set null" }),
+  /** Someone said this player does not need an account, which removes that mark. */
+  noAccount: integer("no_account", { mode: "boolean" }).notNull().default(false),
+  /** Whose invite link this person used. */
+  invitedById: integer("invited_by_id").references((): AnySQLiteColumn => users.id, { onDelete: "set null" }),
+  /** When they made their own account (null: an admin made it, or it is older than 1.8). */
+  joinedAt: integer("joined_at", { mode: "timestamp_ms" }),
+  /** Their username changed since they last signed in, so the website tells them once. */
+  usernameNotice: integer("username_notice", { mode: "boolean" }).notNull().default(false),
   /** Bumped on every photo change; null = no photo. Used to cache-bust /avatars/:id. */
   avatarVersion: integer("avatar_version"),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
@@ -274,6 +297,39 @@ export const apiKeys = sqliteTable(
   },
   (t) => [index("api_keys_user_idx").on(t.userId)],
 );
+
+/**
+ * Links that work once, for a few minutes: an invite to make an account, or (from an admin) a new
+ * password for someone who forgot theirs. Only a SHA-256 of the token is kept. See src/lib/links.ts.
+ */
+export const LINK_KINDS = ["invite", "reset"] as const;
+
+export const links = sqliteTable(
+  "links",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    kind: text("kind", { enum: LINK_KINDS }).notNull(),
+    hash: text("hash").notNull().unique(),
+    createdById: integer("created_by_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** The role a new person gets. */
+    role: text("role", { enum: ROLES }).notNull().default("player"),
+    /** The existing player an invite is for, or the account a reset is for. */
+    forId: integer("for_id").references(() => users.id, { onDelete: "cascade" }),
+    createdAt: integer("created_at").notNull(),
+    expiresAt: integer("expires_at").notNull(),
+    usedAt: integer("used_at"),
+    cancelledAt: integer("cancelled_at"),
+  },
+  (t) => [index("links_created_by_idx").on(t.createdById)],
+);
+
+/** Choices an admin makes in the Admin Panel, as JSON. See src/lib/settings.ts. */
+export const settings = sqliteTable("settings", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+});
 
 export type User = typeof users.$inferSelect;
 export type Match = typeof matches.$inferSelect;

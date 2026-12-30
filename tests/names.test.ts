@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { NAME_MAX, foldName, tidyName } from "../src/lib/names.ts";
+import fs from "node:fs";
+import path from "node:path";
+import { NAME_MAX, foldName, numberText, parseTag, shortName, splitName, tagOf, tidyName, usernameFrom } from "../src/lib/names.ts";
 import { sameSitePath } from "../src/lib/safe-path.ts";
 
 test("display names are trimmed to single spaces", () => {
@@ -28,4 +30,34 @@ test("after sign-in, only paths on this site are followed", () => {
   for (const bad of ["//evil.example", "/\\evil.example", "/\t/evil.example", "/\n/evil.example", "https://evil.example", "evil", ""]) {
     assert.equal(sameSitePath(bad), "/", JSON.stringify(bad));
   }
+});
+
+// The Android app runs the same cases (NamesTest.kt).
+const cases = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, "fixtures", "name-cases.json"), "utf8"));
+
+test("usernames are the first name in plain letters", () => {
+  for (const [first, username] of Object.entries(cases.usernames)) assert.equal(usernameFrom(first), username, first);
+});
+
+test("people are shown by their first name and one letter", () => {
+  for (const [first, last, shown] of cases.short) assert.equal(shortName(first, last), shown);
+});
+
+test("a name typed as a whole splits at its last word", () => {
+  for (const [whole, first, last] of cases.split) assert.deepEqual(splitName(whole), { first, last });
+});
+
+test("numbers have five digits and simply grow after that", () => {
+  assert.equal(numberText(1), "00001");
+  assert.equal(numberText(123456), "123456");
+  assert.equal(tagOf("antonis", 1), "antonis#00001");
+  assert.equal(tagOf(null, 12), "#00012");
+});
+
+test("a typed username may carry its number", () => {
+  assert.deepEqual(parseTag("Antonis"), { username: "antonis", number: null });
+  assert.deepEqual(parseTag(" antonis#00001 "), { username: "antonis", number: 1 });
+  assert.deepEqual(parseTag("Αντώνης #12"), { username: "antonis", number: 12 });
+  assert.deepEqual(parseTag("old.name_1"), { username: "old.name_1", number: null });
+  assert.deepEqual(parseTag(""), { username: "", number: null });
 });

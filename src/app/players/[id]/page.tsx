@@ -1,6 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { eq } from "drizzle-orm";
+import { getDb, schema } from "@/db";
+import { mayInviteFor } from "@/lib/links";
+import { tagOf } from "@/lib/names";
+import { InvitePlayer, NoAccountMark } from "@/components/invite";
 import { canPlay, getT, requirePage } from "@/lib/auth";
 import { PhotoPicker } from "./photo-picker";
 import { calendarMatches, eloChangesFor, getAllPlayerStats, listMatches, listPairs } from "@/lib/stats";
@@ -30,6 +35,10 @@ export default async function PlayerPage({ params, searchParams }: PageProps<"/p
   const s = getAllPlayerStats(since).get(id);
   if (!s) notFound();
   const t = await getT();
+  const person = getDb().select().from(schema.users).where(eq(schema.users.id, id)).get()!;
+  // The only page that shows a last name, and only when its owner wants that.
+  const title = person.lastNamePublic && person.firstName && person.lastName ? `${person.firstName} ${person.lastName}` : s.name;
+  const mayInvite = viewer.id !== null && mayInviteFor({ id: viewer.id, role: viewer.role }, person);
   const period = t(RANGE_LABEL[range]).toLowerCase();
 
   const pairs = listPairs(id).map((r) => {
@@ -68,7 +77,11 @@ export default async function PlayerPage({ params, searchParams }: PageProps<"/p
       <div className="mb-6 flex flex-wrap items-center gap-4">
         <Avatar id={s.id} name={s.name} version={s.avatarVersion} size="xl" />
         <div className="min-w-0 flex-1 basis-40">
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{s.name}</h1>
+          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight sm:text-3xl">
+            <span className="min-w-0 break-words">{title}</span>
+            {mayInvite && !person.noAccount && <NoAccountMark />}
+          </h1>
+          <p className="text-sm font-semibold text-muted">{tagOf(person.username, person.id)}</p>
           <p className="text-sm text-muted">
             {s.matchesPlayed
               ? `${t.plural(s.matchesPlayed, "match", "matches")} · ${t("last played {0}", t.date(s.lastPlayedAt))}`
@@ -89,6 +102,8 @@ export default async function PlayerPage({ params, searchParams }: PageProps<"/p
           </div>
         )}
       </div>
+
+      {mayInvite && <InvitePlayer id={id} name={person.firstName ?? s.name} marked={!person.noAccount} />}
 
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <RangeTabs path={`/players/${id}`} value={range} />

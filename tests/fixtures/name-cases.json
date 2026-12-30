@@ -1,0 +1,36 @@
+{
+  "usernames": {
+    "Antonis": "antonis",
+    "Αντώνης": "antonis",
+    "ΑΝΤΩΝΗΣ": "antonis",
+    "Γιώργος": "giorgos",
+    "Ευαγγελία": "evangelia",
+    "Ευτυχία": "eftychia",
+    "Παύλος": "pavlos",
+    "Άννα Μαρία": "annamaria",
+    "Μαρία-Ελένη": "mariaeleni",
+    "Μπάμπης": "bampis",
+    "Χρήστος": "christos",
+    "Θεανώ": "theano",
+    "Ψαραντώνης": "psarantonis",
+    "Μάιος": "maios",
+    "José": "jose",
+    "Łukasz": "lukasz",
+    "Søren": "soren",
+    "Anne-Marie": "annemarie",
+    "李": "player"
+  },
+  "short": [
+    ["Antonis", "Kazoulidis", "Antonis K."],
+    ["Antonis", "karas", "Antonis K."],
+    ["Μαρία", "Παπαδοπούλου", "Μαρία Π."],
+    ["Νίκος", "Άγγελος", "Νίκος Α."],
+    ["Anna Maria", "de Vries", "Anna Maria D."],
+    ["Zoë", "Çelik", "Zoë Ç."]
+  ],
+  "split": [
+    ["Antonis Kazoulidis", "Antonis", "Kazoulidis"],
+    ["  Anna   Maria Rossi ", "Anna Maria", "Rossi"],
+    ["Antonis", "Antonis", ""]
+  ]
+}

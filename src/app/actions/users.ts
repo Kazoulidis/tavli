@@ -4,20 +4,23 @@ import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import { getDb, schema } from "@/db";
-import { assertUnique, cleanName, cleanUsername, createUser, deleteUser, mergePlayers, updateUser, USERNAME_RULE, type UserInput } from "@/lib/user-ops";
+import { createUser, deleteUser, mergePlayers, updateOwnNames, updateUser, type UserInput } from "@/lib/user-ops";
 import { ADMIN_TOOLS_COOKIE, THEME_COOKIE, requireAction, setPreferenceCookie, startSession } from "@/lib/auth";
 import { attempt, int, str, UserError, type ActionResult } from "@/lib/action-result";
 import { LANG_COOKIE, parseLang } from "@/lib/i18n";
-import { JOIN_ROLES, makeInvite, type JoinRole } from "@/lib/accounts";
+import { checkPassword } from "@/lib/accounts";
+import { cancelLink, makeInvite, makeReset, mayInviteFor } from "@/lib/links";
+import { setInviteLimits, setRegistrationOpen } from "@/lib/settings";
 
 const { users, avatars } = schema;
 
 function userInput(formData: FormData): UserInput {
   return {
-    name: str(formData.get("name")),
-    username: str(formData.get("username")) || null,
+    firstName: str(formData.get("firstName")),
+    lastName: str(formData.get("lastName")),
     password: String(formData.get("password") ?? ""),
     role: formData.get("role"),
+    removeLogin: formData.get("removeLogin") === "on",
   };
 }
 
@@ -51,55 +54,43 @@ export async function adminDeleteUser(id: number): Promise<ActionResult> {
   return result;
 }
 
-/** Signed-in users change the name everyone sees. */
-export async function updateDisplayName(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
+/** Signed-in users change their names, and whether their profile shows the last one. */
+export async function updateNames(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
   const result = await attempt(async () => {
     const viewer = await requireAction("guest");
-    const db = getDb();
-    const me = db.select().from(users).where(eq(users.id, viewer.id)).get();
-    if (!me) throw new UserError("User not found.");
-    const name = cleanName(str(formData.get("name")), me.username);
-    assertUnique(name, null, me.id);
-    db.update(users).set({ name }).where(eq(users.id, me.id)).run();
+    updateOwnNames(viewer.id, {
+      firstName: str(formData.get("firstName")),
+      lastName: str(formData.get("lastName")),
+      lastNamePublic: formData.get("lastNamePublic") === "on",
+    });
   });
   revalidatePath("/", "layout");
   return result;
 }
 
-/** Signed-in users change their own username and/or password. */
-export async function updateAccount(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
+/** Signed-in users change their own password. */
+export async function updatePassword(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
   const result = await attempt(async () => {
     const viewer = await requireAction("guest");
-    const currentPw = String(formData.get("current") ?? "");
-    const username = cleanUsername(str(formData.get("username")));
-    const next = String(formData.get("password") ?? "");
-    const confirm = String(formData.get("confirm") ?? "");
-
     const db = getDb();
     const me = db.select().from(users).where(eq(users.id, viewer.id)).get();
-    if (!me?.passwordHash || !(await bcrypt.compare(currentPw, me.passwordHash))) {
+    if (!me?.passwordHash || !(await bcrypt.compare(String(formData.get("current") ?? ""), me.passwordHash))) {
       throw new UserError("Your current password is wrong.");
     }
-    if (!username) throw new UserError(USERNAME_RULE);
-    if (next) {
-      if (next.length < 8) throw new UserError("Passwords need at least 8 characters.");
-      if (next !== confirm) throw new UserError("The two new passwords do not match.");
-    }
-    // Hashed before the check, so nobody can take the username between the check and the write.
-    const passwordHash = next ? await bcrypt.hash(next, 10) : null;
-    assertUnique(me.name, username, me.id);
-
-    db.update(users)
-      .set({
-        username,
-        ...(passwordHash ? { passwordHash } : {}),
-      })
-      .where(eq(users.id, viewer.id))
-      .run();
-    if (next) await renewSession(viewer.id);
+    const next = String(formData.get("password") ?? "");
+    checkPassword(next, String(formData.get("confirm") ?? ""));
+    db.update(users).set({ passwordHash: await bcrypt.hash(next, 10) }).where(eq(users.id, viewer.id)).run();
+    await renewSession(viewer.id);
   });
   revalidatePath("/", "layout");
   return result;
+}
+
+/** The "your username is now …" message was read. */
+export async function dismissUsernameNotice() {
+  const viewer = await requireAction("guest");
+  getDb().update(users).set({ usernameNotice: false }).where(eq(users.id, viewer.id)).run();
+  revalidatePath("/", "layout");
 }
 
 /** Re-issues this browser's session after its account's password changed (which ends all sessions). */
@@ -115,16 +106,63 @@ export async function setLanguage(lang: string) {
   revalidatePath("/", "layout");
 }
 
-/** An invite link's token: a new person with `role`, or a login for the existing profile `claimId`. */
-export async function adminCreateInvite(role: string, claimId: number | null): Promise<ActionResult & { token?: string }> {
-  let token: string | undefined;
+// ---------------------------------------------------------------- invites
+
+export type LinkResult = ActionResult & { link?: { id: number; token: string; expiresAt: number } };
+
+/** A new invite link: for anyone, or (`forId`) for a player who is already here without an account. */
+export async function createInvite(input: { role?: string; forId?: number | null; replaces?: number | null }): Promise<LinkResult> {
+  let link: LinkResult["link"];
+  const result = await attempt(async () => {
+    link = makeInvite(await requireAction("player"), input);
+  });
+  revalidatePath("/account");
+  return { ...result, link } as LinkResult;
+}
+
+export async function cancelInvite(id: number): Promise<ActionResult> {
+  const result = await attempt(async () => cancelLink(await requireAction("player"), id));
+  revalidatePath("/account");
+  return result;
+}
+
+/** Takes away (or brings back) the "no account yet" mark of a player who will never sign in. */
+export async function setNoAccount(id: number, noAccount: boolean): Promise<ActionResult> {
+  const result = await attempt(async () => {
+    const viewer = await requireAction("player");
+    const person = getDb().select().from(users).where(eq(users.id, id)).get();
+    if (!person || !mayInviteFor(viewer, person)) throw new UserError("Only the person who added this player, or an admin, can do that.");
+    getDb().update(users).set({ noAccount }).where(eq(users.id, id)).run();
+  });
+  revalidatePath("/", "layout");
+  return result;
+}
+
+/** A link with which someone who forgot their password sets a new one. */
+export async function adminCreateReset(id: number): Promise<LinkResult> {
+  let link: LinkResult["link"];
+  const result = await attempt(async () => {
+    link = makeReset(await requireAction("admin"), id);
+  });
+  return { ...result, link } as LinkResult;
+}
+
+export async function adminSetRegistration(open: boolean): Promise<ActionResult> {
   const result = await attempt(async () => {
     await requireAction("admin");
-    const r = (JOIN_ROLES as readonly string[]).includes(role) ? (role as JoinRole) : null;
-    if (!r) throw new UserError("Unknown role.");
-    token = await makeInvite(r, claimId);
+    setRegistrationOpen(open);
   });
-  return { ...result, token } as ActionResult & { token?: string };
+  revalidatePath("/", "layout");
+  return result;
+}
+
+export async function adminSetInviteLimits(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
+  const result = await attempt(async () => {
+    await requireAction("admin");
+    setInviteLimits({ on: formData.get("on") === "on", total: formData.get("total"), week: formData.get("week") });
+  });
+  revalidatePath("/", "layout");
+  return result;
 }
 
 export async function setTheme(theme: "light" | "dark") {

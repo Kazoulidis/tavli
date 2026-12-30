@@ -1,8 +1,37 @@
 # Changelog
 
 Versions follow `MAJOR.MINOR.PATCH`. The server image is tagged with the same number on
-`ghcr.io/kazoulidis/tavli` (`:1.7.0`, `:1.7`, `:latest`), and the Android app's `versionName` matches it.
+`ghcr.io/kazoulidis/tavli` (`:1.8.0`, `:1.8`, `:latest`), and the Android app's `versionName` matches it.
 The APK is attached to each GitHub release.
+
+## 1.8.0 — 2026-12-30
+
+Server and Android app (1.8.0, versionCode 17). Update both together: the older app still syncs and signs in by username, but knows nothing
+of first and last names or invites, and its Admin Panel can no longer add or edit people. The new app needs the new
+server for these too. Before converting the database, the server saves a full backup as `data/backups/before-update-<time>.json`.
+
+- **First and last names.** Everyone has both, and is shown as "Antonis K.". A last name is shown whole only on
+  the profile of someone who switched that on in their account settings.
+- **Numbers and usernames.** Everyone gets a number, and the username is always the first name: `antonis#00001`.
+- **Signing in** with first and last name, or with the username. The number is asked for only when two people
+  would fit.
+- **People already here** keep their name and username until an admin fills in their first and last name. The
+  Admin Panel marks who still needs it, with a red dot on its button, and they are told their new username once.
+- **Invites from everyone.** Players make invite links and QR codes in their settings, which work once and for 15
+  minutes. Older links stop working. Admins see who invited whom and can limit invites per player.
+- **Register page**, when an admin opens registration in the Admin Panel. `ALLOW_SIGNUPS` is now only its starting
+  value.
+- **Players added while starting a match** get a red "!" that only whoever added them and the admins see, and can
+  be invited from their profile, keeping their matches.
+- **Choosing a player** for a match shows the last 4 opponents, then the 4 played most, then a search by name or
+  username and a button for a new player.
+- **Password reset links**, made by an admin, for 15 minutes.
+- Admins can clear **Recent admin changes** and delete a saved backup.
+
+Android app:
+
+- The first time it opens, the app asks whether to use it only on this phone or with a server.
+- It can register and use invites itself, by scanning the code or opening the link.
 
 ## 1.7.0 — 2026-12-25
 

@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getT, requirePage } from "@/lib/auth";
 import { getAllPlayerStats, nameOrder } from "@/lib/stats";
+import { needAccountFor } from "@/lib/links";
+import { NoAccountMark } from "@/components/invite";
 import { pct } from "@/lib/format";
 import { eloText } from "@/lib/elo";
 import { parseRange, rangeStart, RANGE_LABEL } from "@/lib/ranges";
@@ -13,7 +15,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function PlayersPage({ searchParams }: PageProps<"/players">) {
-  await requirePage("guest");
+  const viewer = await requirePage("guest");
+  const marked = needAccountFor(viewer);
   const range = parseRange((await searchParams).range);
   const players = [...getAllPlayerStats(rangeStart(range)).values()].sort(
     (a, b) => b.matchesPlayed - a.matchesPlayed || nameOrder(a.name, b.name),
@@ -38,7 +41,7 @@ export default async function PlayersPage({ searchParams }: PageProps<"/players"
                 <div className="flex min-w-0 items-center gap-3">
                   <Avatar id={p.id} name={p.name} version={p.avatarVersion} />
                   <div className="min-w-0">
-                    <div className="truncate font-bold">{p.name}</div>
+                    <div className="flex items-center gap-1.5 font-bold"><span className="truncate">{p.name}</span>{marked.has(p.id) && <NoAccountMark />}</div>
                     <div className="text-xs text-muted">
                       <span className="font-semibold text-ink tabular-nums">Elo {eloText(p.elo.rating)}</span>
                       {" · "}
