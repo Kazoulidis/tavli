@@ -3,12 +3,14 @@ package app.tavliscore.ui
 import app.tavliscore.domain.t
 import app.tavliscore.domain.I18n
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.tavliscore.data.Repository
 import app.tavliscore.domain.GAME_GREEK
 import app.tavliscore.domain.GAME_LABEL
@@ -23,6 +25,8 @@ fun NewMatchScreen(repo: Repository, onStarted: (String) -> Unit) {
     var custom by remember { mutableStateOf(false) }
     var customText by remember { mutableStateOf("") }
     var game by remember { mutableStateOf(GameType.portes) }
+    // As in this person's latest match; on a phone of its own, the latest of all.
+    var inTurn by remember { mutableStateOf(repo.data.value.matches.values.filter { m -> repo.actor.uid.let { it == null || it == m.player1Uid || it == m.player2Uid || it == m.createdByUid } }.maxByOrNull { it.startedAt }?.inTurn == true) }
     var error by remember { mutableStateOf<String?>(null) }
 
     Page {
@@ -48,7 +52,11 @@ fun NewMatchScreen(repo: Repository, onStarted: (String) -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
                 for (g in GameType.entries) ChoiceChip(GAME_LABEL.getValue(g), game == g, Modifier.weight(1f), sub = if (I18n.greek) null else GAME_GREEK.getValue(g)) { game = g }
             }
-            Muted(t("Each new round starts as Portes; change it on the board when you play something else."), Modifier.padding(top = 4.dp))
+            InTurnSwitch(t("Play the games in turn"), inTurn, Modifier.fillMaxWidth().padding(top = 4.dp)) { inTurn = it }
+            Muted(
+                if (inTurn) t("{0}, then {1}, then {2}, and again. You can still change a round on the board.", GAME_LABEL.getValue(game), GAME_LABEL.getValue(game.next), GAME_LABEL.getValue(game.next.next))
+                else t("Each new round starts as Portes; change it on the board when you play something else."),
+            )
 
             Spacer(Modifier.height(14.dp))
             ErrorText(error)
@@ -59,9 +67,21 @@ fun NewMatchScreen(repo: Repository, onStarted: (String) -> Unit) {
                     resolveBoth(repo, p1, p2)
                 } catch (e: PickProblem) { error = e.message; return@PrimaryButton }
                 val uid = repo.newId()
-                error = repo.run(CreateMatch(repo.newId(), uid, a, b, goal, game, repo.now()))
+                error = repo.run(CreateMatch(repo.newId(), uid, a, b, goal, game, repo.now(), inTurn))
                 if (error == null) onStarted(uid)
             }
         }
+    }
+}
+
+/** Whether the games take turns, for New Match and the board. The whole row can be tapped. */
+@Composable
+fun InTurnSwitch(text: String, on: Boolean, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) {
+    Row(
+        modifier.toggleable(on, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onChange).heightIn(min = 44.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        Text(text, Modifier.weight(1f), fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = T.ink, fontSize = 14.sp)
+        Switch(on, null, colors = tavliSwitchColors())
     }
 }

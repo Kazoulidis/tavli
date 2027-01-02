@@ -26,6 +26,7 @@ import app.tavliscore.domain.plural
 import app.tavliscore.domain.t
 import app.tavliscore.ui.PickProblem
 import app.tavliscore.ui.PlayerPick
+import app.tavliscore.ui.ResultCard
 import app.tavliscore.ui.resolveBoth
 import app.tavliscore.model.CreateMatch
 import app.tavliscore.model.CreatePlayer
@@ -397,6 +398,119 @@ class ScreenshotTest {
         } finally {
             repo.latestVersion = AppUpdates::latest
         }
+    }
+
+    /** Table mode, upright and sideways, and the picture of the result. */
+    private fun atTheTable(name: String, dark: Boolean = false, greek: Boolean = false, fontScale: Float = 1f) {
+        open(name, dark, greek, fontScale)
+        val repo = app.repository
+        fun live() = repo.data.value.matches.values.single { it.status == MatchStatus.active }
+        scenario!!.onActivity { repo.offerMatchLink("tavliscore://match/${live().uid}") }
+        tap(t("Play the games in turn"))
+        assertTrue(live().inTurn)
+        tap(t("Table mode")); shot("22-table")
+        compose.onNodeWithContentDescription(t("New Match")).assertDoesNotExist() // no tabs here
+
+        // Two taps of one hand are one round.
+        val before = live()
+        val half = compose.onNode(hasText(repo.data.value.playerName(before.player1Uid)) and hasClickAction())
+        half.performClick(); half.performClick(); compose.waitForIdle()
+        assertEquals(before.roundsPlayed + 1 to before.player1Score + 1, live().roundsPlayed to live().player1Score)
+        assertEquals("the next game in turn", before.nextGameType.next, live().nextGameType)
+        compose.onNodeWithContentDescription(t("Undo last round")).performClick(); compose.waitForIdle()
+        assertEquals(before.roundsPlayed to before.nextGameType, live().roundsPlayed to live().nextGameType)
+        compose.onNodeWithContentDescription(t("Pause")).performClick(); compose.waitForIdle()
+        assertTrue(live().pausedAt != null)
+        compose.onNodeWithContentDescription(t("Resume")).performClick(); compose.waitForIdle()
+        compose.onNodeWithContentDescription(t("Leave table mode")).performClick(); compose.waitForIdle()
+        compose.onNodeWithContentDescription(t("New Match")).assertExists()
+
+        val done = finishLiveMatch()
+        compose.waitForIdle()
+        compose.onNode(hasText(t("Share result")) and hasClickAction()).performScrollTo()
+        ResultCard.draw(repo.data.value, done) { null }.captureRoboImage("$folder/24-result-picture.png", options)
+        if (greek) return
+        // The picture lies in the one folder that may be shared, and goes to the share menu.
+        var file: java.io.File? = null
+        val real = ResultCard.uriFor
+        ResultCard.uriFor = { context, f ->
+            val strategy = androidx.core.content.FileProvider::class.java.declaredMethods.first { it.name == "getPathStrategy" }
+                .apply { isAccessible = true }.invoke(null, context, context.packageName + ".files", 0)
+            val roots = strategy.javaClass.getDeclaredField("mRoots").apply { isAccessible = true }.get(strategy) as Map<*, *>
+            // Within the app's own folder, which is another one in every test while FileProvider remembers the first.
+            fun inside(x: Any?) = (x as java.io.File).let { "${it.parentFile!!.name}/${it.name}" }
+            assertEquals(mapOf<Any?, String>("shared" to "cache/shared"), roots.mapValues { inside(it.value) })
+            assertEquals("cache/shared", inside(f.parentFile))
+            file = f
+            android.net.Uri.parse("content://test/${f.name}")
+        }
+        try {
+            tap(t("Share result"))
+            val shadow = org.robolectric.Shadows.shadowOf(app)
+            var sent: android.content.Intent? = null
+            compose.waitUntil(20_000) {
+                org.robolectric.shadows.ShadowLog.getLogsForTag("TavliShare").firstOrNull()?.let { throw AssertionError("not shared", it.throwable) }
+                shadow.nextStartedActivity?.let { sent = it }
+                sent != null
+            }
+            @Suppress("DEPRECATION") val picture = sent!!.getParcelableExtra<android.content.Intent>(android.content.Intent.EXTRA_INTENT)!!
+            assertEquals("image/png", picture.type)
+            assertTrue(picture.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+            assertTrue(file!!.length() > 10_000)
+        } finally {
+            ResultCard.uriFor = real
+        }
+    }
+
+    @Test fun tableLight() = atTheTable("light")
+
+    @Test fun tableDark() = atTheTable("dark", dark = true)
+
+    @Config(qualifiers = NARROW)
+    @Test fun tableGreekNarrowLargeText() = atTheTable("greek-narrow-large-text", greek = true, fontScale = 1.3f)
+
+    @Config(qualifiers = "w780dp-h360dp-land-xxhdpi")
+    @Test fun tableSideways() {
+        open("light")
+        scenario!!.onActivity { app.repository.offerMatchLink("tavliscore://match/${app.repository.data.value.matches.values.single { m -> m.status == MatchStatus.active }.uid}") }
+        tap(t("Table mode")); shot("23-table-sideways")
+    }
+
+    @Test fun aRematchStaysInTableMode() {
+        open("light")
+        val repo = app.repository
+        val first = repo.data.value.matches.values.single { it.status == MatchStatus.active }
+        scenario!!.onActivity { repo.offerMatchLink("tavliscore://match/${first.uid}") }
+        tap(t("Table mode"))
+        compose.onNodeWithText(t("Rematch")).assertDoesNotExist()
+        fun top(name: String) = compose.onNode(hasText(name), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top
+        fun nearest() = listOf(first.player1Uid, first.player2Uid).map(repo.data.value::playerName).maxBy(::top)
+        val before = nearest()
+        compose.onNodeWithContentDescription(t("Swap sides")).performClick(); compose.waitForIdle()
+        val near = nearest()
+        assertTrue(near != before)
+        finishLiveMatch(); compose.waitForIdle(); shot("26-table-finished")
+        tap(t("Rematch"))
+        val next = repo.data.value.matches.values.single { it.status == MatchStatus.active }
+        assertEquals("everyone keeps their place", near, nearest())
+        compose.onNodeWithContentDescription(t("Pause")).assertExists()
+        // Leaving opens the new match, and Back from there does not pass the old one.
+        compose.onNodeWithContentDescription(t("Leave table mode")).performClick(); compose.waitForIdle()
+        compose.onNodeWithText(t("Table mode")).assertExists()
+        assertEquals(0, next.roundsPlayed)
+        compose.onNodeWithText(t("Rematch")).assertDoesNotExist()
+        back()
+        compose.onNodeWithText(t("Rematch")).assertDoesNotExist()
+        compose.onNodeWithContentDescription(t("New Match")).assertExists()
+    }
+
+    @Test fun theHomeScreensNewMatchOpensNewMatch() {
+        open("light")
+        scenario!!.onActivity { assertTrue(app.repository.offerNewMatchLink("tavliscore://new")) }
+        compose.waitForIdle()
+        compose.onNodeWithText(t("Play the games in turn")).assertExists()
+        assertFalse(app.repository.newMatchAsked.value)
+        assertFalse(app.repository.offerNewMatchLink("tavliscore://newer"))
     }
 
     @Test fun screenStaysOnFromOneLiveMatchToAnother() {

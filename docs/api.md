@@ -54,7 +54,7 @@ are whole seconds.
 Which server this is and whose key it is. A cheap first request to test a key.
 
 ```json
-{ "api": 1, "server": "1.9.4", "me": { "id": "a1…", "name": "Eleni K.", "role": "admin", "scope": "score" } }
+{ "api": 1, "server": "1.10.0", "me": { "id": "a1…", "name": "Eleni K.", "role": "admin", "scope": "score" } }
 ```
 
 `me` is `null` when a server that lets anyone read is asked without a key.
@@ -106,6 +106,7 @@ One match, with its rounds. `?rounds=0` leaves the rounds out.
   "paused": false,
   "round": 4,
   "game": "portes",
+  "inTurn": false,
   "roundList": [ { "n": 1, "winner": "a1…", "points": 2, "game": "portes", "seconds": 410 } ]
 } }
 ```
@@ -114,6 +115,8 @@ One match, with its rounds. `?rounds=0` leaves the rounds out.
   `winner: 1` and `winner: 2` mean when scoring.
 - `status` is `live` or `finished`. `paused`, `round` (the one being played) and `game` (what it is played
   as: `portes`, `plakoto` or `fevga`) are only there while it is live.
+- `inTurn` (since 1.10.0) is `true` when the games take turns: after each round `game` moves on to the next of Portes,
+  Plakoto and Fevga. Otherwise every round starts as Portes. Only there while the match is live.
 - `winner` is a player's id, or `null` for a draw or a match still on.
 - `waiting` is only there while a player still has to approve something, as people can ask for in their settings:
 
@@ -157,7 +160,7 @@ there is no need to read it again.
 ```
 
 Starts a live match. `target` (first to that many points, 1 to 99) and `game` (the first round's game) may
-be left out: no target, Portes.
+be left out: no target, Portes. `"inTurn": true` (since 1.10.0) plays the games in turn.
 
 If one of the players wants to be asked first, the match comes back with `waiting`, and is in no list until they
 agree. It comes back with `refused` after a no, or after 15 minutes without an answer, and is gone 15 minutes later.
@@ -185,7 +188,7 @@ Reaching the target finishes the match.
 | --- | --- | --- |
 | `pause` | | Stops the clocks |
 | `continue` | | Starts them again |
-| `game` | `{ "game": "plakoto" }` | Sets what the next round is played as |
+| `game` | `{ "game": "plakoto" }` | Sets what the next round is played as. With `"inTurn": true` or `false`, alone or together with it, the games take turns or stop doing so (since 1.10.0) |
 | `undo` | `{ "expect": 4 }` (optional) | Takes back the last round, also within 2 minutes of the match ending |
 | `finish` | | Ends the match now; level points are a draw. A match with no rounds is removed: `{ "match": null, "removed": true }` |
 | `cancel` | | Takes back what waits for an answer (see `waiting`), if the key's owner entered it, or clears `refused`. A match that has not started is removed, as above |

@@ -14,7 +14,7 @@ class MainActivity : ComponentActivity() {
         val repo = (application as TavliApp).repository
         // Opened from the website's QR code: tavliscore://connect?server=…&user=…, or its page for an
         // invite: tavliscore://join?server=…&invite=…
-        // or from a live match notification: tavliscore://match/…
+        // or from a live match notification, the widget or a shortcut: tavliscore://match/… and tavliscore://new
         if (savedInstanceState == null) openLink(intent)
         setContent { TavliRoot(repo) }
     }
@@ -28,7 +28,8 @@ class MainActivity : ComponentActivity() {
         // Reopened from the list of recent apps: Android repeats the last link, which has been followed already.
         if (intent != null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         val repo = (application as TavliApp).repository
-        if (!repo.offerMatchLink(intent?.dataString)) repo.offerConnectLink(intent?.dataString)
+        val link = intent?.dataString
+        if (!repo.offerMatchLink(link) && !repo.offerNewMatchLink(link)) repo.offerConnectLink(link)
     }
 
     override fun onResume() {

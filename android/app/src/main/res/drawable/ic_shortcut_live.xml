@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Adaptive, so each phone cuts it to its own shape instead of placing it on a white square. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/shortcut_felt" />
+    <foreground android:drawable="@drawable/ic_shortcut_live_front" />
+</adaptive-icon>

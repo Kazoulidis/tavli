@@ -100,6 +100,7 @@ export const FIELDS = {
     roundStartedAt: { column: "round_started_at", kind: "date", def: (r) => r.endedAt ?? r.startedAt },
     roundPausedMs: { column: "round_paused_ms", kind: "int", def: () => 0 },
     nextGameType: { column: "next_game_type", kind: { oneOf: GAME_TYPES }, def: () => "portes" },
+    inTurn: { column: "in_turn", kind: "bool", def: () => false },
     player1AskPoints: { column: "player1_ask_points", kind: "bool", def: () => false },
     player2AskPoints: { column: "player2_ask_points", kind: "bool", def: () => false },
     player1AskFinal: { column: "player1_ask_final", kind: "bool", def: () => false },

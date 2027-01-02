@@ -39,6 +39,7 @@ data class CreateMatch(
     val targetScore: Int?,
     val gameType: GameType,
     val at: Long,
+    val inTurn: Boolean = false,
 ) : Command
 
 @Serializable @SerialName("logRound")
@@ -57,7 +58,13 @@ data class LogRound(
 data class SetPaused(override val id: String, val matchUid: String, val paused: Boolean, val at: Long) : Command
 
 @Serializable @SerialName("setNextGame")
-data class SetNextGame(override val id: String, val matchUid: String, val gameType: GameType) : Command
+data class SetNextGame(
+    override val id: String,
+    val matchUid: String,
+    val gameType: GameType,
+    /** Whether the games take turns from here; null leaves it as it is. */
+    val inTurn: Boolean? = null,
+) : Command
 
 @Serializable @SerialName("finishMatch")
 data class FinishMatch(override val id: String, val matchUid: String, val at: Long) : Command

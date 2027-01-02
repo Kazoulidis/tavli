@@ -50,6 +50,7 @@ test("older files missing optional fields get defaults", () => {
   assert.equal(p.users[0].avatarVersion, null);
   assert.equal(p.matches[0].pausedMs, 0);
   assert.equal(p.matches[0].nextGameType, "portes");
+  assert.equal(p.matches[0].inTurn, false);
   assert.equal((p.matches[0].roundStartedAt as Date).getTime(), 5000);
   assert.equal((p.matches[0].createdAt as Date).getTime(), 1000);
   assert.equal((p.rounds[0].createdAt as Date).getTime(), 5000);

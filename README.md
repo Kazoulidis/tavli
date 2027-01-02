@@ -43,6 +43,11 @@ Keep score of backgammon (τάβλι) matches: Portes, Plakoto and Fevga, in Eng
 <td align="center"><img src="android/app/src/test/screenshots/dark/2-match.png" width="200" alt="Dark theme"><br><sub>Dark theme</sub></td>
 <td align="center"><img src="android/app/src/test/screenshots/greek/1-home.png" width="200" alt="In Greek"><br><sub>In Greek</sub></td>
 </tr>
+<tr>
+<td align="center"><img src="android/app/src/test/screenshots/light/22-table.png" width="200" alt="Table mode"><br><sub>Table mode, the phone lying by the board</sub></td>
+<td align="center"><img src="android/app/src/test/screenshots/light/24-result-picture.png" width="200" alt="Result picture"><br><sub>A result to share</sub></td>
+<td align="center"><img src="android/app/src/test/screenshots/light/25-widget.png" width="200" alt="Home Screen widget"><br><sub>Home Screen widget, with and without a match</sub></td>
+</tr>
 </table>
 
 All screenshots show made-up players.
@@ -52,6 +57,9 @@ All screenshots show made-up players.
 - **Live scoring.** Tap **+1**, **+2** (gammon) or **+3** (backgammon) after each round. There is a match
   clock, pause, undo, and an optional "first to N points" target. The screen stays on while a match is live,
   and **Rematch** starts the same match again.
+- **Table mode.** Lay the phone next to the board: each player has half of the screen and taps it to score.
+- **Games in turn.** Portes, Plakoto, Fevga and round again, without choosing each time.
+- **Share a result** as a picture, with the score, the rounds and the rating change.
 - **Approvals, for those who want them.** Four settings, all off at first: ask me before I'm added to a match,
   before a point against me counts, or before a final score counts, and use my opponent's settings when they are
   stricter. The question comes up on the website, in the app and as a notification.
@@ -121,6 +129,11 @@ too. **Admin Panel → Backup & restore** downloads or restores everything as on
 
 Uptime checks can use `GET /api/health`.
 
+### On an iPhone
+
+Open the site in Safari, tap **Share**, then **Add to Home Screen**. It gets its own icon and opens full screen, like
+an app. It needs a connection; only the Android app works without one.
+
 ## Android app
 
 Download `tavli-android.apk` from the [latest release](https://github.com/Kazoulidis/tavli/releases/latest)
@@ -138,6 +151,9 @@ offers the download. No names or matches are sent, and **Settings → Tell me ab
 
 **Live match notifications** (Settings → Notifications) show the score and a running clock while a match is
 on: every match, or only the people and rivalries you choose.
+
+**On the Home Screen.** The **Live match** widget shows the score and clock of the match being played, or a button
+that starts one. A long press on the app's icon offers **New Match** and the live match.
 
 To move offline matches to a server, connect and use **Admin Panel → Copy offline matches to this server**.
 Or export a backup and use **Merge a backup** on the website.

@@ -19,7 +19,9 @@ The details behind the short feature list in the [README](../README.md).
 
 - One tap logs a round: **+1** a normal win, **+2** a gammon, **+3** a backgammon. **Undo** takes back a
   mis-tap.
-- Each round is Portes unless you pick Plakoto or Fevga.
+- Each round is Portes unless you pick Plakoto or Fevga. With **Play the games in turn**, set on New Match or on the
+  board, the next round is the game after the one just played: Portes, Plakoto, Fevga, Portes. You can still pick
+  another. New Match remembers the choice from your latest match, and a rematch keeps it.
 - A match clock and a round clock run, with **Pause/Resume**. Paused time is not counted.
 - **Targets.** A match is open-ended unless you set "first to N points".
   - With a target, the match finishes on its own. For 15 minutes after, its players can raise the target
@@ -33,6 +35,22 @@ The details behind the short feature list in the [README](../README.md).
   - The same happens to a match left paused for over 12 hours.
   - A match abandoned before its first round is deleted.
 - Only finished matches count in stats, so a match in progress never skews them.
+
+### Table mode
+
+For a phone lying next to the board. Upright, each player has the half in front of them, and the far one is turned
+around; sideways, the halves are next to each other.
+
+- Tap your half for +1, or **+2** and **+3** under the score. A second tap within about a second is ignored.
+- The strip in the middle has the clock, the game of the round (tap it to change), swap sides, pause and undo.
+- When a match ends, **Rematch** starts the next one right there, with both players in the same places.
+- It hides the phone's bars where the browser allows it. iPhones do so only when the site is on the Home Screen.
+
+### Sharing a result
+
+**Share result** on a finished match makes a picture with the score, every round in its winner's colour, the
+games played and the rating change. It is drawn on your own device (`src/lib/result-card.ts`, `ui/ResultCard.kt`)
+and goes only where you send it. People appear under the name everyone sees, with their photo if they have one.
 
 ## Approvals
 
@@ -61,6 +79,19 @@ and rivalries.
   service in between. It needs no notification of its own, but the app must be allowed unrestricted battery
   use; it asks when notifications are switched on.
 - Without that, or if Android stops the service, a check about every 15 minutes looks for matches.
+
+## Home Screen
+
+The Android app's **Live match** widget shows your own live match, or else the one that started last. Without one it
+offers **New Match**.
+
+- Matches scored on that phone show at once, and the clock is Android's own.
+- Matches scored elsewhere show when the app hears of them: while it is open, with live match notifications on, or
+  with Android's own refresh of widgets about every half hour.
+- A long press on the app's icon offers **New Match** and the live match.
+
+On an iPhone the website can be added to the Home Screen from Safari's Share menu (`src/app/manifest.ts`). Tell
+people with an iPhone to sign in again there: it keeps its own sign-in.
 
 ## Match history and calendar
 

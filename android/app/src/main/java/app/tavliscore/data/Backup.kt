@@ -59,7 +59,7 @@ object Backup {
                     put("startedAt", m.startedAt); put("endedAt", m.endedAt); put("durationSeconds", m.durationSeconds)
                     put("pausedAt", m.pausedAt); put("pausedMs", m.pausedMs)
                     put("roundStartedAt", m.roundStartedAt); put("roundPausedMs", m.roundPausedMs)
-                    put("nextGameType", m.nextGameType.name)
+                    put("nextGameType", m.nextGameType.name); put("inTurn", m.inTurn)
                     put("createdById", m.createdByUid?.let { userIds[it] }); put("createdAt", m.createdAt)
                 }
             }
@@ -127,6 +127,7 @@ object Backup {
                 roundStartedAt = m.long("roundStartedAt") ?: m.long("endedAt") ?: started,
                 roundPausedMs = m.long("roundPausedMs") ?: 0,
                 nextGameType = m.str("nextGameType")?.let { runCatching { GameType.valueOf(it) }.getOrNull() } ?: GameType.portes,
+                inTurn = m["inTurn"]?.jsonPrimitive?.booleanOrNull == true,
                 createdByUid = m.int("createdById")?.let { userUid[it] },
                 createdAt = m.long("createdAt") ?: started,
             )

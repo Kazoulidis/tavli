@@ -8,7 +8,7 @@ import { checkersLength, playCheckers, playDice } from "@/lib/sounds";
 import type { GameType } from "@/lib/constants";
 
 /** Under a finished match: starts another with the same players, target and first game. */
-export function Rematch({ matchId, target, firstGame }: { matchId: number; target: number | null; firstGame: GameType }) {
+export function Rematch({ matchId, target, firstGame, inTurn }: { matchId: number; target: number | null; firstGame: GameType; inTurn: boolean }) {
   const t = useT();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -30,7 +30,7 @@ export function Rematch({ matchId, target, firstGame }: { matchId: number; targe
         <p className="mt-2 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{t(error)}</p>
       ) : (
         <p className="mt-1 text-xs text-muted">
-          {target ? t("to {0}", target) : t("Open (no target)")} · {(t.lang === "el" ? GAME_GREEK : GAME_LABELS)[firstGame]}
+          {target ? t("to {0}", target) : t("Open (no target)")} · {(t.lang === "el" ? GAME_GREEK : GAME_LABELS)[firstGame]}{inTurn && <> · {t("Games in turn")}</>}
         </p>
       )}
     </div>

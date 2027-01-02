@@ -1,8 +1,23 @@
 # Changelog
 
 Versions follow `MAJOR.MINOR.PATCH`. The server image is tagged with the same number on
-`ghcr.io/kazoulidis/tavli` (`:1.9.4`, `:1.9`, `:latest`), and the Android app's `versionName` matches it.
+`ghcr.io/kazoulidis/tavli` (`:1.10.0`, `:1.10`, `:latest`), and the Android app's `versionName` matches it.
 The APK is attached to each GitHub release.
+
+## 1.10.0 — 2027-01-02
+
+Server and Android app (1.10.0, versionCode 24). Update the server first: an older server ignores **Play the games in turn** from a newer app.
+Older apps keep working with the new server. The database gains one column; it is added on start, after the usual backup.
+
+- **Play the games in turn.** Portes, Plakoto, Fevga and round again, by itself. Set it on New Match or on the board;
+  the next match remembers it and a rematch keeps it. Website, app and API (`inTurn`).
+- **Table mode.** For a phone lying next to the board: each player has half of the screen and taps it to score.
+  Upright the far half is turned around, sideways they are next to each other. **Rematch** carries on there. Website and app.
+- **Share result.** A picture of a finished match, with the score, every round and the rating change, for any app that
+  takes pictures. Website and app.
+- App: a **Live match widget** for the Home Screen, with the score and clock, or a button that starts a match.
+- App: a long press on the app's icon offers **New Match** and the live match.
+- Website: added to an iPhone's Home Screen, it has its own icon and opens full screen. The Account page says how.
 
 ## 1.9.4 — 2027-01-02
 

@@ -1,0 +1,7 @@
+<resources>
+    <string name="widget_name">Ζωντανός αγώνας</string>
+    <string name="widget_description">Το σκορ του αγώνα που παίζεται, ή ένα κουμπί για να ξεκινήσει ένας.</string>
+    <string name="widget_example_left">Ελένη Δ.</string>
+    <string name="widget_example_right">Μαρία Κ.</string>
+    <string name="widget_example_line">Παρτίδα 4 · Πλακωτό · Στους 7</string>
+</resources>

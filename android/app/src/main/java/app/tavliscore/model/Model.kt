@@ -8,7 +8,12 @@ import kotlinx.serialization.Serializable
 // pulled from the server decode straight into these classes.
 
 @Serializable
-enum class GameType { portes, plakoto, fevga }
+enum class GameType {
+    portes, plakoto, fevga;
+
+    /** The game after this one when they take turns. */
+    val next get() = entries[(ordinal + 1) % entries.size]
+}
 
 @Serializable
 enum class Role { admin, player, referee, guest }
@@ -84,6 +89,8 @@ data class Match(
     val roundStartedAt: Long,
     val roundPausedMs: Long = 0,
     val nextGameType: GameType = GameType.portes,
+    /** The games take turns; otherwise each round starts as Portes. */
+    val inTurn: Boolean = false,
     val createdByUid: String? = null,
     val createdAt: Long = startedAt,
     // What each player has to agree to, fixed when the match starts.

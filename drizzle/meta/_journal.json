@@ -85,6 +85,13 @@
       "when": 1798595256065,
       "tag": "0011_match_approvals",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1798919803528,
+      "tag": "0012_games_in_turn",
+      "breakpoints": true
     }
   ]
 }

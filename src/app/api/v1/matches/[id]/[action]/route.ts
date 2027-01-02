@@ -6,7 +6,7 @@ import { ApiError, bodyOf, handle, matchIdOf, oneMatch } from "@/lib/api-v1";
 /**
  * POST /pause, /continue, /finish, /undo (takes back the last round; { expect } as for rounds),
  * /cancel (takes back what this key's owner entered and a player has yet to approve, or clears a refusal; see docs/api.md),
- * /game { game: "portes" | "plakoto" | "fevga" } (what the next round is played as).
+ * /game { game?: "portes" | "plakoto" | "fevga", inTurn?: boolean } (what the next round is played as, and whether the games take turns).
  */
 export async function POST(req: Request, ctx: { params: Promise<{ id: string; action: string }> }) {
   const { id, action } = await ctx.params;
@@ -22,10 +22,14 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string; ac
         case "continue":
           opSetPaused(tx, matchId, false, now);
           return false;
-        case "game":
-          if (loadMatch(tx, matchId).status !== "active") throw new ApiError(400, "This match is already finished.");
-          opSetNextGame(tx, matchId, b.game);
+        case "game": {
+          const m = loadMatch(tx, matchId);
+          if (m.status !== "active") throw new ApiError(400, "This match is already finished.");
+          if (b.inTurn !== undefined && typeof b.inTurn !== "boolean") throw new ApiError(400, "inTurn is true or false.");
+          // Only whether they take turns may be sent too: the game then stays.
+          opSetNextGame(tx, matchId, b.game ?? (b.inTurn === undefined ? undefined : m.nextGameType), b.inTurn);
           return false;
+        }
         case "finish":
           return opFinishMatch(tx, actor!, matchId, now);
         case "undo": {

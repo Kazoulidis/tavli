@@ -6,6 +6,7 @@ import { getDb, schema } from "@/db";
 import { getLang, getT, getTheme, requirePage } from "@/lib/auth";
 import { isPlayerRole, ROLE_NAME } from "@/lib/constants";
 import { LanguageSwitch } from "@/components/language-switch";
+import { AddToHome } from "./add-to-home";
 import { ConnectApp } from "./connect-app";
 import { ApiKeys } from "./api-keys";
 import { listApiKeys } from "@/lib/api-keys";
@@ -73,6 +74,7 @@ export default async function AccountPage() {
         <div className="label mt-4">{t("Table sounds on this device")}</div>
         <SoundPicker />
       </div>
+      <AddToHome />
       <div className="card p-5">
         <h2 className="mb-3 font-bold">{t("Connect the Android app")}</h2>
         <ConnectApp username={tag} />

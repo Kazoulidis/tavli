@@ -1,0 +1,9 @@
+<resources>
+    <color name="widget_surface">#FFFDF8</color>
+    <color name="widget_ink">#2A2118</color>
+    <color name="widget_muted">#74685A</color>
+    <color name="widget_felt">#1F6B4F</color>
+    <color name="widget_on_felt">#FFFFFF</color>
+    <!-- The same in the dark, as the launcher icon is. -->
+    <color name="shortcut_felt">#1F6B4F</color>
+</resources>

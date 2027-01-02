@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { schema, type DB } from "@/db";
 import { GAME_TYPES, type GameType, type Match, type Round } from "@/db/schema";
-import { EXTEND_WINDOW_MS, UNDO_WINDOW_MS, PLAYER_ROLES, isPlayerRole, type Role } from "@/lib/constants";
+import { EXTEND_WINDOW_MS, UNDO_WINDOW_MS, PLAYER_ROLES, gameAfter, isPlayerRole, type Role } from "@/lib/constants";
 import { UserError } from "@/lib/action-result";
 import { recomputeMatch, recomputePair } from "@/lib/match-service";
 import { cleanNames } from "@/lib/clean-names";
@@ -342,7 +342,7 @@ export function assertPlayer(tx: Tx, id: number) {
 export function opCreateMatch(
   tx: Tx,
   actor: Actor,
-  input: { uid?: string; player1Id: number; player2Id: number; targetScore: number | null; gameType: unknown; waitingId?: string },
+  input: { uid?: string; player1Id: number; player2Id: number; targetScore: number | null; gameType: unknown; inTurn?: boolean; waitingId?: string },
   now: number,
 ) {
   const target = input.targetScore;
@@ -364,6 +364,7 @@ export function opCreateMatch(
       startedAt: new Date(now),
       roundStartedAt: new Date(now),
       nextGameType: first,
+      inTurn: input.inTurn === true,
       createdById: actor.id,
       ...ruleColumns(one, two),
     })
@@ -458,7 +459,7 @@ export function opRematch(tx: Tx, actor: Actor, matchId: number, now: number) {
   return opCreateMatch(
     tx,
     actor,
-    { player1Id: m.player1Id, player2Id: m.player2Id, targetScore: m.targetScore, gameType: first?.gameType ?? "portes" },
+    { player1Id: m.player1Id, player2Id: m.player2Id, targetScore: m.targetScore, gameType: first?.gameType ?? "portes", inTurn: m.inTurn },
     now,
   );
 }
@@ -517,8 +518,8 @@ function enterRound(
       roundStartedAt: new Date(r.at),
       // Pauses since then, while the round waited to be approved, belong to the next one.
       roundPausedMs: Math.max(0, m.roundPausedMs - r.roundPausedMs),
-      // Every round starts as Portes; the players switch it when they play something else.
-      nextGameType: "portes",
+      // The next in turn after what was played, or else Portes; the players switch it when they play something else.
+      nextGameType: m.inTurn ? gameAfter(r.gameType) : "portes",
       waiting: null,
     })
     .where(eq(matches.id, m.id))
@@ -548,11 +549,12 @@ export function opSetPaused(tx: Tx, matchId: number, paused: boolean, now: numbe
   }
 }
 
-export function opSetNextGame(tx: Tx, matchId: number, game: unknown) {
+/** What the next round is played as, and (when given) whether the games take turns from there. */
+export function opSetNextGame(tx: Tx, matchId: number, game: unknown, inTurn?: unknown) {
   const g = gameType(game);
   assertNothingWaiting(loadMatch(tx, matchId));
   tx.update(matches)
-    .set({ nextGameType: g })
+    .set({ nextGameType: g, ...(typeof inTurn === "boolean" ? { inTurn } : {}) })
     .where(and(eq(matches.id, matchId), eq(matches.status, "active")))
     .run();
 }

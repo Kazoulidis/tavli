@@ -139,6 +139,7 @@ function matchRows(where?: ReturnType<typeof inArray>) {
       roundStartedAt: m.roundStartedAt.getTime(),
       roundPausedMs: m.roundPausedMs,
       nextGameType: m.nextGameType,
+      inTurn: m.inTurn,
       player1AskPoints: m.player1AskPoints,
       player2AskPoints: m.player2AskPoints,
       player1AskFinal: m.player1AskFinal,
@@ -257,6 +258,7 @@ function apply(tx: Tx, actor: ApiActor, c: Command, now: number) {
           player2Id: userId(tx, c.player2Uid),
           targetScore: numOrNull(c.targetScore),
           gameType: c.gameType,
+          inTurn: c.inTurn === true,
           waitingId: c.id,
         },
         now,
@@ -285,7 +287,7 @@ function apply(tx: Tx, actor: ApiActor, c: Command, now: number) {
       return;
     case "setNextGame":
       need(actor, "player");
-      opSetNextGame(tx, matchId(tx, c.matchUid), c.gameType);
+      opSetNextGame(tx, matchId(tx, c.matchUid), c.gameType, c.inTurn);
       return;
     case "finishMatch":
       need(actor, "player");

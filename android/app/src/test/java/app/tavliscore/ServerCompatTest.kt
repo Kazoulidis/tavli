@@ -125,7 +125,7 @@ class ServerCompatTest {
         val m = id()
         fun now() = System.currentTimeMillis()
         fun seen(x: Match) = listOf(
-            x.status, x.player1Score, x.player2Score, x.roundsPlayed, x.winnerUid, x.pausedAt != null, x.nextGameType,
+            x.status, x.player1Score, x.player2Score, x.roundsPlayed, x.winnerUid, x.pausedAt != null, x.nextGameType, x.inTurn,
             x.player1AskPoints, x.player2AskPoints, x.player1AskFinal, x.player2AskFinal,
             x.waiting?.run { listOf(id, kind, byUid, askUids.sorted(), winnerUid, points, gameType, roundUid, ends, closedAt != null, refusedByUid) },
         )
@@ -139,11 +139,13 @@ class ServerCompatTest {
         fun answer(yes: Boolean) = AnswerWaiting(id(), m, local.matches.getValue(m).waiting!!.id, yes, now())
         fun point(winner: Phone, n: Int) = LogRound(id(), m, id(), winner.me.uid, n, GameType.plakoto, local.matches.getValue(m).roundsPlayed, now())
 
-        step(ann, CreateMatch(id(), m, ann.me.uid, ben.me.uid, 4, GameType.portes, now()))
+        step(ann, CreateMatch(id(), m, ann.me.uid, ben.me.uid, 4, GameType.portes, now(), inTurn = true))
         assertTrue(local.matches.getValue(m).notStarted)
         step(ben, answer(true))
         step(ann, point(ann, 2)); step(ben, answer(false))
         step(ann, point(ann, 2)); step(ben, answer(true))
+        assertEquals("the next game in turn", GameType.fevga, local.matches.getValue(m).nextGameType)
+        step(ann, SetNextGame(id(), m, GameType.portes)); step(ben, SetNextGame(id(), m, GameType.fevga, inTurn = false)); step(ben, SetNextGame(id(), m, GameType.fevga, inTurn = true))
         step(ann, point(ben, 1)) // against Ann herself, who enters it
         step(ben, point(ben, 1)); step(ben, CancelWaiting(id(), m, local.matches.getValue(m).waiting!!.id, now()))
         step(ben, point(ben, 1)); step(ann, answer(true))

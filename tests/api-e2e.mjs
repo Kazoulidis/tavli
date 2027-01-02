@@ -106,6 +106,26 @@ check((await get("/api/v1/matches/nope")).status === 404, "unknown match: 404");
 const finished = (await get(`/api/v1/matches?status=finished&player=${a.id}&limit=1`)).json?.matches ?? [];
 check(finished.length === 1 && finished[0].id === m.id, "newest finished match of a player", JSON.stringify(finished[0]?.id));
 
+// ---- games in turn
+let t = (await post("/api/v1/matches", { player1: a.id, player2: b.id, inTurn: true })).json?.match;
+check(t?.inTurn === true && t.game === "portes" && one.inTurn === undefined, "a match with the games in turn", JSON.stringify(t));
+const played = [];
+for (let i = 0; i < 4; i++) {
+  played.push(t.game);
+  t = (await post(`/api/v1/matches/${t.id}/rounds`, { winner: 1, expect: i })).json?.match;
+}
+check(played.join() === "portes,plakoto,fevga,portes" && t.game === "plakoto", "they take turns", `${played.join()}, then ${t?.game}`);
+check((await post(`/api/v1/matches/${t.id}/game`, { inTurn: "yes" })).status === 400, "inTurn that is not true or false: 400");
+check((await post(`/api/v1/matches/${t.id}/game`, {})).status === 400, "neither a game nor inTurn: 400");
+t = (await post(`/api/v1/matches/${t.id}/game`, { inTurn: false })).json?.match;
+check(t?.inTurn === false && t.game === "plakoto", "turns off, the game stays", JSON.stringify(t));
+t = (await post(`/api/v1/matches/${t.id}/rounds`, { winner: 2 })).json?.match;
+check(t?.game === "portes", "off: the next round starts as Portes", t?.game);
+t = (await post(`/api/v1/matches/${t.id}/game`, { game: "fevga", inTurn: true })).json?.match;
+t = (await post(`/api/v1/matches/${t.id}/undo`, { expect: 5 })).json?.match;
+check(t?.inTurn === true && t.game === "plakoto", "undo keeps the turns", JSON.stringify(t));
+check((await post(`/api/v1/matches/${t.id}/finish`)).json?.match?.status === "finished", "finished");
+
 // ---- an empty match is removed when finished
 const empty = (await post("/api/v1/matches", { player1: a.id, player2: b.id })).json?.match;
 check((await get("/api/v1/matches?status=live")).json?.matches?.some((x) => x.id === empty.id), "live list has the new match");

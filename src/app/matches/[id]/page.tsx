@@ -8,14 +8,16 @@ import { serverNow } from "@/lib/timer";
 import { formatDuration, GAME_GREEK, GAME_LABELS, toLocalInput } from "@/lib/format";
 import { Avatar, GameBadge, PointsBadge, StatusBadge } from "@/components/ui";
 import { LiveTracker } from "./live-tracker";
+import { liveMatchOf } from "./live-match";
+import { ShareResult } from "./share-result";
 import { AdminMatchPanel, RoundControls } from "./admin-controls";
 import { UndoFinish } from "./undo-finish";
 import { ExtendMatch } from "./extend-match";
 import { Rematch } from "./rematch";
 import { WaitingCard } from "@/components/approvals";
-import { openWaiting, stopsClock } from "@/lib/approvals";
+import { openWaiting } from "@/lib/approvals";
 import { questionOf } from "@/lib/questions";
-import { EXTEND_WINDOW_MS, REMATCH_WINDOW_MS, UNDO_WINDOW_MS } from "@/lib/constants";
+import { EXTEND_WINDOW_MS, GAME_TYPES, REMATCH_WINDOW_MS, UNDO_WINDOW_MS } from "@/lib/constants";
 
 
 export async function generateMetadata({ params }: PageProps<"/matches/[id]">): Promise<Metadata> {
@@ -46,7 +48,6 @@ export default async function MatchPage({ params }: PageProps<"/matches/[id]">) 
   ];
   // Players fix rounds while the match is live; afterwards only admins, with their tools on.
   const editable = ((active && player) || tools) && !waiting && !joining;
-  const last = rounds[rounds.length - 1];
   const justFinished =
     !active && !waiting && player && rounds.length > 0 && m.endedAt && now - m.endedAt.getTime() < UNDO_WINDOW_MS;
   const elo = active ? null : eloChangesFor(m.uid);
@@ -81,30 +82,7 @@ export default async function MatchPage({ params }: PageProps<"/matches/[id]">) 
         <LiveTracker
           canPlay={player}
           serverNow={now}
-          match={{
-            id: m.id,
-            player1: { id: m.player1Id, name: m.player1Name, avatar: m.player1Avatar, score: m.player1Score, rounds: m.player1Rounds },
-            player2: { id: m.player2Id, name: m.player2Name, avatar: m.player2Avatar, score: m.player2Score, rounds: m.player2Rounds },
-            roundsPlayed: m.roundsPlayed,
-            targetScore: m.targetScore,
-            nextGameType: m.nextGameType,
-            waiting: waiting && {
-              stopped: stopsClock(waiting),
-              // While a round waits to be approved, the next one is being played already.
-              roundMs: waiting.kind === "round" && !waiting.ends ? waiting.at - m.roundStartedAt.getTime() - (waiting.roundPausedMs ?? 0) : null,
-            },
-            timer: {
-              startedAt: m.startedAt.getTime(),
-              endedAt: null,
-              pausedAt: m.pausedAt?.getTime() ?? null,
-              pausedMs: m.pausedMs,
-              roundStartedAt: m.roundStartedAt.getTime(),
-              roundPausedMs: m.roundPausedMs,
-            },
-            lastRound: last
-              ? { number: last.roundNumber, winnerName: names[last.winnerId], points: last.points, gameType: last.gameType }
-              : null,
-          }}
+          match={liveMatchOf(m, rounds)}
         />
       ) : (
         <>
@@ -141,11 +119,38 @@ export default async function MatchPage({ params }: PageProps<"/matches/[id]">) 
               {formatDuration(m.durationSeconds)} · {t("finished {0}", t.date(m.endedAt))}
             </p>
           </div>
-          {canRematch && <Rematch matchId={m.id} target={m.targetScore} firstGame={rounds[0]?.gameType ?? "portes"} />}
+          {canRematch && <Rematch matchId={m.id} target={m.targetScore} firstGame={rounds[0]?.gameType ?? "portes"} inTurn={m.inTurn} />}
           {canExtend && (
             <ExtendMatch matchId={m.id} target={m.targetScore!} leading={Math.max(m.player1Score, m.player2Score)} />
           )}
           {justFinished && <UndoFinish matchId={m.id} rounds={m.roundsPlayed} />}
+          {rounds.length > 0 && !waiting && (
+            <ShareResult
+              fileName={`tavli-${toLocalInput(m.endedAt).slice(0, 10)}.png`}
+              card={{
+                players: [
+                  { id: m.player1Id, name: m.player1Name, avatar: m.player1Avatar, score: m.player1Score },
+                  { id: m.player2Id, name: m.player2Name, avatar: m.player2Avatar, score: m.player2Score },
+                ].map((p) => ({
+                  name: p.name,
+                  score: p.score,
+                  won: m.winnerId === p.id,
+                  photo: p.avatar ? `/avatars/${p.id}?v=${p.avatar}` : null,
+                  rating: elo?.get(p.id) ? `Elo ${eloText(elo.get(p.id)!.after)} (${eloDelta(elo.get(p.id)!)})` : null,
+                })),
+                rounds: rounds.map((r) => ({ side: r.winnerId === m.player1Id ? 0 : 1, points: r.points })),
+                lines: [
+                  [t.plural(m.roundsPlayed, "round"), formatDuration(m.durationSeconds), m.targetScore ? t("to {0}", m.targetScore) : null].filter(Boolean).join(" · "),
+                  GAME_TYPES.map((g) => [g, rounds.filter((r) => r.gameType === g).length] as const)
+                    .filter(([, n]) => n > 0)
+                    .map(([g, n]) => `${(t.lang === "el" ? GAME_GREEK : GAME_LABELS)[g]} ${n}`)
+                    .join(" · "),
+                ],
+                date: t.dateWith(m.endedAt ?? m.startedAt, { day: "numeric", month: "long", year: "numeric" }),
+                winner: t("Winner"),
+              }}
+            />
+          )}
         </>
       )}
 

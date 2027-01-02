@@ -18,7 +18,7 @@ class BackupTest {
         val me = Actor.OFFLINE
         d = Ops.apply(d, me, CreatePlayer(id(), a, "Antonis"))
         d = Ops.apply(d, me, CreatePlayer(id(), b, "Vasilis Rossi", "Vasilis", "Rossi"))
-        d = Ops.apply(d, me, CreateMatch(id(), m, a, b, 3, GameType.plakoto, 1_000))
+        d = Ops.apply(d, me, CreateMatch(id(), m, a, b, 3, GameType.plakoto, 1_000, inTurn = true))
         d = Ops.apply(d, me, LogRound(id(), m, id(), a, 3, GameType.plakoto, 0, 61_000))
         val photo = byteArrayOf(1, 2, 3, 4)
         val (back, photos) = Backup.import(Backup.export(d, mapOf(a to photo), "test"))

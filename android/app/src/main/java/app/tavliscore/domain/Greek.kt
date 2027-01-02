@@ -34,6 +34,26 @@ val GREEK: Map<String, String> = mapOf(
     "change" to "αλλαγή", "changes" to "αλλαγές",
     "change has" to "αλλαγή δεν έχει", "changes have" to "αλλαγές δεν έχουν",
 
+    // Table mode, games in turn, sharing a result and the Home Screen.
+    "Table mode" to "Λειτουργία τραπεζιού",
+    "Leave table mode" to "Έξοδος από τη λειτουργία τραπεζιού",
+    "Tap here for +1" to "Άγγιξε εδώ για +1",
+    "Winner" to "Νικητής",
+    "Swap sides" to "Αλλαγή πλευράς",
+    "Turn the far half around" to "Γύρισμα της απέναντι πλευράς",
+    "Change the game" to "Αλλαγή παιχνιδιού",
+    "Finish this match at {0}–{1}?" to "Να τελειώσει ο αγώνας στο {0}–{1};",
+    "Games in turn" to "Παιχνίδια εναλλάξ",
+    "Play the games in turn" to "Τα παιχνίδια εναλλάξ",
+    "{0}, then {1}, then {2}, and again. You can still change a round on the board." to "{0}, μετά {1}, μετά {2}, και πάλι από την αρχή. Μπορείς πάντα να αλλάξεις μια παρτίδα στο ταμπλό.",
+    "Share result" to "Κοινοποίηση αποτελέσματος",
+    "The picture could not be made." to "Η εικόνα δεν μπόρεσε να δημιουργηθεί.",
+    "No live match" to "Κανένας ζωντανός αγώνας",
+    "{0} more live" to "+{0} ακόμα",
+    "{0} wins, 1 point" to "Νίκη {0}, 1 πόντος",
+    "{0} wins with a gammon, 2 points" to "Νίκη {0} με διπλό, 2 πόντοι",
+    "{0} wins with a backgammon, 3 points" to "Νίκη {0} με τριπλό, 3 πόντοι",
+
     // Rules (Ops), backups and the server connection.
     "That file is not valid JSON." to "Το αρχείο δεν είναι έγκυρο JSON.",
     "That is not a Tavli backup file." to "Αυτό δεν είναι αντίγραφο ασφαλείας του Tavli.",

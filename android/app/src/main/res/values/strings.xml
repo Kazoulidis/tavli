@@ -1,3 +1,10 @@
 <resources>
-    <string name="app_name">Tavli Score</string>
+    <string name="app_name" translatable="false">Tavli Score</string>
+    <!-- Only what Android itself shows, in the phone's language; the app's own texts are in domain/Greek.kt. -->
+    <string name="widget_name">Live match</string>
+    <string name="widget_description">The score of the match being played, or a button that starts one.</string>
+    <string name="widget_example_left">Eleni D.</string>
+    <string name="widget_example_right">Maria K.</string>
+    <string name="widget_example_score" translatable="false">3–2</string>
+    <string name="widget_example_line">Round 4 · Plakoto · First to 7</string>
 </resources>

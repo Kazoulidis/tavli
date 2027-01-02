@@ -32,6 +32,15 @@ object TavliIcons {
     val Pause = outline("pause", "M8 5v14M16 5v14")
     val Play = outline("play", "M7 4.5v15l12-7.5z")
 
+    /** Table mode, and sharing a result. */
+    val Table = outline("table", "M3 4h18v16H3zM3 12h18M12 7.5v1M12 15.5v1")
+    val Close = outline("close", "M6 6l12 12M18 6 6 18")
+    val Check = outline("check", "M4 12.5l5 5L20 6.5")
+    val Undo = outline("undo", "M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3")
+    val Swap = outline("swap", "M8 3v18M8 3 4 7M8 3l4 4M16 21V3M16 21l-4-4M16 21l4-4")
+    val Turn = outline("turn", "M20 11a8 8 0 1 0-2.3 6.3M20 4v7h-7")
+    val Share = outline("share", "M12 15V3M12 3 8 7M12 3l4 4M5 12v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8")
+
     /** For the Admin Panel. */
     val Shield = outline("shield", "M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10")
 }

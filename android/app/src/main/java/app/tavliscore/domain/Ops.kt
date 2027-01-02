@@ -280,6 +280,7 @@ object Ops {
             startedAt = c.at,
             roundStartedAt = c.at,
             nextGameType = gameOrFail(c.gameType),
+            inTurn = c.inTurn,
             createdByUid = actor.uid,
             createdAt = c.at,
             player1AskPoints = rules1.points,
@@ -327,9 +328,9 @@ object Ops {
                 durationSeconds = (max(0, at - m.roundStartedAt - roundPausedMs) / 1000.0).roundToInt(),
             ),
         )
-        // The end of this round is the start of the next; every round starts as Portes. Pauses since then, while
+        // The end of this round is the start of the next, which is the next game in turn or else Portes. Pauses since then, while
         // the round waited to be approved, belong to the next one.
-        out = out.put(m.copy(roundStartedAt = at, roundPausedMs = max(0, m.roundPausedMs - roundPausedMs), nextGameType = GameType.portes, waiting = null))
+        out = out.put(m.copy(roundStartedAt = at, roundPausedMs = max(0, m.roundPausedMs - roundPausedMs), nextGameType = if (m.inTurn) game.next else GameType.portes, waiting = null))
         out = recompute(out, m.uid)
         val updated = out.matches.getValue(m.uid)
         val goal = updated.targetScore
@@ -358,7 +359,7 @@ object Ops {
         val m = d.matches[c.matchUid] ?: return d
         assertNothingWaiting(m)
         if (m.status != MatchStatus.active) return d
-        return d.put(m.copy(nextGameType = gameOrFail(c.gameType)))
+        return d.put(m.copy(nextGameType = gameOrFail(c.gameType), inTurn = c.inTurn ?: m.inTurn))
     }
 
     /** Ends the match; a level score is a draw; a match without rounds is discarded. */

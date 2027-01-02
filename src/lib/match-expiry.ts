@@ -163,6 +163,7 @@ export function reviveExpiredMatch(tx: Tx, uid: string, at: number) {
         targetScore: before.targetScore === null ? null : Number(before.targetScore),
         startedAt: new Date(timer.startedAt),
         nextGameType: before.nextGameType as Match["nextGameType"],
+        inTurn: before.inTurn === true,
         createdById: here(before.createdById) ? Number(before.createdById) : null,
         createdAt: new Date(ms(before.createdAt) ?? timer.startedAt),
       })

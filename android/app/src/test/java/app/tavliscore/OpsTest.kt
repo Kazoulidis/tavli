@@ -67,6 +67,27 @@ class OpsTest {
     }
 
     @Test
+    fun `games take turns after the game that was played`() {
+        var (d, a, b) = twoPlayers()
+        val m = id()
+        var at = 0L
+        fun next() = d.matches.getValue(m).nextGameType
+        fun play(g: GameType = next()) { at += min; d = Ops.apply(d, me, LogRound(id(), m, id(), a, 1, g, d.matches.getValue(m).roundsPlayed, at)) }
+        d = Ops.apply(d, me, CreateMatch(id(), m, a, b, null, GameType.portes, 0, inTurn = true))
+        val seen = List(4) { next().also { play() } }
+        assertEquals(listOf(GameType.portes, GameType.plakoto, GameType.fevga, GameType.portes), seen)
+        play(GameType.fevga) // played instead of Plakoto
+        assertEquals("on from what was played", GameType.portes, next())
+        d = Ops.apply(d, me, UndoLastRound(id(), m, 5, at))
+        assertEquals("undo brings back that round's game", GameType.fevga, next())
+        d = Ops.apply(d, me, SetNextGame(id(), m, GameType.plakoto))
+        assertTrue("choosing a game leaves the turns on", d.matches.getValue(m).inTurn)
+        d = Ops.apply(d, me, SetNextGame(id(), m, GameType.plakoto, inTurn = false))
+        play()
+        assertEquals("off: every round starts as Portes", GameType.portes, next())
+    }
+
+    @Test
     fun `players may edit rounds only while the match is live`() {
         var (d, a, b) = twoPlayers()
         val m = id(); val r = id()

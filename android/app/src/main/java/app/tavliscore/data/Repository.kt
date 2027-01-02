@@ -41,6 +41,7 @@ sealed interface SyncStatus {
 
 /** Links to a match, used by notifications. */
 const val MATCH_LINK = "tavliscore://match/"
+const val NEW_MATCH_LINK = "tavliscore://new"
 
 private const val POLL_MS = 30_000L
 private const val RETRY_MS = 20_000L
@@ -296,6 +297,18 @@ class Repository(private val context: Context) {
     }
 
     fun clearMatchLink() { _matchLink.value = null }
+
+    /** New Match was asked for from the Home Screen: the widget, or a long press on the app's icon. */
+    private val _newMatchAsked = MutableStateFlow(false)
+    val newMatchAsked: StateFlow<Boolean> = _newMatchAsked.asStateFlow()
+
+    fun offerNewMatchLink(link: String?): Boolean {
+        if (link != NEW_MATCH_LINK) return false
+        _newMatchAsked.value = true
+        return true
+    }
+
+    fun clearNewMatchAsked() { _newMatchAsked.value = false }
 
     fun signOutAndForget() {
         flush() // so no queued write recreates the file deleted next

@@ -105,6 +105,7 @@ export async function createMatch(_prev: ActionResult | null, formData: FormData
           ...resolvePlayers(tx, pickedPlayer(formData, 1), pickedPlayer(formData, 2), viewer.id),
           targetScore,
           gameType: formData.get("gameType"),
+          inTurn: formData.get("inTurn") === "on",
         },
         Date.now(),
       ),
@@ -116,7 +117,8 @@ export async function createMatch(_prev: ActionResult | null, formData: FormData
 }
 
 /** Starts the same match again and opens it. */
-export async function rematch(matchId: number): Promise<ActionResult> {
+/** [table] carries on in table mode. */
+export async function rematch(matchId: number, table = false): Promise<ActionResult> {
   let next = 0;
   const result = await attempt(async () => {
     const viewer = await requireAction("player");
@@ -124,7 +126,7 @@ export async function rematch(matchId: number): Promise<ActionResult> {
   });
   if (result.error) return result;
   refresh();
-  redirect(`/matches/${next}`);
+  redirect(`/matches/${next}${table ? "/table" : ""}`);
 }
 
 export async function logRound(input: {
@@ -152,10 +154,10 @@ export async function setPaused(matchId: number, paused: boolean): Promise<Actio
   return result;
 }
 
-export async function setNextGame(matchId: number, game: string): Promise<ActionResult> {
+export async function setNextGame(matchId: number, game: string, inTurn?: boolean): Promise<ActionResult> {
   const result = await attempt(async () => {
     await requireAction("player");
-    opSetNextGame(getDb(), matchId, game);
+    opSetNextGame(getDb(), matchId, game, inTurn);
   });
   refresh(matchId);
   return result;

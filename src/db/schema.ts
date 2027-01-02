@@ -111,6 +111,8 @@ export const matches = sqliteTable(
     nextGameType: text("next_game_type", { enum: GAME_TYPES })
       .notNull()
       .default("portes"),
+    /** The games take turns (Portes, Plakoto, Fevga); otherwise every new round starts as Portes. */
+    inTurn: integer("in_turn", { mode: "boolean" }).notNull().default(false),
 
     // What each player has to agree to, fixed when the match starts (src/lib/approvals.ts).
     player1AskPoints: integer("player1_ask_points", { mode: "boolean" }).notNull().default(false),

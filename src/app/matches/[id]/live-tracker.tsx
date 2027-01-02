@@ -11,6 +11,7 @@ import { Avatar } from "@/components/ui";
 import { Icon } from "@/components/nav-links";
 import { useT } from "@/components/i18n";
 import { useKeepAwake } from "@/components/keep-awake";
+import { TableLink } from "./table-link";
 
 type Side = { id: number; name: string; avatar: number | null; score: number; rounds: number };
 
@@ -21,6 +22,8 @@ export type LiveMatch = {
   roundsPlayed: number;
   targetScore: number | null;
   nextGameType: GameType;
+  /** The games take turns; otherwise each round starts as Portes. */
+  inTurn: boolean;
   timer: TimerState;
   /** Something here waits for an answer (see WaitingCard), so the score cannot change meanwhile. */
   waiting: { stopped: boolean; roundMs: number | null } | null;
@@ -28,7 +31,7 @@ export type LiveMatch = {
 };
 
 /** Server time, extrapolated with the local clock. */
-function useServerNow(serverNow: number) {
+export function useServerNow(serverNow: number) {
   const [now, setNow] = useState(serverNow);
   useEffect(() => {
     const offset = serverNow - Date.now();
@@ -36,6 +39,15 @@ function useServerNow(serverNow: number) {
     return () => clearInterval(t);
   }, [serverNow]);
   return now;
+}
+
+/** The winner bears off (more checkers for a gammon), then the box shuts on the winning point or the dice roll for the next round. */
+export function scoreSound(match: LiveMatch, winner: Side, points: 1 | 2 | 3) {
+  const clacks = points * 2;
+  playCheckers(clacks);
+  if (match.targetScore && winner.score + points >= match.targetScore) playBoxClose(checkersLength(clacks) + 0.15);
+  else playDice(points === 1 ? 2 : 3, checkersLength(clacks) + 0.12);
+  navigator.vibrate?.(points === 1 ? 30 : points === 2 ? [30, 40, 30] : [30, 40, 30, 40, 30]);
 }
 
 function useSound() {
@@ -50,6 +62,7 @@ export function LiveTracker({ match, serverNow, canPlay }: { match: LiveMatch; s
   const [isPending, startTransition] = useTransition();
   // The server owns the next game; a tap shows the new choice until the server confirms it.
   const [game, setGame] = useOptimistic(match.nextGameType);
+  const [inTurn, setInTurn] = useOptimistic(match.inTurn);
   const [error, setError] = useState<string | null>(null);
   const over = !!match.waiting?.stopped;
   const paused = match.timer.pausedAt !== null && !over;
@@ -76,14 +89,7 @@ export function LiveTracker({ match, serverNow, canPlay }: { match: LiveMatch; s
     });
 
   const score = (winnerId: number, points: 1 | 2 | 3) => {
-    // The winner bears off (more checkers for a gammon), then either the box shuts on the
-    // winning point or the dice roll for the next round.
-    const winner = winnerId === match.player1.id ? match.player1 : match.player2;
-    const clacks = points * 2;
-    playCheckers(clacks);
-    if (match.targetScore && winner.score + points >= match.targetScore) playBoxClose(checkersLength(clacks) + 0.15);
-    else playDice(points === 1 ? 2 : 3, checkersLength(clacks) + 0.12);
-    navigator.vibrate?.(points === 1 ? 30 : points === 2 ? [30, 40, 30] : [30, 40, 30, 40, 30]);
+    scoreSound(match, winnerId === match.player1.id ? match.player1 : match.player2, points);
     run(() =>
       logRound({ matchId: match.id, winnerId, points, gameType: game, expectedRounds: match.roundsPlayed }),
     );
@@ -153,6 +159,7 @@ export function LiveTracker({ match, serverNow, canPlay }: { match: LiveMatch; s
             {!over && <Clock label={t("Round {0}", round)} ms={roundMs} warn={roundRunningLong} />}
           </div>
           <div className="flex items-center gap-1.5">
+            <TableLink matchId={match.id} small />
             <button
               className={`btn-secondary w-11 px-0 ${sound ? "" : "text-muted"}`}
               onClick={() => setSoundEnabled(!sound)}
@@ -189,8 +196,24 @@ export function LiveTracker({ match, serverNow, canPlay }: { match: LiveMatch; s
         )}
 
         <div className="card p-3 short:p-2.5">
-          <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">
-            {t("Round {0} game", round)}
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold uppercase tracking-wide text-muted">{t("Round {0} game", round)}</span>
+            <label className={`flex items-center gap-1.5 text-xs font-semibold ${inTurn ? "text-felt" : "text-muted"}`}>
+              <input
+                type="checkbox"
+                className="h-4 w-4 accent-felt"
+                checked={inTurn}
+                disabled={!canPlay || locked}
+                onChange={(e) => {
+                  const on = e.target.checked;
+                  run(() => {
+                    setInTurn(on);
+                    return setNextGame(match.id, game, on);
+                  });
+                }}
+              />
+              {t("In turn")}
+            </label>
           </div>
           <div className="grid grid-cols-3 gap-1.5">
             {GAME_TYPES.map((g) => (
@@ -242,6 +265,8 @@ export function LiveTracker({ match, serverNow, canPlay }: { match: LiveMatch; s
         )}
 
         {error && <p className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">{t(error)}</p>}
+
+        <TableLink matchId={match.id} />
 
         {canPlay && (
           <div className={`flex items-center justify-between gap-3 landscape:min-[600px]:mt-auto`}>

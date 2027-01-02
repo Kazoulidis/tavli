@@ -81,6 +81,28 @@ assert.ok(!alpha.lastName, "and the last name is not sent to phones");
 cursor = after.body.cursor;
 step("server replayed it at the phone's times: 3-1 win, 12 min playing time, pause excluded");
 
+// --- games in turn: played offline by a new app; an older app's commands leave the turns alone
+{
+  const g = randomUUID(), at = Date.now() - 5 * 60_000;
+  const send = async (...commands) => {
+    const r = await call("/api/sync", { token, method: "POST", body: { version: 1, clientNow: Date.now(), commands } });
+    assert.ok(r.body.results.every((x) => x.ok), JSON.stringify(r.body.results));
+    const pulled = await call(`/api/sync?since=${cursor}`, { token });
+    cursor = pulled.body.cursor;
+    return pulled.body.matches.find((x) => x.uid === g);
+  };
+  assert.equal(match.inTurn, false, "off unless asked for");
+  const round = (i, gameType) => cmd("logRound", { matchUid: g, roundUid: randomUUID(), winnerUid: p1, points: 1, gameType, expectedRounds: i, at: at + (i + 1) * 60_000 });
+  let x = await send(cmd("createMatch", { matchUid: g, player1Uid: p1, player2Uid: p2, targetScore: null, gameType: "portes", at, inTurn: true }), round(0, "portes"), round(1, "plakoto"));
+  assert.deepEqual([x.inTurn, x.nextGameType], [true, "fevga"]);
+  x = await send(cmd("setNextGame", { matchUid: g, gameType: "portes" }));
+  assert.deepEqual([x.inTurn, x.nextGameType], [true, "portes"]);
+  x = await send(cmd("setNextGame", { matchUid: g, gameType: "portes", inTurn: false }));
+  assert.equal(x.inTurn, false, "the change alone reaches the other phones");
+  await send(cmd("deleteMatch", { matchUid: g }));
+  step("games in turn, chosen and changed from a phone");
+}
+
 // --- retrying the same upload is harmless
 const again = await call("/api/sync", { token, method: "POST", body: { version: 1, clientNow: Date.now(), commands: batch } });
 assert.ok(again.body.results.every((r) => r.ok));

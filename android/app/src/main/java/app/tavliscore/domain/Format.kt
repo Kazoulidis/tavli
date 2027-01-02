@@ -39,6 +39,9 @@ private val dateFmtGreek = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", Loca
 fun formatDate(ms: Long?): String =
     ms?.let { (if (I18n.greek) dateFmtGreek else dateFmt).format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())) } ?: "—"
 
+/** "18 October 2026", "18 Οκτωβρίου 2026" */
+fun formatDay(day: LocalDate): String = DateTimeFormatter.ofPattern("d MMMM yyyy", if (I18n.greek) Locale.forLanguageTag("el-GR") else Locale.UK).format(day)
+
 /** "18:05" */
 fun formatTime(ms: Long): String = DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()))
 

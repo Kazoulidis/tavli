@@ -155,6 +155,12 @@ private fun MainShell(repo: Repository) {
     LaunchedEffect(matchLink) {
         matchLink?.let { nav.navigate("match/$it") { popUpTo("home"); launchSingleTop = true }; repo.clearMatchLink() }
     }
+    val newMatchAsked by repo.newMatchAsked.collectAsStateWithLifecycle()
+    LaunchedEffect(newMatchAsked) {
+        if (!newMatchAsked) return@LaunchedEffect
+        if (repo.actor.canPlay) nav.navigate("new") { popUpTo("home"); launchSingleTop = true }
+        repo.clearNewMatchAsked()
+    }
     // What the server has to tell this person about their own account, once.
     val newAccount by repo.newAccount.collectAsStateWithLifecycle()
     val me = settings.server?.me?.takeIf { settings.mode == Mode.server }
@@ -177,7 +183,8 @@ private fun MainShell(repo: Repository) {
         containerColor = T.bg,
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
-            BottomTabs(TABS, TAB_OF[route] ?: route, showNew = repo.actor.canPlay) { r ->
+            // Table mode has the whole screen.
+            if (route != "table/{uid}") BottomTabs(TABS, TAB_OF[route] ?: route, showNew = repo.actor.canPlay) { r ->
                 if (r == "home") onHomeTap()
                 // A tab always opens its own page. Restoring each tab's saved back stack brought back
                 // whatever was open on top of it (a live match opened from History, say), so the tap
@@ -205,7 +212,7 @@ private fun MainShell(repo: Repository) {
                 }
             }
         }
-        Box(Modifier.padding(pad)) { Routes(nav, repo, isAdmin, titleActions) }
+        Routes(nav, repo, isAdmin, titleActions, pad)
     }
 }
 
@@ -279,12 +286,13 @@ private fun SyncBadge(status: SyncStatus, onClick: () -> Unit) {
 private const val FADE_MS = 200
 
 @Composable
-private fun Routes(nav: NavHostController, repo: Repository, isAdmin: Boolean, titleActions: @Composable () -> Unit) {
+private fun Routes(nav: NavHostController, repo: Repository, isAdmin: Boolean, titleActions: @Composable () -> Unit, pad: PaddingValues) {
     val open: (String) -> Unit = { nav.navigate(it) }
-    fun NavGraphBuilder.page(route: String, content: @Composable (NavBackStackEntry) -> Unit) = composable(route) { entry ->
+    // [whole]: behind the phone's own bars and camera too.
+    fun NavGraphBuilder.page(route: String, whole: Boolean = false, content: @Composable (NavBackStackEntry) -> Unit) = composable(route) { entry ->
         val actions = titleActions.takeIf { TABS.any { it.route == route } || route == "admin" }
         CompositionLocalProvider(LocalTitleActions provides actions) {
-            Box(Modifier.fillMaxSize().background(T.bg)) { content(entry) }
+            Box(Modifier.fillMaxSize().background(T.bg).then(if (whole) Modifier else Modifier.padding(pad))) { content(entry) }
         }
     }
     NavHost(
@@ -308,6 +316,14 @@ private fun Routes(nav: NavHostController, repo: Repository, isAdmin: Boolean, t
         page("new") { NewMatchScreen(repo) { uid -> nav.popBackStack(); open("match/$uid") } }
         page("past") { PastMatchScreen(repo) { uid -> nav.popBackStack(); open("match/$uid") } }
         page("match/{uid}") { MatchScreen(repo, it.arguments?.getString("uid") ?: "", open) { nav.popBackStack() } }
+        page("table/{uid}", whole = true) { entry ->
+            val first = entry.arguments?.getString("uid") ?: ""
+            TableScreen(repo, first) { last ->
+                nav.popBackStack()
+                // After a rematch, its page takes the place of the first match's.
+                if (last != first) { nav.popBackStack(); open("match/$last") }
+            }
+        }
         page("player/{uid}") { PlayerScreen(repo, it.arguments?.getString("uid") ?: "", open) }
         page("pair/{a}/{b}") { PairScreen(repo, it.arguments?.getString("a") ?: "", it.arguments?.getString("b") ?: "", open) }
     }

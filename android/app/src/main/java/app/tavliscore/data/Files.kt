@@ -88,8 +88,8 @@ data class LocalStore(
     val history: List<LocalChange> = emptyList(),
 )
 
-/** 1: names, usernames, numbers and marks of people (1.8). 2: approvals (1.9). */
-const val ROWS_VERSION = 2
+/** 1: names, usernames, numbers and marks of people (1.8). 2: approvals (1.9). 3: games in turn (1.10). */
+const val ROWS_VERSION = 3
 
 /** Small JSON files written atomically (temp file, then rename), so a crash never leaves half a file. */
 class JsonFile<T>(private val file: File, private val read: (String) -> T, private val write: (T) -> String) {

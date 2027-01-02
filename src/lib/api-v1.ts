@@ -141,6 +141,7 @@ export function matchJson(m: MatchRow, list: Round[] | null, now = Date.now()) {
     out.paused = !!m.pausedAt;
     out.round = m.roundsPlayed + 1;
     out.game = m.nextGameType;
+    out.inTurn = m.inTurn;
   }
   // Something a player has to approve first: until then nothing else can be scored.
   if (w && !w.closedAt) out.waiting = { for: w.ask.map((id) => uids.get(id) ?? null), ...changeJson(w, uids) };

@@ -39,6 +39,7 @@ import app.tavliscore.data.Repository
 import app.tavliscore.domain.*
 import app.tavliscore.model.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -76,19 +77,21 @@ fun MatchScreen(repo: Repository, uid: String, open: (String) -> Unit, close: ()
 
         if (m.status == MatchStatus.active) {
             KeepScreenOn(settings.screenOn && m.pausedAt == null)
-            LiveTracker(repo, m, left, right, rounds.lastOrNull(), actor.canPlay, settings.sound) { error = it }
+            LiveTracker(repo, m, left, right, rounds.lastOrNull(), actor.canPlay, settings.sound, { open("table/${m.uid}") }) { error = it }
         } else {
             FinishedSummary(repo, data, m, left, right)
             val now = repo.now()
             val ended = m.endedAt ?: 0
             val firstGame = rounds.firstOrNull()?.gameType ?: GameType.portes
             if (actor.canPlay && m.question == null && now - ended < Rules.REMATCH_WINDOW_MS) Rematch(m, firstGame) {
-                // The two may already have a match on, started from another phone: that one is the rematch.
-                val pair = setOf(m.player1Uid, m.player2Uid)
-                val live = data.matches.values.firstOrNull { it.status == MatchStatus.active && it.question?.isFinal != true && !(it.notStarted && it.question == null) && setOf(it.player1Uid, it.player2Uid) == pair }
-                val next = live?.uid ?: repo.newId()
-                error = if (live != null) null else repo.run(CreateMatch(repo.newId(), next, m.player1Uid, m.player2Uid, m.targetScore, firstGame, repo.now()))
-                if (error == null) { close(); open("match/$next") }
+                startRematch(repo, m, { error = it }) { close(); open("match/$it") }
+            }
+            if (m.question == null && rounds.isNotEmpty()) {
+                val context = LocalContext.current
+                val scope = rememberCoroutineScope()
+                SecondaryButton(t("Share result"), Modifier.fillMaxWidth().padding(top = 8.dp), icon = TavliIcons.Share) {
+                    scope.launch { error = if (ResultCard.share(context, repo, m)) null else t("The picture could not be made.") }
+                }
             }
             if (actor.canPlay && m.question == null && m.targetScore != null && (tools || now - ended < Rules.EXTEND_WINDOW_MS)) ExtendCard(repo, m) { error = it }
             if (actor.canPlay && m.question == null && rounds.isNotEmpty() && now - ended < Rules.UNDO_WINDOW_MS) {
@@ -125,7 +128,7 @@ fun MatchScreen(repo: Repository, uid: String, open: (String) -> Unit, close: ()
 
 /** A phone beside the board can be tapped without unlocking it first. */
 @Composable
-private fun KeepScreenOn(on: Boolean) {
+internal fun KeepScreenOn(on: Boolean) {
     val window = LocalActivity.current?.window ?: return
     // The window's own flag: a view's keepScreenOn sticks once the app has been in the background and back.
     DisposableEffect(window, on) {
@@ -148,6 +151,7 @@ private fun LiveTracker(
     last: Round?,
     canPlay: Boolean,
     sound: Boolean,
+    openTable: () -> Unit,
     onError: (String?) -> Unit,
 ) {
     val context = LocalContext.current
@@ -165,10 +169,7 @@ private fun LiveTracker(
         val err = repo.run(LogRound(repo.newId(), m.uid, repo.newId(), winner, points, m.nextGameType, m.roundsPlayed, repo.now()))
         onError(err)
         // Sound and buzz confirm a scored round, so not for a refused one (a double tap after the last round, say).
-        if (err == null) {
-            if (sound) DiceSound.play(points + 1)
-            vibrate(context, points)
-        }
+        if (err == null) scored(context, points, sound)
     }
 
     @Composable
@@ -222,6 +223,9 @@ private fun LiveTracker(
                         if (canPlay) onError(repo.run(SetNextGame(repo.newId(), m.uid, g)))
                     }
                 }
+                if (canPlay) InTurnSwitch(t("Play the games in turn"), m.inTurn, Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                    onError(repo.run(SetNextGame(repo.newId(), m.uid, m.nextGameType, it)))
+                } else if (m.inTurn) Muted(t("Games in turn"), Modifier.padding(top = 4.dp))
             }
             if (canPlay) TCard(Modifier.fillMaxWidth()) {
                 // Always present, so the layout does not jump when the first round is logged.
@@ -237,6 +241,7 @@ private fun LiveTracker(
                     } else Muted(if (free) t("First round in progress") else t("Waiting"), size = 14)
                 }
             }
+            SecondaryButton(t("Table mode"), Modifier.fillMaxWidth(), icon = TavliIcons.Table, onClick = openTable)
             if (canPlay) Row(verticalAlignment = Alignment.CenterVertically) {
                 Muted(m.targetScore?.let { t("First to {0} wins.", it) } ?: t("Open match."), Modifier.weight(1f))
                 if (free) SecondaryButton(if (m.roundsPlayed == 0) t("Discard match") else t("Finish match")) {
@@ -262,6 +267,12 @@ private fun LiveTracker(
         Spacer(Modifier.height(10.dp))
         Controls(Modifier.fillMaxWidth())
     }
+}
+
+/** The dice and a buzz, more of both for a gammon or backgammon. */
+internal fun scored(context: Context, points: Int, sound: Boolean) {
+    if (sound) DiceSound.play(points + 1)
+    vibrate(context, points)
 }
 
 private fun vibrate(context: Context, points: Int) {
@@ -334,12 +345,25 @@ private fun FinishedSummary(repo: Repository, data: TavliData, m: Match, left: S
     }
 }
 
+/** Starts [m] again: the same players, target, first game and turns. */
+internal fun startRematch(repo: Repository, m: Match, onError: (String?) -> Unit, started: (String) -> Unit) {
+    val data = repo.data.value
+    // The two may already have a match on, started from another phone: that one is the rematch.
+    val pair = setOf(m.player1Uid, m.player2Uid)
+    val live = data.matches.values.firstOrNull { it.status == MatchStatus.active && it.question?.isFinal != true && !(it.notStarted && it.question == null) && setOf(it.player1Uid, it.player2Uid) == pair }
+    val next = live?.uid ?: repo.newId()
+    val firstGame = data.roundsOf(m.uid).firstOrNull()?.gameType ?: GameType.portes
+    val error = if (live != null) null else repo.run(CreateMatch(repo.newId(), next, m.player1Uid, m.player2Uid, m.targetScore, firstGame, repo.now(), m.inTurn))
+    onError(error)
+    if (error == null) started(next)
+}
+
 /** Starts another match with the same players, target and first game. */
 @Composable
 private fun Rematch(m: Match, game: GameType, start: () -> Unit) {
     PrimaryButton(t("Rematch"), Modifier.fillMaxWidth().padding(top = 8.dp), onClick = start)
     Muted(
-        (m.targetScore?.let { t("to {0}", it) } ?: t("Open match")) + " · " + GAME_LABEL.getValue(game),
+        (m.targetScore?.let { t("to {0}", it) } ?: t("Open match")) + " · " + GAME_LABEL.getValue(game) + if (m.inTurn) " · " + t("Games in turn") else "",
         Modifier.fillMaxWidth().padding(top = 2.dp), align = TextAlign.Center,
     )
 }

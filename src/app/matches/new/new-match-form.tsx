@@ -4,7 +4,7 @@ import { useActionState, useState } from "react";
 import { createMatch } from "@/app/actions/matches";
 import { checkersLength, playCheckers, playDice } from "@/lib/sounds";
 import type { ActionResult } from "@/lib/action-result";
-import { GAME_TYPES, type GameType } from "@/lib/constants";
+import { GAME_TYPES, gameAfter, type GameType } from "@/lib/constants";
 import { GAME_GREEK, GAME_LABELS } from "@/lib/format";
 import { N_ } from "@/lib/n";
 import { useT } from "@/components/i18n";
@@ -12,7 +12,7 @@ import { NOBODY, PickedInputs, PlayerPicker, type PickablePlayer } from "@/compo
 
 const TARGETS = [null, 3, 5, 7] as const;
 
-export function NewMatchForm({ players, defaultPlayer1, lastRequired }: { players: PickablePlayer[]; defaultPlayer1?: number; lastRequired: boolean }) {
+export function NewMatchForm({ players, defaultPlayer1, defaultInTurn, lastRequired }: { players: PickablePlayer[]; defaultPlayer1?: number; defaultInTurn: boolean; lastRequired: boolean }) {
   const t = useT();
   const [state, action, pending] = useActionState<ActionResult | null, FormData>(createMatch, null);
   const known = players.some((p) => p.id === defaultPlayer1);
@@ -22,6 +22,8 @@ export function NewMatchForm({ players, defaultPlayer1, lastRequired }: { player
   const [target, setTarget] = useState<number | null>(null);
   const [custom, setCustom] = useState(false);
   const [game, setGame] = useState<GameType>("portes");
+  const [inTurn, setInTurn] = useState(defaultInTurn);
+  const names = t.lang === "el" ? GAME_GREEK : GAME_LABELS;
 
   return (
     <form
@@ -109,7 +111,15 @@ export function NewMatchForm({ players, defaultPlayer1, lastRequired }: { player
             </button>
           ))}
         </div>
-        <p className="mt-2 text-xs text-muted">{t("Each new round starts as Portes; change it on the board when you play something else.")}</p>
+        <label className="mt-3 flex min-h-11 items-center gap-3 text-sm font-semibold">
+          <input type="checkbox" name="inTurn" className="h-5 w-5 accent-felt" checked={inTurn} onChange={(e) => setInTurn(e.target.checked)} />
+          {t("Play the games in turn")}
+        </label>
+        <p className="text-xs text-muted">
+          {inTurn
+            ? t("{0}, then {1}, then {2}, and again. You can still change a round on the board.", names[game], names[gameAfter(game)], names[gameAfter(gameAfter(game))])
+            : t("Each new round starts as Portes; change it on the board when you play something else.")}
+        </p>
       </fieldset>
 
       {(missing || (state?.error && !state.same)) && (

@@ -1,0 +1,7 @@
+<resources>
+    <color name="widget_surface">#1E1A15</color>
+    <color name="widget_ink">#F1E9DC</color>
+    <color name="widget_muted">#A99C8A</color>
+    <color name="widget_felt">#3FA57C</color>
+    <color name="widget_on_felt">#0D1F17</color>
+</resources>

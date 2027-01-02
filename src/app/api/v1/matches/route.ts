@@ -13,7 +13,7 @@ export function GET(req: Request) {
   });
 }
 
-/** POST { player1, player2, target?, game? }: starts a live match between two players (their ids). */
+/** POST { player1, player2, target?, game?, inTurn? }: starts a live match between two players (their ids). */
 export function POST(req: Request) {
   return handle(req, "score", async (actor) => {
     const b = await bodyOf(req);
@@ -26,6 +26,7 @@ export function POST(req: Request) {
           player2Id: playerIdOf(b.player2),
           targetScore: b.target === undefined || b.target === null ? null : Number(b.target),
           gameType: b.game ?? "portes",
+          inTurn: b.inTurn === true,
         },
         Date.now(),
       ),

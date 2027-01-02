@@ -15,6 +15,19 @@ const { users, matches, rounds, opponentStats } = schema;
 /** SQL order for lists of people: ignoring case and accents, so "Έλενα" comes after "Αντώνης". */
 export const byName = asc(sql`fold_name(${users.name})`);
 
+/** Did the games take turns in this person's latest match? New Match starts with the same. */
+export function playedInTurn(viewerId: number | null) {
+  if (viewerId === null) return false;
+  const last = getDb()
+    .select({ inTurn: matches.inTurn })
+    .from(matches)
+    .where(or(eq(matches.player1Id, viewerId), eq(matches.player2Id, viewerId), eq(matches.createdById, viewerId)))
+    .orderBy(desc(matches.startedAt))
+    .limit(1)
+    .get();
+  return !!last?.inTurn;
+}
+
 /**
  * Everyone who plays, for picking and searching: with their tag, how many matches they played with the
  * viewer, and when the latest of those started; for a visitor, who has no matches, everybody's count. A private last name is left out, as everywhere.

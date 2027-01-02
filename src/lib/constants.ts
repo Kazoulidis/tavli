@@ -15,6 +15,8 @@ export const isPlayerRole = (role: Role) => (PLAYER_ROLES as readonly Role[]).in
 
 export const GAME_TYPES = ["portes", "plakoto", "fevga"] as const;
 export type GameType = (typeof GAME_TYPES)[number];
+/** The game after this one when they take turns: Portes, Plakoto, Fevga, and again. */
+export const gameAfter = (g: GameType): GameType => GAME_TYPES[(GAME_TYPES.indexOf(g) + 1) % GAME_TYPES.length];
 
 export const MATCH_STATUSES = ["active", "completed"] as const;
 export type MatchStatus = (typeof MATCH_STATUSES)[number];
