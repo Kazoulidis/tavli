@@ -61,9 +61,9 @@ const u2 = alias(users, "u2");
 const uw = alias(users, "uw");
 const uc = alias(users, "uc");
 
-/** What someone wants to be asked; without an account there is nobody to ask. */
+/** What someone wants to be asked; without an account, or as a guest, there is nobody to answer. */
 export const choicesJson = (u: typeof users.$inferSelect) => {
-  const on = !!u.passwordHash;
+  const on = !!u.passwordHash && u.role !== "guest";
   return { askJoin: on && u.askJoin, askFinal: on && u.askFinal, askPoints: on && u.askPoints, askMatch: on && u.askMatch };
 };
 

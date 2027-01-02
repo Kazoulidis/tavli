@@ -382,7 +382,9 @@ object Ops {
             val recent = m.endedAt != null && c.at - m.endedAt < Rules.UNDO_WINDOW_MS
             if (!recent && !actor.isAdmin) fail("Too late to undo; ask an admin.")
         }
-        return askOrTakeBack(d, actor, m, d.roundsOf(m.uid).last(), c.at, c.id)
+        // A finished match does not follow its players' choices; taking it up again does.
+        val now = if (m.status == MatchStatus.completed) d.withRulesOfNow(m) else m
+        return askOrTakeBack(d, actor, now, d.roundsOf(m.uid).last(), c.at, c.id)
     }
 
     /** Removes a round, unless the player who loses its points wants to be asked first. */
@@ -393,7 +395,7 @@ object Ops {
     }
 
     private fun takeBack(d: TavliData, m: Match, r: Round, now: Long): TavliData {
-        val live = if (m.status == MatchStatus.completed) reopen(m, now) else m
+        val live = if (m.status == MatchStatus.completed) d.withRulesOfNow(reopen(m, now)) else m
         return recompute(removeRound(d.put(live), r, live), m.uid)
     }
 
@@ -403,7 +405,7 @@ object Ops {
         assertNothingWaiting(m)
         val recent = m.endedAt != null && c.at - m.endedAt < Rules.UNDO_WINDOW_MS
         if (!recent && !actor.isAdmin) fail("Too late to resume; ask an admin.")
-        return recompute(d.put(reopen(m, c.at)), m.uid)
+        return recompute(d.put(d.withRulesOfNow(reopen(m, c.at))), m.uid)
     }
 
     private fun extendMatch(d: TavliData, actor: Actor, c: ExtendMatch): TavliData {
@@ -414,7 +416,7 @@ object Ops {
         if (!recent && !actor.isAdmin) fail("Too late to extend this match; start a new one.")
         val leading = max(m.player1Score, m.player2Score)
         if (c.target <= leading || c.target > 99) fail("The new target must be more than $leading (and at most 99).")
-        return recompute(d.put(reopen(m, c.at).copy(targetScore = c.target)), m.uid)
+        return recompute(d.put(d.withRulesOfNow(reopen(m, c.at)).copy(targetScore = c.target)), m.uid)
     }
 
     // ------------------------------------------------------------ round corrections
@@ -502,7 +504,7 @@ object Ops {
         val m = d.match(c.matchUid)
         if (m.status != MatchStatus.completed) fail("Match is not finished.")
         assertNothingWaiting(m)
-        return recompute(d.put(reopen(m, c.at).copy(roundStartedAt = c.at, roundPausedMs = 0)), m.uid)
+        return recompute(d.put(d.withRulesOfNow(reopen(m, c.at)).copy(roundStartedAt = c.at, roundPausedMs = 0)), m.uid)
     }
 
     private fun addPastMatch(d: TavliData, actor: Actor, c: AddPastMatch): TavliData {

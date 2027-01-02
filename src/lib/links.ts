@@ -150,6 +150,10 @@ export async function readLink(kind: Link["kind"], token: string | null | undefi
   const link = db.select().from(links).where(and(eq(links.hash, hashOf(token)), eq(links.kind, kind))).get();
   if (!link || link.usedAt || link.cancelledAt) return null;
   if (link.expiresAt <= now && !(await ticketFits(ticket, link.id))) return null;
+  // Whoever made it may have lost that right since: a link is never worth more than its maker.
+  const maker = db.select({ role: users.role, hash: users.passwordHash }).from(users).where(eq(users.id, link.createdById)).get();
+  const mayStill = !!maker?.hash && (kind === "reset" || link.role !== "player" ? maker.role === "admin" : isPlayerRole(maker.role));
+  if (!mayStill) return null;
   let person: OpenLink["person"] = null;
   if (link.forId !== null) {
     const p = db.select().from(users).where(eq(users.id, link.forId)).get();

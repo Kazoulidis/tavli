@@ -172,11 +172,15 @@ class ScreenshotTest {
         val kept = all.matches.values.filter { it.status == MatchStatus.completed }.sortedBy { it.endedAt }.take(24).associateBy { it.uid }
         app.repository.replaceOfflineData(all.copy(matches = kept, rounds = all.rounds.filterValues { it.matchUid in kept }), emptyMap())
         compose.waitForIdle()
-        compose.onNode(hasText(t("? Fewer than {0} matches, so this rating can still change a lot.", 10))).performScrollTo()
+        // Ratings are worked out in the background, which waitForIdle does not wait for.
+        fun appears(text: String) = compose.waitUntil(20_000) { compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty() }
+        val why = t("? Fewer than {0} matches, so this rating can still change a lot.", 10)
+        appears(why)
+        compose.onNode(hasText(why)).performScrollTo()
         shot("16-new-players")
         // The rivalries have a period of their own; the made-up club last played in November.
         compose.onAllNodes(hasText(t("This month")) and hasClickAction()).onLast().performScrollTo().performClick()
-        compose.onNodeWithText(t("No finished matches {0}.", t("This month").lowercase())).assertExists()
+        appears(t("No finished matches {0}.", t("This month").lowercase()))
         assertEquals(TimeRange.all to TimeRange.month, app.repository.range.value to app.repository.rivalRange.value)
     }
 

@@ -44,7 +44,8 @@ Four settings per person, on the Account page and in the app's settings, all off
   about 3 hours before that, the app sends one reminder.
 - **Use my opponent's settings when they are stricter**, for points and the final score.
 
-What a match asks is fixed when it starts. The question comes up on the website, in the app, and as a notification
+Changes count at once, also in a match being played. Switching a setting off accepts a point or final score that
+was waiting for you, but not one that is waiting for your opponent. The question comes up on the website, in the app, and as a notification
 while the app is closed. Admins can answer for someone. Corrections of finished matches by an admin ask nobody.
 
 ## Live match notifications

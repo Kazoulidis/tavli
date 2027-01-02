@@ -5,6 +5,7 @@ import { getDb, schema } from "@/db";
 import type { User } from "@/db/schema";
 import { UserError } from "./action-result";
 import { INVITE_DEAD, readLink, RESET_DEAD, spendLink } from "./links";
+import { refreshRulesOf } from "./match-ops";
 import { parseTag, tidyName } from "./names";
 import { joinLimit, loginAttempt, loginSucceeded } from "./rate-limit";
 import { lastNameRequired, registrationOpen } from "./settings";
@@ -144,6 +145,7 @@ export async function register(input: NewAccount, link: { token?: string | null;
     if (!invite.person) return tx.insert(users).values({ ...joined, role: invite.role }).returning().get();
     const claimed = tx.update(users).set(joined).where(and(eq(users.id, invite.person.id), sql`${users.passwordHash} is null`)).returning().get();
     if (!claimed) throw new UserError(INVITE_DEAD);
+    refreshRulesOf(tx, claimed.id); // they can be asked now, also in a match being played
     return claimed;
   });
 }

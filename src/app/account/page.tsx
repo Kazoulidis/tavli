@@ -56,7 +56,7 @@ export default async function AccountPage() {
       {isPlayerRole(viewer.role) && (
         <div className="card p-5" id="approvals">
           <h2 className="mb-1 font-bold">{t("Approvals")}</h2>
-          <p className="mb-3 text-sm text-muted">{t("You are asked here and on your phone, and nothing changes until you answer. Applies to matches started from now on.")}</p>
+          <p className="mb-3 text-sm text-muted">{t("You are asked here and on your phone, and nothing changes until you answer. Changes also count in a match being played: switching one off accepts a point or final score that was waiting for you.")}</p>
           <ApprovalsForm choices={{ askJoin: me.askJoin, askFinal: me.askFinal, askPoints: me.askPoints, askMatch: me.askMatch }} />
         </div>
       )}

@@ -149,7 +149,7 @@ fun ApprovalsCard(repo: Repository, me: Player) {
     }
     SectionTitle(t("Approvals"))
     TCard(Modifier.fillMaxWidth()) {
-        Muted(t("You are asked in the app and in a notification, and nothing changes until you answer. Applies to matches started from now on."), size = 13)
+        Muted(t("You are asked in the app and in a notification, and nothing changes until you answer. Changes also count in a match being played: switching one off accepts a point or final score that was waiting for you."), size = 13)
         Toggle(t("Ask me before I'm added to a match"), value.askJoin) { set(value.copy(askJoin = it)) }
         Muted(t("The match starts once you agree. A request lapses after 15 minutes."))
         Toggle(t("Ask me to approve the final score"), value.askFinal) { set(value.copy(askFinal = it)) }

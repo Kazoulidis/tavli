@@ -804,7 +804,7 @@ export const GREEK: Record<string, string> = {
   "That question has been answered already.": "Αυτή η ερώτηση έχει ήδη απαντηθεί.",
   "This question is for someone else.": "Αυτή η ερώτηση είναι για κάποιον άλλο.",
   "Only whoever entered it can cancel it.": "Μόνο όποιος το έγραψε μπορεί να το ακυρώσει.",
-  "You are asked here and on your phone, and nothing changes until you answer. Applies to matches started from now on.": "Σε ρωτά εδώ και στο κινητό σου, και τίποτα δεν αλλάζει μέχρι να απαντήσεις. Ισχύει για αγώνες που ξεκινούν από τώρα και μετά.",
+  "You are asked here and on your phone, and nothing changes until you answer. Changes also count in a match being played: switching one off accepts a point or final score that was waiting for you.": "Σε ρωτά εδώ και στο κινητό σου, και τίποτα δεν αλλάζει μέχρι να απαντήσεις. Οι αλλαγές μετράνε και στον αγώνα που παίζεται: αν κλείσεις κάποια, γίνεται δεκτός ο πόντος ή το τελικό σκορ που σε περίμενε.",
 };
 
 /** Messages with values in them (rule and server errors); $1, $2 are the values. */

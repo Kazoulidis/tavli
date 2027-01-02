@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { schema, type DB } from "@/db";
 import { GAME_TYPES, type GameType, type Match, type Round } from "@/db/schema";
 import { EXTEND_WINDOW_MS, UNDO_WINDOW_MS, PLAYER_ROLES, isPlayerRole, type Role } from "@/lib/constants";
@@ -8,7 +8,7 @@ import { recomputeMatch, recomputePair } from "@/lib/match-service";
 import { cleanNames } from "@/lib/clean-names";
 import { NAME_MAX, splitName, tagOf, tidyName } from "@/lib/names";
 import { matchElapsedMs, settlePause, type TimerState } from "@/lib/timer";
-import { isFinal, mustAgree, NO_CHOICES, openWaiting, parseWaiting, rulesFor, stopsClock, worseFor, type Waiting } from "@/lib/approvals";
+import { isFinal, mustAgree, NO_CHOICES, openWaiting, parseWaiting, rulesFor, stopsClock, worseFor, type ApprovalChoices, type Waiting } from "@/lib/approvals";
 
 /**
  * Every change to matches and rounds, written once and shared by the website's
@@ -123,10 +123,10 @@ function removeRound(tx: Tx, r: Round, m: Match) {
   }
 }
 
-/** Puts a finished match back in play; the time since it ended counts as a pause. */
+/** Puts a finished match back in play, by its players' rules of now; the time since it ended counts as a pause. */
 function reopen(tx: Tx, m: Match, now: number): Match {
   const gap = Math.max(0, now - (m.endedAt?.getTime() ?? now));
-  return tx
+  const live = tx
     .update(matches)
     .set({
       status: "active",
@@ -140,6 +140,7 @@ function reopen(tx: Tx, m: Match, now: number): Match {
     .where(eq(matches.id, m.id))
     .returning()
     .get();
+  return refreshRules(tx, live);
 }
 
 // ---------------------------------------------------------------- approvals
@@ -353,7 +354,6 @@ export function opCreateMatch(
   assertPlayer(tx, input.player2Id);
   if (input.player1Id === input.player2Id) throw new UserError("Pick two different players.");
   const one = choicesOf(tx, input.player1Id), two = choicesOf(tx, input.player2Id);
-  const rules1 = rulesFor(one, two), rules2 = rulesFor(two, one);
   const m = tx
     .insert(matches)
     .values({
@@ -365,10 +365,7 @@ export function opCreateMatch(
       roundStartedAt: new Date(now),
       nextGameType: first,
       createdById: actor.id,
-      player1AskPoints: rules1.points,
-      player2AskPoints: rules2.points,
-      player1AskFinal: rules1.final,
-      player2AskFinal: rules2.final,
+      ...ruleColumns(one, two),
     })
     .returning()
     .get();
@@ -380,14 +377,63 @@ export function opCreateMatch(
   return m.id;
 }
 
-/** What a player wants to be asked. Someone without an account could never answer. */
-function choicesOf(tx: Tx, id: number) {
+/** What a player wants to be asked. Someone without an account, or a guest, could never answer. */
+export function choicesOf(tx: Tx, id: number) {
   const u = tx
-    .select({ askJoin: users.askJoin, askFinal: users.askFinal, askPoints: users.askPoints, askMatch: users.askMatch, hash: users.passwordHash })
+    .select({ askJoin: users.askJoin, askFinal: users.askFinal, askPoints: users.askPoints, askMatch: users.askMatch, hash: users.passwordHash, role: users.role })
     .from(users)
     .where(eq(users.id, id))
     .get();
-  return u?.hash ? u : NO_CHOICES;
+  return u?.hash && u.role !== "guest" ? u : NO_CHOICES;
+}
+
+/** The two players' rules as a match keeps them. */
+function ruleColumns(one: ApprovalChoices, two: ApprovalChoices) {
+  const rules1 = rulesFor(one, two), rules2 = rulesFor(two, one);
+  return { player1AskPoints: rules1.points, player2AskPoints: rules2.points, player1AskFinal: rules1.final, player2AskFinal: rules2.final };
+}
+
+/** Gives a match the rules its players' choices make now. */
+export function refreshRules(tx: Tx, m: Match): Match {
+  const rules = ruleColumns(choicesOf(tx, m.player1Id), choicesOf(tx, m.player2Id));
+  return tx.update(matches).set(rules).where(eq(matches.id, m.id)).returning().get();
+}
+
+/** The same for every match someone is in that is still going, or has an open question. */
+export function refreshRulesOf(tx: Tx, userId: number): Match[] {
+  return tx
+    .select()
+    .from(matches)
+    .where(and(or(eq(matches.player1Id, userId), eq(matches.player2Id, userId)), or(eq(matches.status, "active"), isNotNull(matches.waiting))))
+    .all()
+    .map((m) => refreshRules(tx, m));
+}
+
+/**
+ * Someone changed what they want to be asked, or can no longer answer: their live matches follow. A question they
+ * would no longer get counts as agreed by them. Only by them: an opponent who uses the same rules keeps a question
+ * already put to them, or whoever entered a point could switch it through. A request to join stays too, as that
+ * match has not started. `before`: their choices until now.
+ */
+export function opChoicesChanged(tx: Tx, userId: number, before: ApprovalChoices, now: number) {
+  const mine = choicesOf(tx, userId);
+  for (const m of refreshRulesOf(tx, userId)) {
+    const w = openWaiting(m);
+    if (!w || w.kind === "join" || !w.ask.includes(userId)) continue;
+    const old = w.kind === "undo" || w.kind === "edit"
+      ? (tx.select().from(rounds).where(and(eq(rounds.matchId, m.id), eq(rounds.uid, w.roundUid ?? ""))).get() ?? null)
+      : null;
+    const next = w.kind === "round" || w.kind === "edit" ? { winnerId: w.winnerId!, points: w.points! } : null;
+    // A question that came from the opponent's settings stays while they still go by those.
+    const first = m.player1Id === userId;
+    const points = (first ? m.player1AskPoints : m.player2AskPoints) || (mine.askMatch && !before.askPoints);
+    const final = (first ? m.player1AskFinal : m.player2AskFinal) || (mine.askMatch && !before.askFinal);
+    const rules = first ? { ...m, player1AskPoints: points, player1AskFinal: final } : { ...m, player2AskPoints: points, player2AskFinal: final };
+    if (mustAgree(rules, worseFor(m, old, next), isFinal(w), w.by).includes(userId)) continue;
+    const ask = w.ask.filter((id) => id !== userId);
+    if (ask.length) setWaiting(tx, m, { ...w, ask });
+    else applyWaiting(tx, m, w, now);
+  }
 }
 
 /**
@@ -545,7 +591,8 @@ export function opUndoLastRound(tx: Tx, actor: Actor, matchId: number, expectedR
     if (!recent && !isAdmin(actor)) throw new UserError("Too late to undo; ask an admin.");
   }
   const last = tx.select().from(rounds).where(eq(rounds.matchId, m.id)).orderBy(desc(rounds.roundNumber)).get()!;
-  askOrTakeBack(tx, actor, m, last, now, waitingId);
+  // A finished match does not follow its players' choices; taking it up again does.
+  askOrTakeBack(tx, actor, m.status === "completed" ? refreshRules(tx, m) : m, last, now, waitingId);
 }
 
 /** Removes a round, unless the player who loses its points wants to be asked first. */

@@ -36,13 +36,22 @@ data class ApprovalChoices(
 
 val Player.choices get() = if (hasLogin) ApprovalChoices(askJoin, askFinal, askPoints, askMatch) else ApprovalChoices()
 
-/** What a match asks one of its players, fixed when it starts. */
+/** What a match asks one of its players. The server updates it when they change their choices during the match. */
 data class ApprovalRules(val points: Boolean, val final: Boolean)
 
 fun rulesFor(mine: ApprovalChoices, theirs: ApprovalChoices) = ApprovalRules(
     points = mine.askPoints || (mine.askMatch && theirs.askPoints),
     final = mine.askFinal || (mine.askMatch && theirs.askFinal),
 )
+
+/** The match by what its players choose now, as on the server when it is taken up again. */
+fun TavliData.withRulesOfNow(m: Match): Match {
+    val one = players[m.player1Uid]?.choices ?: ApprovalChoices()
+    val two = players[m.player2Uid]?.choices ?: ApprovalChoices()
+    val rules1 = rulesFor(one, two)
+    val rules2 = rulesFor(two, one)
+    return m.copy(player1AskPoints = rules1.points, player2AskPoints = rules2.points, player1AskFinal = rules1.final, player2AskFinal = rules2.final)
+}
 
 @Serializable
 enum class WaitingKind { join, round, undo, edit, finish }

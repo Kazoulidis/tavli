@@ -3,7 +3,7 @@ import { desc, eq, inArray, lt, sql, type SQL } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import { UserError } from "./action-result";
 import { rebuildAllStats } from "./match-service";
-import { loadMatch, loadRound, type Actor, type Tx } from "./match-ops";
+import { loadMatch, loadRound, refreshRules, refreshRulesOf, type Actor, type Tx } from "./match-ops";
 
 /**
  * Undo for admin corrections. Each admin edit records the rows it could touch
@@ -45,6 +45,13 @@ const encode = (s: Snapshot) =>
   JSON.stringify(s, (_k, v) => (v && typeof v === "object" && v.type === "Buffer" && Array.isArray(v.data) ? { $b64: Buffer.from(v.data).toString("base64") } : v));
 const decode = (text: string): Snapshot =>
   JSON.parse(text, (_k, v) => (v && typeof v === "object" && typeof v.$b64 === "string" ? Buffer.from(v.$b64, "base64") : v));
+
+/** These follow the players' choices, also during a match, so they are no reason to refuse an undo, and are renewed by it. */
+const FOLLOWS = new Set(["player1_ask_points", "player2_ask_points", "player1_ask_final", "player2_ask_final"]);
+const withoutRules = (s: Snapshot): Snapshot => ({
+  ...s,
+  matches: s.matches.map((m) => Object.fromEntries(Object.entries(m).filter(([k]) => !FOLLOWS.has(k)))),
+});
 
 /** Are the recorded rows still what is stored? Columns added by an update since are ignored. */
 function unchanged(recorded: Snapshot, stored: Snapshot) {
@@ -145,7 +152,7 @@ function revert(id: number, actorId: number) {
     if (!c) throw new UserError("That change is no longer in the history.");
     if (c.revertedAt) throw new UserError("That change was already undone.");
     const scope = JSON.parse(c.scope) as Scope;
-    if (!unchanged(decode(c.after), snapshot(tx, scope))) {
+    if (!unchanged(withoutRules(decode(c.after)), withoutRules(snapshot(tx, scope)))) {
       throw new UserError("These matches or people have changed since. Undo the newer changes first.");
     }
     const before = decode(c.before);
@@ -171,6 +178,8 @@ function revert(id: number, actorId: number) {
     for (const a of before.avatars) insertRow(tx, "avatars", a);
     for (const m of before.matches) insertRow(tx, "matches", m);
     for (const r of before.rounds) insertRow(tx, "rounds", r);
+    for (const m of before.matches) if (m.status === "active") refreshRules(tx, loadMatch(tx, m.id as number));
+    for (const u of before.users) refreshRulesOf(tx, u.id as number);
 
     const by = tx.select({ name: users.name }).from(users).where(eq(users.id, actorId)).get()?.name ?? "An admin";
     tx.update(adminChanges).set({ revertedAt: Date.now(), revertedBy: by }).where(eq(adminChanges.id, id)).run();

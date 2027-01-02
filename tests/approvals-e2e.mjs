@@ -223,8 +223,6 @@ await choose(ben, { askPoints: true, askFinal: true });
 await choose(ann, { askMatch: true });
 {
   const m = await start(ref, 1);
-  // Switched off again: this match keeps the rules it started with.
-  await choose(ben, {});
   await point(ref, m, ann);
   let x = await get(m);
   assert.deepEqual(x.waiting.askUids.sort(), [ann.uid, ben.uid].sort());
@@ -234,11 +232,176 @@ await choose(ann, { askMatch: true });
   await refused(/someone else/, ann, "answerWaiting", { matchUid: m, waitingId: x.waiting.id, approve: true, asAdmin: true });
   await answer(admin, m, true, { asAdmin: true });
   assert.equal((await get(m)).status, "completed");
+  await choose(ben, {});
   const n = await start(ref, 1);
   await point(ref, n, ann);
   assert.equal((await get(n)).status, "completed", "Ben asks for nothing any more, so neither does Ann");
 }
-step("the opponent's stricter settings apply to both, rules stay as they were at the start, and an admin may decide");
+step("the opponent's stricter settings apply to both, and an admin may decide");
+
+// --- settings changed during a match
+await choose(ann, {});
+await choose(ben, { askPoints: true });
+{
+  const m = await start(ann);
+  await point(ann, m, ann, 2);
+  // Another setting changes nothing about the point that waits.
+  await choose(ben, { askPoints: true, askFinal: true });
+  let x = await get(m);
+  assert.deepEqual([x.waiting.kind, x.player2AskFinal], ["round", true]);
+  const { cursor } = await all();
+  await choose(ben, {});
+  x = await get(m);
+  assert.deepEqual([x.waiting, score(x), x.player2AskPoints, x.player2AskFinal], [null, "2-0", false, false]);
+  const news = (await call(`/api/sync?since=${cursor}`, ann.token)).body;
+  assert.ok(news.matches.some((y) => y.uid === m && !y.player2AskPoints), "phones hear about it");
+  await point(ann, m, ann);
+  assert.equal(score(await get(m)), "3-0", "no longer asked");
+  await choose(ben, { askPoints: true });
+  await point(ann, m, ann);
+  assert.equal((await get(m)).waiting.kind, "round", "switched on, it counts from the next point");
+  await choose(ben, {});
+  await point(ann, m, ben);
+  await choose(ben, { askPoints: true });
+  await ok(ann, "undoLastRound", { matchUid: m, expectedRounds: 4 });
+  assert.equal((await get(m)).waiting.kind, "undo");
+  await choose(ben, {});
+  x = await get(m);
+  assert.deepEqual([x.waiting, score(x), x.roundsPlayed], [null, "4-0", 3]);
+  const r = (await all()).rounds.find((y) => y.matchUid === m && y.points === 1);
+  await choose(ben, { askPoints: true });
+  await ok(ann, "updateRound", { roundUid: r.uid, winnerUid: ann.uid, points: 3, gameType: "fevga" });
+  assert.equal((await get(m)).waiting.kind, "edit");
+  await choose(ben, {});
+  assert.equal(score(await get(m)), "6-0");
+  await choose(ben, { askFinal: true });
+  await ok(ann, "finishMatch", { matchUid: m });
+  assert.equal((await get(m)).waiting.kind, "finish");
+  await choose(ben, {});
+  x = await get(m);
+  assert.deepEqual([x.status, x.waiting, x.winnerUid], ["completed", null, ann.uid]);
+}
+step("settings changed during a match count at once, and switching off accepts what was waiting");
+await choose(ann, { askMatch: true });
+await choose(ben, { askPoints: true, askFinal: true });
+{
+  // Ann plays by Ben's rules: he cannot enter a point and switch them off to get it past her.
+  const m = await start(ben);
+  await point(ben, m, ben, 3);
+  await choose(ben, {});
+  let x = await get(m);
+  assert.deepEqual([x.waiting.askUids, score(x), x.player1AskPoints], [[ann.uid], "0-0", false]);
+  await answer(ann, m, false);
+  await point(ben, m, ben);
+  assert.equal(score(await get(m)), "0-1");
+  await ok(ben, "finishMatch", { matchUid: m });
+  // Both are asked about the last point; one of them stops asking.
+  await choose(ben, { askPoints: true, askFinal: true });
+  const n = await start(ref, 1);
+  await point(ref, n, ann);
+  await choose(ben, {});
+  assert.deepEqual((await get(n)).waiting.askUids, [ann.uid]);
+  await answer(ann, n, true);
+  assert.equal((await get(n)).status, "completed");
+  // A request to join is not a live match: it still needs an answer.
+  await choose(ben, { askJoin: true, askPoints: true });
+  const j = await start(ann);
+  await choose(ben, {});
+  x = await get(j);
+  assert.deepEqual([x.waiting.kind, x.player2AskPoints], ["join", false]);
+  await answer(ben, j, false);
+}
+step("switching off leaves the opponent's questions and requests to join alone");
+
+// --- other things that change during a match
+const panel = async (action, fields = {}) => {
+  const r = await call("/api/admin", admin.token, { action, ...fields });
+  assert.equal(r.status, 200, `${action}: ${JSON.stringify(r.body)}`);
+};
+const edit = (who, first, fields) => panel("updateUser", { uid: who.uid, firstName: first, lastName: tag, password: "", role: "player", ...fields });
+const undoLast = async () => panel("revertChange", { id: (await call("/api/admin", admin.token)).body.changes.find((c) => !c.revertedAt).id });
+await choose(ann, {});
+await choose(ben, {});
+{
+  // Both a wish of his own and the opponent's: dropping his own is enough when Ann asks for nothing.
+  await choose(ben, { askPoints: true, askMatch: true });
+  const m = await start(ann);
+  await point(ann, m, ann);
+  await choose(ben, { askMatch: true });
+  assert.deepEqual([(await get(m)).waiting, score(await get(m))], [null, "1-0"]);
+  // A question by Ann's rules stays when Ben changes something else.
+  await choose(ann, { askPoints: true });
+  await point(ann, m, ann);
+  await choose(ben, { askMatch: true, askJoin: true });
+  assert.equal((await get(m)).waiting.kind, "round");
+  await choose(ben, {});
+  assert.equal(score(await get(m)), "2-0");
+  await choose(ann, {});
+
+  // Finished, changed, then taken up again.
+  await ok(ann, "finishMatch", { matchUid: m });
+  await choose(ben, { askPoints: true });
+  assert.equal((await get(m)).player2AskPoints, false, "a finished match stays as it is");
+  await ok(ann, "resumeMatch", { matchUid: m });
+  await point(ann, m, ann);
+  assert.equal((await get(m)).waiting.kind, "round");
+  await choose(ben, {});
+  await ok(ann, "finishMatch", { matchUid: m });
+  const n = await start(ann, 1);
+  await point(ann, n, ben);
+  await choose(ben, { askPoints: true });
+  await ok(ann, "undoLastRound", { matchUid: n, expectedRounds: 1 });
+  assert.equal((await get(n)).waiting.kind, "undo", "also for an undo of a match that just ended");
+  await choose(ben, {});
+  await ok(ann, "finishMatch", { matchUid: n });
+}
+step("a match that is taken up again goes by today's settings");
+{
+  // Cara loses her account, gets it back by an undo, and becomes a guest: a match never waits for someone who cannot answer.
+  const cara = await person("Cara");
+  await choose(cara, { askPoints: true });
+  const m = await start(ann, null, ann, cara);
+  await point(ann, m, ann);
+  assert.deepEqual((await get(m)).waiting.askUids, [cara.uid]);
+  await edit(cara, "Cara", {});
+  assert.ok((await get(m)).waiting, "another name changes nothing");
+  await edit(cara, "Cara", { removeLogin: true });
+  let x = await get(m);
+  assert.deepEqual([x.waiting, score(x), x.player2AskPoints], [null, "1-0", false]);
+  await undoLast();
+  assert.equal((await get(m)).player2AskPoints, true, "her account is back, and so are her settings");
+  await point(ann, m, ann);
+  assert.equal((await get(m)).waiting.kind, "round");
+  await edit(cara, "Cara", { role: "guest" });
+  x = await get(m);
+  assert.deepEqual([x.waiting, score(x), x.player2AskPoints], [null, "2-0", false]);
+  await ok(ann, "finishMatch", { matchUid: m });
+  assert.equal((await get(m)).status, "completed");
+}
+step("a match never waits for someone who lost their account or became a guest");
+{
+  // A duplicate's live match goes by the kept person's settings, and changing those does not block the undo of the merge.
+  const dana = await person("Dana");
+  await choose(dana, { askPoints: true });
+  const made = randomUUID();
+  await ok(ann, "createPlayer", { playerUid: made, firstName: "Danadouble", lastName: tag, name: `Danadouble ${tag}` });
+  const m = await start(ann, null, ann, { uid: made });
+  await panel("mergePlayers", { fromUid: made, intoUid: dana.uid });
+  let x = await get(m);
+  assert.deepEqual([x.player2Uid, x.player2AskPoints], [dana.uid, true]);
+  await choose(ben, { askPoints: true });
+  await undoLast();
+  x = await get(m);
+  assert.deepEqual([x.player2Uid, x.player2AskPoints], [made, false]);
+  // An admin's correction of a live match can be undone after a player changed their settings, which then still count.
+  const n = await start(ann);
+  await ok(admin, "updateMatch", { matchUid: n, startedAt: Date.now() - 60_000, endedAt: null, durationSeconds: 0, targetScore: 7 });
+  await choose(ben, {});
+  await undoLast();
+  x = await get(n);
+  assert.deepEqual([x.targetScore, x.player2AskPoints], [null, false]);
+}
+step("merging, and undoing an admin's change, keep a live match on the players' settings");
 
 // --- undo just after the end
 await choose(ann, {});
@@ -359,6 +522,24 @@ if (dbFile) {
   x = await get(revive);
   assert.deepEqual([x.status, score(x), x.waiting], ["active", "2-0", null]);
   step("a phone that played on without signal still brings its match back");
+
+  // The same when a player was merged into someone else meanwhile, or deleted.
+  for (const gone of ["merged", "deleted"]) {
+    const double = randomUUID();
+    await ok(ann, "createPlayer", { playerUid: double, firstName: `Gone${gone}`, lastName: tag, name: `Gone${gone} ${tag}` });
+    const m = await start(ann, null, ann, { uid: double });
+    age(m, 61 * 60_000);
+    assert.equal(await get(m), undefined, "left without a round: removed");
+    if (gone === "merged") await panel("mergePlayers", { fromUid: double, intoUid: ben.uid });
+    else await panel("deleteUser", { uid: double });
+    const played = { type: "logRound", at: Date.now() - 30 * 60_000, matchUid: m, roundUid: randomUUID(), winnerUid: ann.uid, points: 1, gameType: "portes", expectedRounds: 0 };
+    const res = (await call("/api/sync", ann.token, { version: 1, clientNow: Date.now(), commands: [{ id: randomUUID(), ...played }] })).body.results[0];
+    if (gone === "merged") {
+      assert.ok(res.ok, res.error);
+      assert.equal((await get(m)).player2Uid, ben.uid);
+    } else assert.match(res.error, /Match not found|not found/i);
+  }
+  step("a match that comes back knows who was merged, and is refused clearly when a player is gone");
   db.close();
 }
 

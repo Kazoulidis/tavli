@@ -21,7 +21,7 @@ export type ApprovalChoices = {
 export const NO_CHOICES: ApprovalChoices = { askJoin: false, askFinal: false, askPoints: false, askMatch: false };
 export const asksAnything = (c: ApprovalChoices) => c.askJoin || c.askFinal || c.askPoints || c.askMatch;
 
-/** What a match asks one of its players, fixed when it starts. */
+/** What a match asks one of its players. Follows their choices while it is played (opChoicesChanged in match-ops.ts). */
 export const rulesFor = (mine: ApprovalChoices, theirs: ApprovalChoices) => ({
   points: mine.askPoints || (mine.askMatch && theirs.askPoints),
   final: mine.askFinal || (mine.askMatch && theirs.askFinal),

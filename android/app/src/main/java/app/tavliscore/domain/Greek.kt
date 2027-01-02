@@ -667,7 +667,7 @@ val GREEK: Map<String, String> = mapOf(
     "Something in this match is still waiting for an answer." to "Κάτι σε αυτόν τον αγώνα περιμένει ακόμη απάντηση.",
     "That question has been answered already." to "Αυτή η ερώτηση έχει ήδη απαντηθεί.",
     "This question is for someone else." to "Αυτή η ερώτηση είναι για κάποιον άλλο.",
-    "You are asked in the app and in a notification, and nothing changes until you answer. Applies to matches started from now on." to "Σε ρωτά στην εφαρμογή και με ειδοποίηση, και τίποτα δεν αλλάζει μέχρι να απαντήσεις. Ισχύει για αγώνες που ξεκινούν από τώρα και μετά.",
+    "You are asked in the app and in a notification, and nothing changes until you answer. Changes also count in a match being played: switching one off accepts a point or final score that was waiting for you." to "Σε ρωτά στην εφαρμογή και με ειδοποίηση, και τίποτα δεν αλλάζει μέχρι να απαντήσεις. Οι αλλαγές μετράνε και στον αγώνα που παίζεται: αν κλείσεις κάποια, γίνεται δεκτός ο πόντος ή το τελικό σκορ που σε περίμενε.",
     "To ask you as soon as something happens, the app needs unrestricted battery use. Without it, a question can be 15 minutes late or more while the app is closed." to "Για να σε ρωτά αμέσως, η εφαρμογή χρειάζεται απεριόριστη χρήση μπαταρίας. Χωρίς αυτήν, μια ερώτηση μπορεί να αργήσει 15 λεπτά ή και περισσότερο όσο η εφαρμογή είναι κλειστή.",
     "Only whoever entered it can cancel it." to "Μόνο όποιος το έγραψε μπορεί να το ακυρώσει.",
 )

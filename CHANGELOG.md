@@ -1,8 +1,22 @@
 # Changelog
 
 Versions follow `MAJOR.MINOR.PATCH`. The server image is tagged with the same number on
-`ghcr.io/kazoulidis/tavli` (`:1.9.3`, `:1.9`, `:latest`), and the Android app's `versionName` matches it.
+`ghcr.io/kazoulidis/tavli` (`:1.9.4`, `:1.9`, `:latest`), and the Android app's `versionName` matches it.
 The APK is attached to each GitHub release.
+
+## 1.9.4 — 2027-01-02
+
+Server and Android app (1.9.4, versionCode 23). The fixes are in the server; the app follows them. They can be updated in any order, and
+the database does not change.
+
+- **Changed approval settings count at once, also in a match being played.** A match used to keep the settings from
+  when it started. Switching one off also accepts a point or final score that was waiting for you. Your opponent's
+  questions stay with them.
+- The same for a match that is resumed, extended, re-opened or undone after it ended, and for one whose player is merged
+  into someone else.
+- A match no longer waits for an answer from someone who lost their account or became a guest.
+- Invite and password-reset links stop working when whoever made them may no longer make them.
+- A match a phone kept playing without signal also comes back when one of its players was merged meanwhile.
 
 ## 1.9.3 — 2026-12-30
 

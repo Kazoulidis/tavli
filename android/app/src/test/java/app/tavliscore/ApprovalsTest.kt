@@ -115,6 +115,27 @@ class ApprovalsTest {
     }
 
     @Test
+    fun `a match taken up again goes by what its players choose now`() {
+        people(ApprovalChoices(), ApprovalChoices())
+        start("Ann")
+        run("Ann", point("Ann", 1, t0 + 5 * min))
+        run("Ann", FinishMatch(id(), m, t0 + 6 * min))
+        d = d.copy(players = d.players + ("Ben" to d.players.getValue("Ben").copy(askPoints = true)))
+        run("Ann", ResumeMatch(id(), m, t0 + 7 * min))
+        run("Ann", point("Ann", 1, t0 + 8 * min))
+        assertEquals(listOf("Ben"), match.waiting!!.askUids)
+        run("Ann", CancelWaiting(id(), m, match.waiting!!.id, t0 + 9 * min))
+        run("Ann", point("Ben", 1, t0 + 10 * min))
+        // And an undo of a match that has just ended, the other way round: nobody asks any more.
+        run("Ann", FinishMatch(id(), m, t0 + 11 * min))
+        d = d.copy(players = d.players + ("Ben" to d.players.getValue("Ben").copy(askPoints = false)))
+        run("Ann", UndoLastRound(id(), m, 2, t0 + 12 * min))
+        assertNull(match.waiting)
+        assertEquals(1 to 0, score)
+        assertEquals(MatchStatus.active, match.status)
+    }
+
+    @Test
     fun `finishing waits for everyone who asks for it, or for an admin`() {
         people(ApprovalChoices(askFinal = true), ApprovalChoices(askFinal = true))
         start("Ann")

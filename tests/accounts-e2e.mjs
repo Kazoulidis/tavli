@@ -240,6 +240,24 @@ try {
   assert.ok(second.token);
   step("an admin's reset link opens the new-password page, and only the newest one works");
 
+  // --- a link is worth nothing once its maker may no longer make it
+  const makerFirst = cap(letters(8)), makerLast = cap(letters(8));
+  const maker = await join({ ...names(makerFirst, makerLast), token: (await invite(token)).body.link.token });
+  assert.equal(maker.status, 200, JSON.stringify(maker.body));
+  const make = (role) => admin("updateUser", { uid: maker.body.user.uid, firstName: makerFirst, lastName: makerLast, role });
+  assert.equal((await make("admin")).status, 200);
+  const plain = (await invite(maker.body.token)).body.link.token;
+  const forReferee = (await invite(maker.body.token, { role: "referee" })).body.link.token;
+  const resetBy = (await post("/api/admin", { action: "resetLink", uid: twin.body.user.uid }, maker.body.token)).body.link.token;
+  const resetPage = async () => (await call(`/reset?token=${encodeURIComponent(resetBy)}`)).text.includes('name="confirm"');
+  assert.deepEqual([(await look(plain)).status, (await look(forReferee)).status, await resetPage()], [200, 200, true]);
+  assert.equal((await make("player")).status, 200);
+  assert.deepEqual([(await look(plain)).status, (await look(forReferee)).status, await resetPage()], [200, 410, false], "no admin any more: only the plain invite is left");
+  assert.equal((await make("guest")).status, 200);
+  assert.equal((await look(plain)).status, 410);
+  assert.equal((await join({ ...names(cap(letters(7)), cap(letters(7))), token: plain })).status, 400);
+  step("links stop working when whoever made them may no longer make them");
+
   // --- an account from before names: the admin is told, fills them in, and the username follows
   const editedUid = bob.body.user.uid;
   const newFirst = cap(letters(8));

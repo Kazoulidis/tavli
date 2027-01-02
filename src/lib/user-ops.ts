@@ -8,7 +8,7 @@ import { rebuildAllStats } from "@/lib/match-service";
 import { UserError } from "@/lib/action-result";
 import { describeUser, matchesTouching, recordAdminChange } from "@/lib/admin-history";
 import { byName } from "@/lib/stats";
-import type { Tx } from "./match-ops";
+import { choicesOf, opChoicesChanged, refreshRulesOf, type Tx } from "./match-ops";
 import { foldName } from "./names";
 import { parseWaiting, type ApprovalChoices } from "./approvals";
 import { cleanNames } from "./clean-names";
@@ -22,7 +22,7 @@ export { cleanNames };
  * throw UserError with a message to show.
  */
 
-const { users, matches, rounds, avatars, syncAliases } = schema;
+const { users, matches, rounds, avatars, syncAliases, expiredMatches } = schema;
 
 /** Someone's whole name, for admins and the person themselves; the display name while there are no two names. */
 export const fullName = (u: Pick<User, "name" | "firstName" | "lastName">) =>
@@ -116,15 +116,18 @@ export async function updateUser(viewerId: number, id: number, input: UserInput)
   const passwordHash = input.removeLogin ? null : (newHash ?? current.passwordHash);
   if (!passwordHash && role !== "player") throw new UserError("Only players can be without an account. Set a password.");
 
-  db.transaction((tx) =>
+  db.transaction((tx) => {
+    const before = choicesOf(tx, id);
     recordAdminChange(tx, viewerId, `Edited ${fullName(current)}`, { users: [id] }, () =>
       tx.update(users)
         // Their username follows the first name, so they are told once what it is now.
         .set({ ...names, role, passwordHash, usernameNotice: !!passwordHash && (current.usernameNotice || names.username !== current.username) })
         .where(eq(users.id, id))
         .run(),
-    ),
-  );
+    );
+    // Without an account, or as a guest, nobody could answer what a live match asks them.
+    opChoicesChanged(tx, id, before, Date.now());
+  });
 }
 
 /** Someone changes their own names, and whether their profile shows the last one. */
@@ -133,9 +136,13 @@ export function updateOwnNames(id: number, input: { firstName: string; lastName:
   getDb().update(users).set({ ...names, lastNamePublic: input.lastNamePublic, usernameNotice: false }).where(eq(users.id, id)).run();
 }
 
-/** What someone wants to be asked in their matches. It counts for matches that start from now on. */
+/** What someone wants to be asked in their matches. It counts at once, also in a match being played. */
 export function updateOwnApprovals(id: number, c: ApprovalChoices) {
-  getDb().update(users).set({ askJoin: c.askJoin, askFinal: c.askFinal, askPoints: c.askPoints, askMatch: c.askMatch }).where(eq(users.id, id)).run();
+  getDb().transaction((tx) => {
+    const before = choicesOf(tx, id);
+    tx.update(users).set({ askJoin: c.askJoin, askFinal: c.askFinal, askPoints: c.askPoints, askMatch: c.askMatch }).where(eq(users.id, id)).run();
+    opChoicesChanged(tx, id, before, Date.now());
+  });
 }
 
 /** People whose row changes when this person is removed: those they added or invited. */
@@ -175,7 +182,8 @@ export function mergePlayers(viewerId: number, fromId: number, intoId: number) {
   if (fromId === viewerId) throw new UserError("You cannot merge away the account you are signed in with.");
 
   const db = getDb();
-  db.transaction((tx) => recordAdminChange(
+  db.transaction((tx) => {
+    recordAdminChange(
     tx,
     viewerId,
     `Merged ${describeUser(tx, fromId)} into ${describeUser(tx, intoId)}`,
@@ -206,11 +214,24 @@ export function mergePlayers(viewerId: number, fromId: number, intoId: number) {
     tx.update(matches).set({ winnerId: intoId }).where(eq(matches.winnerId, fromId)).run();
     tx.update(matches).set({ createdById: intoId }).where(eq(matches.createdById, fromId)).run();
     tx.update(rounds).set({ winnerId: intoId }).where(eq(rounds.winnerId, fromId)).run();
+    const swap = <T,>(v: T) => (v === (fromId as unknown) ? (intoId as T) : v);
+    const moveWaiting = (text: string) => {
+      const w = parseWaiting(text)!;
+      return JSON.stringify({ ...w, by: swap(w.by), ask: w.ask.map(swap), winnerId: swap(w.winnerId), refusedBy: swap(w.refusedBy) });
+    };
     for (const m of tx.select({ id: matches.id, waiting: matches.waiting }).from(matches).where(isNotNull(matches.waiting)).all()) {
-      const w = parseWaiting(m.waiting)!;
-      const swap = <T,>(v: T) => (v === (fromId as unknown) ? (intoId as T) : v);
-      const moved = JSON.stringify({ ...w, by: swap(w.by), ask: w.ask.map(swap), winnerId: swap(w.winnerId), refusedBy: swap(w.refusedBy) });
+      const moved = moveWaiting(m.waiting!);
       if (moved !== m.waiting) tx.update(matches).set({ waiting: moved }).where(eq(matches.id, m.id)).run();
+    }
+
+    // A match that ran out may still be brought back by a phone (reviveExpiredMatch).
+    for (const x of tx.select().from(expiredMatches).all()) {
+      const row = JSON.parse(x.row) as Record<string, unknown>;
+      const text = JSON.stringify({
+        ...row, player1Id: swap(row.player1Id), player2Id: swap(row.player2Id), createdById: swap(row.createdById),
+        ...(typeof row.waiting === "string" ? { waiting: moveWaiting(row.waiting) } : {}),
+      });
+      if (text !== x.row) tx.update(expiredMatches).set({ row: text }).where(eq(expiredMatches.uid, x.uid)).run();
     }
 
     tx.update(users).set({ addedById: intoId }).where(and(eq(users.addedById, fromId), ne(users.id, intoId))).run();
@@ -258,6 +279,8 @@ export function mergePlayers(viewerId: number, fromId: number, intoId: number) {
       .where(eq(users.id, intoId))
       .run();
     },
-  ));
+    );
+    refreshRulesOf(tx, intoId); // the duplicate's live matches go by the kept person's choices
+  });
   rebuildAllStats();
 }

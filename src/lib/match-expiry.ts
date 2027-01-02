@@ -3,11 +3,11 @@ import { eq, isNotNull, lt, or } from "drizzle-orm";
 import { getDb, schema } from "@/db";
 import type { Match } from "@/db/schema";
 import { FINAL_WAIT_MS, isFinal, JOIN_WAIT_MS, mustAgree, openWaiting, parseWaiting, type Waiting } from "./approvals";
-import { applyWaiting, askPlayers, closeWaiting, toTimer, type Tx } from "./match-ops";
+import { applyWaiting, askPlayers, closeWaiting, refreshRules, toTimer, type Tx } from "./match-ops";
 import { recomputeMatch, recomputePair } from "./match-service";
 import { roundElapsedMs, type TimerState } from "./timer";
 
-const { matches, expiredMatches } = schema;
+const { matches, expiredMatches, users } = schema;
 
 /** A round running longer than this (pauses excluded) is treated as abandoned. */
 export const MAX_ROUND_MS = 60 * 60_000;
@@ -152,7 +152,9 @@ export function reviveExpiredMatch(tx: Tx, uid: string, at: number) {
   const current = tx.select().from(matches).where(eq(matches.uid, uid)).get();
   if (saved.endedAt === null) {
     if (current) return; // already back
-    tx.insert(matches)
+    const here = (v: unknown) => v != null && !!tx.select({ id: users.id }).from(users).where(eq(users.id, Number(v))).get();
+    if (!here(before.player1Id) || !here(before.player2Id)) return; // deleted since
+    const back = tx.insert(matches)
       .values({
         ...live,
         uid,
@@ -161,14 +163,12 @@ export function reviveExpiredMatch(tx: Tx, uid: string, at: number) {
         targetScore: before.targetScore === null ? null : Number(before.targetScore),
         startedAt: new Date(timer.startedAt),
         nextGameType: before.nextGameType as Match["nextGameType"],
-        createdById: before.createdById === null ? null : Number(before.createdById),
+        createdById: here(before.createdById) ? Number(before.createdById) : null,
         createdAt: new Date(ms(before.createdAt) ?? timer.startedAt),
-        player1AskPoints: !!before.player1AskPoints,
-        player2AskPoints: !!before.player2AskPoints,
-        player1AskFinal: !!before.player1AskFinal,
-        player2AskFinal: !!before.player2AskFinal,
       })
-      .run();
+      .returning()
+      .get();
+    refreshRules(tx, back); // what the players want to be asked may have changed since
   } else {
     // Only while it is exactly as the expiry left it: an admin's later fix wins.
     if (!current || endOf(current) !== saved.endedAt) return;
